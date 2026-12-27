@@ -4,8 +4,8 @@
 // persistió en su tenant sintético (por eso solo funciona si el tenant se
 // CONSERVÓ — retención o aborto — y el guard lo dice si no).
 //
-//   npx tsx scripts/qa/medir-corrida.ts <corridaId>            ← ensayo: solo imprime
-//   npx tsx scripts/qa/medir-corrida.ts <corridaId> --aplicar  ← escribe qa_foto_lectura
+//   node scripts/correr-ts.mjs scripts/qa/medir-corrida.ts <corridaId>            ← ensayo: solo imprime
+//   node scripts/correr-ts.mjs scripts/qa/medir-corrida.ts <corridaId> --aplicar  ← escribe qa_foto_lectura
 //
 // Existe por el agujero medido del 28-ago-2026: el carril completo procesó
 // las 90 fotos reales ($0.29 de modelo, qa_corrida_foto = 90) y
@@ -64,7 +64,7 @@ function imprimirResumen(r: ResumenPrecisionCorrida): void {
 async function main(): Promise<number> {
   const corridaId = ARGS[0];
   if (!corridaId || !UUID.test(corridaId)) {
-    console.error('Uso: npx tsx scripts/qa/medir-corrida.ts <corridaId> [--aplicar]');
+    console.error('Uso: node scripts/correr-ts.mjs scripts/qa/medir-corrida.ts <corridaId> [--aplicar]');
     return 1;
   }
 

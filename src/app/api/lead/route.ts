@@ -8,8 +8,9 @@ import { verificarTurnstile } from '@/lib/seguridad/turnstile';
 import { alertarOperador } from '@/lib/observability/alerta';
 import { correoConFormaDeCorreo } from '@/lib/seguridad/forma_correo_publico';
 import {
-  TOPE_ALTAS_LEAD_DIA, LLAVE_TOPE_ALTAS, DIA_MS, MINUTO_MS, LEADS_POR_IP_MIN, ALTAS_POR_IP_DIA, llaveIpDiaLead, huellaDeContacto,
+  TOPE_ALTAS_LEAD_DIA, LLAVE_TOPE_ALTAS, DIA_MS, MINUTO_MS, LEADS_POR_IP_MIN, ALTAS_POR_IP_DIA, DOBLE_CLIC_MS, llaveIpDiaLead, llaveEnvioLead,
 } from '@/lib/seguridad/cupos_formularios_publicos';
+import { notaPorRevisar, type MotivoRevision } from '@/lib/likida/prospectos/por_revisar';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EL LEAD DE `/getdemo` — lo que impide que un prospecto se pierda por no
@@ -36,6 +37,10 @@ import {
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const runtime = 'nodejs';
+
+/** Cuánto espera el segundo clic a que el primero confirme su fila, y cada cuánto pregunta. */
+const ESPERA_DOBLE_CLIC_MS = 3_000;
+const PASO_DOBLE_CLIC_MS = 300;
 
 /** Quién puede escribirle. Nada de `*`: esto inserta filas. */
 const ORIGENES = new Set(['https://likida.ai', 'https://www.likida.ai']);
@@ -94,8 +99,8 @@ function deDominio(v: unknown, dominio: Set<string>): string | null {
 export async function POST(req: Request) {
   const cabeceras = cors(req.headers.get('origin'));
   // La cita y el lead son dos resultados distintos. Un 200 solo significa
-  // `accepted: true` cuando la fila fue insertada o actualizada (incluido un
-  // duplicado legítimo); nunca se usa para esconder una caída de la base.
+  // `accepted: true` cuando hay una fila guardada con este envío; nunca se usa
+  // para esconder una caída de la base ni un envío descartado (F72, F103).
   const ok = () => NextResponse.json({ ok: true, accepted: true }, { headers: cabeceras });
   const noConfirmado = () => NextResponse.json(
     {
@@ -150,45 +155,36 @@ export async function POST(req: Request) {
   // `mailto:`. Sin forma de correo (`a@b.com?bcc=…&body=…`) NO se guarda: el lead entra igual, por la empresa, y queda constancia
   // sin el valor. (El enlace del CRM además lo codifica: cerebro.tsx, `hrefMailtoSeguro`.)
   const correoCrudo = texto(body.correo, 160);
-  const correo = correoCrudo !== null && correoConFormaDeCorreo(correoCrudo) ? correoCrudo : null;
+  const correo = correoCrudo !== null && correoConFormaDeCorreo(correoCrudo) ? correoCrudo.toLowerCase() : null;
   // N-3: formulario público y anónimo → `info`: un `warn` se replica a Sentry y, con IPs rotativas, solo lo frenaría el tope por IP (10/min).
   if (correoCrudo !== null && correo === null) logger.info('lead.correo_descartado', { canal: canal(atr) });
 
-  // ── DOBLE CLIC (AUDITORÍA 18, B3) ──────────────────────────────────────
-  // `prospecto` no tiene unique por correo ni por empresa (la 0139 explica por
-  // qué: 1,227 grupos duplicados vivos), así que el "leer y luego escribir"
-  // de abajo tiene una carrera: dos POST con 150 ms de diferencia leen `[]`
-  // los dos e insertan dos filas — dos primeros toques generados, dos
-  // mensajes al mismo decisor. Sin llave natural en la base, la llave vive
-  // aquí: UNA escritura por (correo | empresa) cada 10 s. El segundo clic
-  // contesta 200 igual (el visitante sigue a su calendario) y no escribe: el
-  // primero ya lleva los mismos datos.
-  const llaveNatural = correo ?? empresa;
-  if (!(await rateLimit(`lead:llave:${huellaDeContacto(llaveNatural.trim().toLowerCase())}`, 1, 10_000))) {
-    logger.info('lead.duplicado_en_vuelo', { empresa, canal: canal(atr) });
-    return ok();
-  }
-
-  // ── LOS CUPOS (F1, escaneo 2-dic-2026) ─────────────────────────────────
-  // El cupo GLOBAL de altas (C33) lo cobra solo quien ya pasó la validación, el tope por minuto, la deduplicación y el
-  // presupuesto DIARIO de su IP; el orden y el porqué están en `lib/seguridad/cupos_formularios_publicos.ts`.
-  //  · El presupuesto diario por IP se cobra AQUÍ, antes de saber si el prospecto existe: uno que existe y uno que no
-  //    consumen igual, y el 429 no dice cuál es cuál (sin oráculo de «¿ya está en el CRM?»).
-  //  · El cupo global se MIRA aquí (sin cobrar) y se cobra justo antes del INSERT. Con el cupo lleno contestan 429 el que
-  //    existe y el que no.
-  if (!(await rateLimit(llaveIpDiaLead(clientIp(req)), ALTAS_POR_IP_DIA, DIA_MS))) {
+  // ── EL PRESUPUESTO DEL ORIGEN (F1) ─────────────────────────────────────
+  // Se cobra antes de saber si el prospecto existe: uno que existe y uno que no consumen igual, y el 429 no dice cuál es cuál.
+  // Es el único tope diario que rechaza, y solo alcanza a la red que lo gastó.
+  const ip = clientIp(req);
+  if (!(await rateLimit(llaveIpDiaLead(ip), ALTAS_POR_IP_DIA, DIA_MS))) {
     logger.warn('lead.tope_ip_dia', { canal: canal(atr) });
     return NextResponse.json({ error: 'demasiadas peticiones' }, { status: 429, headers: cabeceras });
   }
-  const topeGlobal = async () => {
-    logger.error('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, canal: canal(atr) });
-    await alertarOperador('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, ventana_h: 24, codigo: 'lead_tope_global' });
-    return NextResponse.json(
-      { ok: false, accepted: false, retryable: false, error: 'tope_global' },
-      { status: 429, headers: { ...cabeceras, 'Retry-After': String(DIA_MS / 1000) } },
-    );
-  };
-  if (await limiteAgotado(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS)) return topeGlobal();
+
+  // ── DOBLE CLIC (AUDITORÍA 18, B3) ──────────────────────────────────────
+  // Dos POST con 150 ms de diferencia leen `[]` los dos e insertan dos filas. La llave es el envío ENTERO desde la misma red (F103):
+  // con el correo a secas, cualquiera que lo conociera la ocupaba y el envío verdadero recibía un 200 sin guardarse. El segundo
+  // clic solo contesta 200 cuando el primero ya CONFIRMÓ su fila; si no lo hace a tiempo, este envío sigue y se guarda él.
+  const { turnstile_token: _token, ...envio } = body;
+  const llaveEnvio = llaveEnvioLead(ip, JSON.stringify(envio));
+  const llaveGuardado = `${llaveEnvio}:guardado`;
+  if (!(await rateLimit(llaveEnvio, 1, DOBLE_CLIC_MS))) {
+    for (let esperado = 0; ; esperado += PASO_DOBLE_CLIC_MS) {
+      if (await limiteAgotado(llaveGuardado, 1, DOBLE_CLIC_MS)) {
+        logger.info('lead.duplicado_en_vuelo', { canal: canal(atr) });
+        return ok();
+      }
+      if (esperado >= ESPERA_DOBLE_CLIC_MS) break;
+      await new Promise((listo) => setTimeout(listo, PASO_DOBLE_CLIC_MS));
+    }
+  }
 
   const campos: Record<string, unknown> = {
     empresa,
@@ -206,37 +202,40 @@ export async function POST(req: Request) {
   try {
     const db = supabaseAdmin();
 
-    // Un visitante que manda el formulario dos veces —o que vuelve otro día—
-    // no es dos prospectos. Se busca por correo, que es lo único estable que
-    // deja; sin correo se cae a la empresa. Solo se necesita saber SI existe:
-    // se pide `id`, que existe en cualquier base (no una lista de columnas
-    // que una 0137 sin correr haría fallar).
+    // Se busca por correo, que es lo único estable que deja; sin correo se cae a la empresa. Solo se necesita saber SI existe: se
+    // pide `id`, que existe en cualquier base. La columna normalizada empareja «Ana@X.mx» con «ana@x.mx» (F121).
     const filtro = correo
-      ? db.from('prospecto').select('id').eq('correo', correo)
+      ? db.from('prospecto').select('id').eq('correo_normalizado', correo)
       : db.from('prospecto').select('id').eq('empresa', empresa);
     const { data: previos, error: eLeer } = await filtro.limit(1);
     if (eLeer) throw new Error(eLeer.message);
+    const previo = (previos?.[0] as { id?: string } | undefined)?.id ?? null;
 
-    // F20 (escaneo 2-dic-2026): UN PROSPECTO QUE YA EXISTE NO SE TOCA. Ver «LO QUE UN FORMULARIO PÚBLICO PUEDE Y NO PUEDE HACERLE
-    // A UN PROSPECTO», abajo. La respuesta es la MISMA que la de un alta: quien manda el formulario no aprende si ya existía.
-    if (previos && previos.length > 0) {
-      logger.info('lead.existente_sin_cambios', { empresa, canal: canal(atr) });
-      return ok();
+    // F20/F72: al prospecto que ya existe NO SE LE TOCA; el envío se guarda APARTE, marcado para revisión. Ver «LO QUE UN
+    // FORMULARIO PÚBLICO PUEDE Y NO PUEDE HACERLE A UN PROSPECTO», abajo. La respuesta es la MISMA que la de un alta.
+    const motivoRepetido: MotivoRevision = correo ? 'repetido' : 'empresa_repetida';
+    let motivo: MotivoRevision | null = previo ? motivoRepetido : null;
+
+    // F77: el cupo global no rechaza a nadie. Lo cobra solo un alta nueva; lleno, se guarda por revisar y se avisa al operador,
+    // salvo que Turnstile haya comprobado que envía una persona.
+    if (motivo === null && !(await rateLimit(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS)) && turnstile.motivo !== 'verificado') {
+      motivo = 'sobre_cupo';
+      logger.error('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, canal: canal(atr) });
+      await alertarOperador('lead.tope_global', { tope: TOPE_ALTAS_LEAD_DIA, ventana_h: 24, codigo: 'lead_tope_global' });
     }
 
-    if (!(await rateLimit(LLAVE_TOPE_ALTAS, TOPE_ALTAS_LEAD_DIA, DIA_MS))) return topeGlobal();
-
+    const fila = { ...campos, fuente: canal(atr), estado: 'nuevo' };
     try {
-      await escribir(db, { ...campos, fuente: canal(atr), estado: 'nuevo' });
+      await escribir(db, motivo ? porRevisar(fila, motivo, previo) : fila);
     } catch (err) {
-      // Two instances can both miss the read above.  The 0181 unique index
-      // is the durable winner: la violación MISMA prueba que la fila ya existe
-      // (la creó la otra petición), así que no hay nada más que escribir.
+      // Dos instancias pueden leer vacío a la vez; el índice único de la 0181 prueba que la otra ya creó la fila. Este envío pudo
+      // traer otros datos: se guarda aparte, no se tira.
       if (!esViolacionUnica(err)) throw err;
-      logger.info('lead.duplicado_durable', { empresa, canal: canal(atr) });
-      return ok();
+      motivo = motivoRepetido;
+      await escribir(db, porRevisar(fila, motivo, null));
     }
-    logger.info('lead.nuevo', { empresa, canal: canal(atr), urgencia: campos.urgencia });
+    await rateLimit(llaveGuardado, 1, DOBLE_CLIC_MS);
+    logger.info(motivo ? 'lead.por_revisar' : 'lead.nuevo', { empresa, canal: canal(atr), ...(motivo ? { motivo } : { urgencia: campos.urgencia }) });
     return ok();
   } catch (err) {
     // El calendario puede seguir siendo visible, pero el cliente debe saber
@@ -245,6 +244,17 @@ export async function POST(req: Request) {
     logger.error('lead.fallo', { err: String(err) });
     return noConfirmado();
   }
+}
+
+/** La misma fila, marcada para que la vea una persona. Sin `lead_clave` cuando repite: esa llave es del prospecto original. */
+function porRevisar(fila: Record<string, unknown>, motivo: MotivoRevision, coincideCon: string | null): Record<string, unknown> {
+  return {
+    ...fila,
+    lead_clave: motivo === 'sobre_cupo' ? fila.lead_clave : null,
+    por_revisar: motivo,
+    coincide_con: coincideCon,
+    notas: notaPorRevisar(motivo, null),
+  };
 }
 
 function esViolacionUnica(err: unknown): boolean {
@@ -263,17 +273,19 @@ function esViolacionUnica(err: unknown): boolean {
 // peticiones).
 //
 // La regla de ahora, que es la que cierra de verdad: **una petición pública solo puede CREAR una fila; nunca escribe en una
-// que ya existe**. Un lead sobre un prospecto existente no cambia nada (ni `notas`, ni los huecos, ni `updated_at`) y
-// contesta 200 como cualquier alta —sin oráculo de existencia—; lo único que deja es una línea de log. Lo que un visitante
-// legítimo quiera corregir sobre sí mismo lo hace por el calendario o con su vendedor, no reescribiendo el CRM.
+// que ya existe**. Un lead sobre un prospecto existente no cambia nada de él.
+//
+// F72 (24-dic-2026): tampoco se tira. Descartarlo con un 200 hacía que bastara llegar primero con un correo ajeno para que el
+// envío verdadero de su dueño desapareciera. Ahora entra como fila APARTE, `por_revisar`, ligada con `coincide_con` y visible en
+// el CRM; una persona las compara. La respuesta es la misma que la de un alta, sin oráculo de existencia.
 //
 // RESIDUAL conocido: quien llega PRIMERO con un correo ajeno crea la fila con los datos que quiera (es un alta normal de
 // un anónimo). Eso solo se cierra verificando que el correo es de quien lo manda (un enlace de confirmación) o con
 // Turnstile en modo bloqueo para `lead` (S-03, `lib/seguridad/turnstile.ts`): decisión de producto, no de esta ruta.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Las columnas que la 0137 y la 0276 agregan y que pueden no existir todavía. */
-const DE_LA_0137 = new Set(['unidades', 'urgencia', 'atribucion', 'empleados']);
+/** Las columnas que la 0137, la 0276 y la 1061 agregan y que pueden no existir todavía. */
+const DE_LA_0137 = new Set(['unidades', 'urgencia', 'atribucion', 'empleados', 'por_revisar', 'coincide_con']);
 
 /**
  * LA RED DE SEGURIDAD DE LA 0137 (generalizada a la 0276).
@@ -286,7 +298,7 @@ const DE_LA_0137 = new Set(['unidades', 'urgencia', 'atribucion', 'empleados']);
  * pisar). Se repite porque pueden faltar varias a la vez y Postgres solo
  * nombra UNA por intento.
  *
- * Solo se sacrifican columnas de la 0137/0276: si lo que falta fuera `empresa`,
+ * Solo se sacrifican columnas de la 0137/0276/1061: si lo que falta fuera `empresa`,
  * eso no es "todavía no migra", es que la tabla no es la que se cree, y ahí sí
  * hay que gritar en vez de guardar una fila coja.
  */
@@ -317,12 +329,13 @@ async function escribir(
     if (!falta || !DE_LA_0137.has(falta) || !(falta in actual)) throw new Error(error.message);
 
     const valor = actual[falta];
-    if (valor !== null && valor !== undefined) {
+    // Las de la 1061 ya van explicadas en la nota.
+    if (valor !== null && valor !== undefined && falta !== 'por_revisar' && falta !== 'coincide_con') {
       perdidas.push(`${falta}=${typeof valor === 'string' ? valor : JSON.stringify(valor)}`);
     }
     const { [falta]: _fuera, ...resto } = actual;
     actual = resto;
-    if (perdidas.length) actual.notas = `De /getdemo: ${perdidas.join('; ')}`;
+    if (perdidas.length) actual.notas = [fila.notas, `De /getdemo: ${perdidas.join('; ')}`].filter(Boolean).join('\n');
   }
   throw new Error('lead: demasiadas columnas ausentes');
 }

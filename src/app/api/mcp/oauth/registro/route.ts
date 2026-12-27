@@ -26,6 +26,11 @@ export const dynamic = 'force-dynamic';
 
 const TASA_REGISTRO = 10;
 const VENTANA_MS = 60_000;
+// F76: cuota de altas NUEVAS por origen, muy por debajo de los techos de toda la plataforma (120 por hora; 50 en cola), para que un solo
+// origen no los llene. `clientIp` ya agrupa las direcciones IPv6 por prefijo. Un registro que se reutiliza no la gasta.
+const ALTAS_POR_HORA = 12;
+const ALTAS_POR_DIA = 30;
+const HORA_MS = 60 * 60_000;
 
 export async function POST(req: Request) {
   const ip = clientIp(req);
@@ -56,7 +61,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'access_denied', error_description: 'Verificación fallida.' }, { status: 403 });
   }
 
-  const r = await registrarCliente(cuerpo.client_name, cuerpo.redirect_uris);
+  const r = await registrarCliente(cuerpo.client_name, cuerpo.redirect_uris, {
+    cupoDeOrigen: async () => (await rateLimit(`mcp:oauth:altas-hora:${ip}`, ALTAS_POR_HORA, HORA_MS, { fallaCerrado: false }))
+      && rateLimit(`mcp:oauth:altas-dia:${ip}`, ALTAS_POR_DIA, 24 * HORA_MS, { fallaCerrado: false }),
+  });
   if (!r.ok) {
     if (r.error === 'no_disponible') {
       return NextResponse.json({ error: 'invalid_client_metadata', error_description: r.detalle }, { status: 503 });

@@ -13,7 +13,9 @@ import { CONECTORES_GPS } from './conectores/gps';
 import { acotada } from './presupuesto';
 import { traerTodo, conteo } from './pg';
 import type { Gasto, Liquidacion, Viaje, Operador, Diferencia } from '@/types/likida';
-import type { CodigoPendiente } from './intake/emparejar';
+import type { CodigoPendiente, VeredictoDeCodigo } from './intake/emparejar';
+import { esVerificada, PROCEDENCIA_SAT, selloDeGasto, type Procedencia } from './intake/procedencia_cfdi';
+import { conLitrosDeXml } from './litros_declarados';
 import { violaIndice } from './pg_errores';
 import {
   declararUmbralPeaje, declararFacilidad15,
@@ -46,51 +48,126 @@ function uuidCfdi(u: string | null | undefined): string | null {
   return t === '' ? null : t.toLowerCase();
 }
 
+export type ResultadoXml = 'nuevo' | 'igual' | 'conservado' | 'reemplazado' | 'error';
+
 /**
- * Conserva el XML CRUDO del CFDI (CFF art. 30). Best-effort: un fallo aquí NO
- * tumba la liquidación (el gasto ya está capturado). Devuelve si se conservó
- * para que un acuse explícito no prometa persistencia cuando falló.
+ * Guarda un XML según su procedencia (`intake/procedencia_cfdi.ts`). Es el ÚNICO escritor de `cfdi_xml.xml`:
+ *
+ *   · 'nuevo'       no había ninguno con ese UUID;
+ *   · 'igual'       mismo contenido: solo se completa el gasto que faltaba y se sube la confianza si ésta es mayor;
+ *   · 'reemplazado' otro contenido y MÁS confianza: sustituye al guardado (el disparador de la 1065 conserva el anterior);
+ *   · 'conservado'  otro contenido sin más confianza: el guardado se queda y la discrepancia va al log de error;
+ *   · 'error'       la base falló (reintentable).
+ *
+ * `antesDeReemplazar` corre antes de sustituir (el consolidado rehace ahí sus líneas): si lanza, no se sustituye nada.
  */
-export async function saveCfdiXmlRaw(tenantId: string, cfdiUuid: string, gastoId: string | null, xml: string): Promise<boolean> {
-  // A37-S56-07: el PRIMER XML que llega con ese UUID es el que se conserva
-  // (`ignoreDuplicates`: ON CONFLICT DO NOTHING). Antes el upsert sobrescribía:
-  // un reenvío con `gasto_id=null` desligaba el CFDI de su gasto y un XML con
-  // el mismo UUID y contenido distinto reemplazaba al original, incluido el que
-  // bajó del SAT — la evidencia del CFF art. 30 pasaba a ser «la última escritura».
+export async function guardarXmlConProcedencia(
+  tenantId: string,
+  cfdiUuid: string,
+  gastoId: string | null,
+  xml: string,
+  p: Procedencia,
+  opciones: { extras?: Record<string, unknown>; antesDeReemplazar?: (cfdiXmlId: string) => Promise<void> } = {},
+): Promise<{ resultado: ResultadoXml; id: string | null }> {
   const uuid = uuidCfdi(cfdiUuid);
+  const marca = { origen: p.origen, confianza: p.confianza, ...(p.estadoSat ? { estado_sat: p.estadoSat } : {}) };
   const { data: nuevo, error } = await acotada(supabaseAdmin()
     .from('cfdi_xml')
-    .upsert({ tenant_id: tenantId, cfdi_uuid: uuid, gasto_id: gastoId, xml }, { onConflict: 'tenant_id,cfdi_uuid', ignoreDuplicates: true })
+    .upsert({ tenant_id: tenantId, cfdi_uuid: uuid, gasto_id: gastoId, xml, ...marca, ...opciones.extras }, { onConflict: 'tenant_id,cfdi_uuid', ignoreDuplicates: true })
     .select('id'), 'saveCfdiXmlRaw');
-  if (error) { logger.warn('cfdi_xml.save', { err: error.message }); return false; }
-  if (((nuevo ?? []) as unknown[]).length > 0) return true;
+  if (error) { logger.warn('cfdi_xml.save', { err: error.message }); return { resultado: 'error', id: null }; }
+  const insertada = ((nuevo ?? []) as Array<{ id: string }>)[0];
+  if (insertada) return { resultado: 'nuevo', id: insertada.id };
 
-  // Ya existía una fila con ese UUID: se compara, no se pisa.
   const { data: previo, error: errLee } = await acotada(supabaseAdmin()
-    .from('cfdi_xml').select('xml, gasto_id').eq('tenant_id', tenantId).eq('cfdi_uuid', uuid as string).maybeSingle(),
+    .from('cfdi_xml').select('id, xml, gasto_id, confianza, estado_sat').eq('tenant_id', tenantId).eq('cfdi_uuid', uuid as string).maybeSingle(),
     'saveCfdiXmlRaw.previo');
-  if (errLee) { logger.warn('cfdi_xml.save', { err: errLee.message }); return false; }
-  if (!previo) return true; // se borró entre medias: no hay nada que proteger
-  const p = previo as { xml: string; gasto_id: string | null };
-  if (p.xml.trim() !== xml.trim()) {
+  if (errLee) { logger.warn('cfdi_xml.save', { err: errLee.message }); return { resultado: 'error', id: null }; }
+  if (!previo) return { resultado: 'igual', id: null }; // se borró entre medias: no hay nada que proteger
+  const fila = previo as { id: string; xml: string; gasto_id: string | null; confianza?: number | null; estado_sat?: string | null };
+  const confianzaPrevia = Number(fila.confianza ?? 0);
+  const mismo = fila.xml.trim() === xml.trim();
+
+  if (!mismo && p.confianza <= confianzaPrevia) {
     // Se registra el intento SIN el contenido (puede traer datos fiscales).
-    logger.error('cfdi_xml.contenido_distinto', { tenant: tenantId, uuid, largoConservado: p.xml.length, largoNuevo: xml.length });
-    // `true`, no `false`: el original SIGUE conservado (lo que prometen los
-    // acuses), y `false` es para fallos REINTENTABLES — en el ciclo del SAT
-    // (`ciclo.ts`) un `false` deja el paquete sin dar por bajado y lo reintenta
-    // en cada vuelta: una discrepancia permanente bloquearía la descarga de la
-    // flota entera. La anomalía queda en el log de error, que es lo que se vigila.
-    return true;
+    logger.error('cfdi_xml.contenido_distinto', { tenant: tenantId, uuid, origen: p.origen, largoConservado: fila.xml.length, largoNuevo: xml.length });
+    return { resultado: 'conservado', id: fila.id };
   }
-  // Mismo contenido: solo se completa el vínculo si la fila no tenía gasto, y
-  // nunca se sustituye uno existente ni se escribe null.
-  if (gastoId && !p.gasto_id) {
+
+  const cambios: Record<string, unknown> = {};
+  if (p.confianza > confianzaPrevia) Object.assign(cambios, marca);
+  // Una cancelación posterior la dice el SAT, no quien reenvió el archivo: se anota aunque la confianza no suba.
+  else if (p.estadoSat === 'cancelado' && fila.estado_sat !== 'cancelado') cambios.estado_sat = 'cancelado';
+  if (!mismo) {
+    await opciones.antesDeReemplazar?.(fila.id);
+    Object.assign(cambios, { xml }, opciones.extras);
+    logger.warn('cfdi_xml.reemplazado', { tenant: tenantId, uuid, origen: p.origen, confianza: p.confianza, confianzaPrevia });
+  }
+  if (Object.keys(cambios).length > 0) {
+    let q = supabaseAdmin().from('cfdi_xml').update(cambios).eq('tenant_id', tenantId).eq('id', fila.id);
+    if (p.confianza > confianzaPrevia) q = q.lt('confianza', p.confianza);
+    const { error: errSube } = await acotada(q, 'saveCfdiXmlRaw.procedencia');
+    if (errSube) { logger.warn('cfdi_xml.procedencia', { err: errSube.message }); return { resultado: 'error', id: fila.id }; }
+  }
+  // El vínculo solo se completa si la fila no tenía gasto; nunca se sustituye uno existente ni se escribe null.
+  if (gastoId && !fila.gasto_id) {
     const { error: errLiga } = await acotada(supabaseAdmin()
       .from('cfdi_xml').update({ gasto_id: gastoId }).eq('tenant_id', tenantId).eq('cfdi_uuid', uuid as string).is('gasto_id', null),
       'saveCfdiXmlRaw.ligar');
     if (errLiga) logger.warn('cfdi_xml.ligar', { err: errLiga.message });
   }
-  return true;
+  return { resultado: mismo ? 'igual' : 'reemplazado', id: fila.id };
+}
+
+/**
+ * Conserva el XML CRUDO del CFDI (CFF art. 30). Best-effort: un fallo aquí NO tumba la liquidación (el gasto ya está
+ * capturado). `false` = fallo REINTENTABLE (el ciclo del SAT reintenta el paquete); un contenido distinto que no se guardó
+ * por tener menos confianza devuelve `true`: el original sigue conservado y la anomalía queda en el log de error.
+ */
+export async function saveCfdiXmlRaw(tenantId: string, cfdiUuid: string, gastoId: string | null, xml: string, procedencia: Procedencia): Promise<boolean> {
+  return (await guardarXmlConProcedencia(tenantId, cfdiUuid, gastoId, xml, procedencia)).resultado !== 'error';
+}
+
+/** El XML que ya está guardado con ese folio, y cuánto se le cree. `null` = no hay. Lanza si no se pudo leer. */
+export async function leerXmlGuardado(tenantId: string, cfdiUuid: string): Promise<{ xml: string; procedencia: Procedencia } | null> {
+  const { data, error } = await acotada(supabaseAdmin()
+    .from('cfdi_xml').select('xml, origen, confianza, estado_sat').eq('tenant_id', tenantId).eq('cfdi_uuid', uuidCfdi(cfdiUuid) as string).maybeSingle(),
+    'leerXmlGuardado');
+  if (error) throw new Error(`leerXmlGuardado: ${error.message}`);
+  if (!data) return null;
+  const f = data as { xml: string; origen: Procedencia['origen'] | null; confianza: number | null; estado_sat: Procedencia['estadoSat'] };
+  return {
+    xml: f.xml,
+    // Lo anterior a la 1065 no dice de dónde salió: se trata como lo menos creíble.
+    procedencia: f.origen === 'sat' ? PROCEDENCIA_SAT
+      : { origen: f.origen ?? 'correo', confianza: (f.origen ? f.confianza ?? 0 : 0) as Procedencia['confianza'], estadoSat: f.estado_sat ?? 'pendiente' },
+  };
+}
+
+/**
+ * Escribe lo que contestó el SAT en los gastos con ese folio fiscal y en su XML guardado (migración 1065). Los gastos de un
+ * viaje ya liquidado no se tocan: se cuentan en `liquidados`. Lanza si la base falla.
+ */
+export async function aplicarVeredictoSat(
+  tenantId: string, cfdiUuid: string, estado: 'vigente' | 'cancelado' | 'no_encontrado',
+  d: { efos?: boolean | null; efosRevisar?: boolean; rfcReceptor?: string; xmlVerificado?: boolean } = {},
+): Promise<{ gastos: number; liquidados: number }> {
+  const { data, error } = await acotada(supabaseAdmin().rpc('cfdi_aplicar_veredicto', {
+    p_tenant: tenantId, p_cfdi_uuid: uuidCfdi(cfdiUuid), p_estado: estado, p_efos: d.efos ?? null, p_efos_revisar: d.efosRevisar ?? null,
+    p_rfc_receptor: d.rfcReceptor ?? null, p_xml_verificado: d.xmlVerificado === true ? true : null,
+  }), 'aplicarVeredictoSat');
+  if (error) throw new Error(`aplicarVeredictoSat: ${error.message}`);
+  const r = (data ?? {}) as { gastos?: number; liquidados?: number };
+  return { gastos: r.gastos ?? 0, liquidados: r.liquidados ?? 0 };
+}
+
+/** Comprobantes de viajes sin liquidar con un CFDI cancelado, no reconocido o sin respuesta del SAT en el plazo. Lanza si no se pudo leer. */
+export async function cfdiPorAtender(tenantId: string): Promise<{ n: number; viajes: string[] }> {
+  const { data, error } = await acotada(supabaseAdmin().rpc('cfdi_por_atender', { p_tenant: tenantId }), 'cfdiPorAtender');
+  if (error) throw new Error(`cfdiPorAtender: ${error.message}`);
+  const r = data as { n?: unknown; viajes?: unknown } | null;
+  if (!r || typeof r.n !== 'number' || !Array.isArray(r.viajes)) throw new Error('cfdiPorAtender: respuesta inválida');
+  return { n: r.n, viajes: r.viajes.map(String) };
 }
 
 // `getPolitica` VIVÍA AQUÍ y no la llamaba nadie. Leía `politica_gasto`, una
@@ -980,22 +1057,25 @@ export async function updateGastoCfdiXml(
        // un ticket dejaba el gasto con el importe extranjero en la columna de
        // pesos y sin una sola señal de que no eran pesos.
        moneda?: string; tipoCambio?: number },
+  procedencia: Procedencia,
 ): Promise<void> {
+  const verificada = esVerificada(procedencia);
   const extra: Record<string, unknown> = {};
   if (x.uuid) extra.cfdi_uuid = uuidCfdi(x.uuid);
   if (x.rfcEmisor) extra.rfc_emisor = x.rfcEmisor;
   if (x.rfcReceptor) extra.rfc_receptor = x.rfcReceptor;
-  // El monto del CFDI gana sobre el que leyó la visión: no pasó por OCR.
-  if (x.total != null && x.total > 0) extra.monto = x.total;
-  if (x.fecha) extra.fecha = x.fecha;
+  // El monto del CFDI gana sobre el que leyó la visión SOLO si el SAT confirmó ese total: sin eso es una cifra que
+  // alguien escribió en un archivo, y no mueve dinero.
+  if (verificada && x.total != null && x.total > 0) extra.monto = x.total;
+  if (verificada && x.fecha) extra.fecha = x.fecha;
   // Litros del XML: se MERGEAN sobre ocr_extra (no se reemplaza el jsonb —
   // ahí viven producto, estacion, fechaImpresa… que una escritura a ciegas
   // borraría). Lectura + fusión + escritura, el patrón del resto del repo.
-  const litrosDelXml = x.claveUnidad === 'LTR' && x.cantidad != null && x.cantidad > 0;
+  const litrosDelXml = verificada && x.claveUnidad === 'LTR' && x.cantidad != null && x.cantidad > 0;
   const monedaDelXml = !!x.moneda || x.tipoCambio != null;
   if (litrosDelXml || monedaDelXml) {
     const { data: actual, error: errorLectura } = await acotada(supabaseAdmin().from('gasto')
-      .select('ocr_extra').eq('id', gastoId).eq('tenant_id', tenantId).maybeSingle(), 'updateGastoCfdiXml.leerOcrExtra');
+      .select('ocr_extra, xml_verificado').eq('id', gastoId).eq('tenant_id', tenantId).maybeSingle(), 'updateGastoCfdiXml.leerOcrExtra');
     // FAIL-CLOSED (auditoría 21, backend, ALTO REINCIDENTE desde la 18-c4).
     // `acotada` entrega el tope agotado POR VALOR —`{ data: null, error }`,
     // nunca lanza—, igual que cualquier error de Postgres. Sin esta
@@ -1011,15 +1091,16 @@ export async function updateGastoCfdiXml(
       if (errorLectura.code) e.code = errorLectura.code;
       throw e;
     }
-    const ocrExtra = { ...((actual?.ocr_extra as Record<string, unknown> | null) ?? {}) };
-    if (litrosDelXml) ocrExtra.litros = x.cantidad;
+    let ocrExtra = { ...((actual?.ocr_extra as Record<string, unknown> | null) ?? {}) };
+    // El SAT confirma el CFDI, no sus litros: si no bajó de ahí, lo que decía el ticket se conserva para cotejarlo.
+    if (litrosDelXml) ocrExtra = conLitrosDeXml(ocrExtra, x.cantidad as number, procedencia.origen, actual?.xml_verificado === true);
     // El XML manda sobre lo que leyó la visión: el emisor declaró la moneda en
     // un comprobante timbrado, el OCR la dedujo de un papel.
     if (x.moneda) ocrExtra.moneda = x.moneda;
     if (x.tipoCambio != null) ocrExtra.tipoCambio = x.tipoCambio;
     extra.ocr_extra = ocrExtra;
   }
-  const { error } = await acotada(supabaseAdmin().from('gasto').update({
+  let escritura = supabaseAdmin().from('gasto').update({
     ...extra,
     clave_prod_serv: x.claveProdServ ?? null,
     clave_unidad: x.claveUnidad ?? null,
@@ -1028,17 +1109,21 @@ export async function updateGastoCfdiXml(
     cfdi_esquema_alterno: x.esquemaAlterno ?? null,
     forma_pago: x.formaPago ?? null,
     metodo_pago: x.metodoPago ?? null,
-    sub_total: x.subTotal ?? null,
-    descuento: x.descuento ?? null,
-    ieps_traslado: x.iepsTraslado ?? null,
-    iva_traslado: x.ivaTraslado ?? null,
+    // El desglose solo se copia con el CFDI confirmado: el panel fiscal suma estas columnas.
+    sub_total: verificada ? x.subTotal ?? null : null,
+    descuento: verificada ? x.descuento ?? null : null,
+    ieps_traslado: verificada ? x.iepsTraslado ?? null : null,
+    iva_traslado: verificada ? x.ivaTraslado ?? null : null,
     // FIS-A1: las columnas existen desde la 0063 y nadie las escribía. Una
     // retención no es un gasto: es una cuenta POR PAGAR al SAT, y sin ella la
     // póliza derivaba un residuo negativo y tiraba el periodo entero.
-    iva_retenido: x.ivaRetenido ?? null,
-    isr_retenido: x.isrRetenido ?? null,
-    xml_verificado: true,
-  }).eq('id', gastoId).eq('tenant_id', tenantId), 'updateGastoCfdiXml');
+    iva_retenido: verificada ? x.ivaRetenido ?? null : null,
+    isr_retenido: verificada ? x.isrRetenido ?? null : null,
+    ...selloDeGasto(procedencia),
+  }).eq('id', gastoId).eq('tenant_id', tenantId);
+  // Lo que no se pudo comprobar nunca pisa un gasto que ya está verificado.
+  if (!verificada) escritura = escritura.not('xml_verificado', 'is', true);
+  const { error } = await acotada(escritura, 'updateGastoCfdiXml');
   if (error) {
     // SE PRESERVA `code`, igual que `addGasto` (auditoría 6, modelo de datos).
     // Antes era un `throw new Error(...)` liso, así que este camino no podía
@@ -1084,7 +1169,7 @@ export async function updateGastoCfdiXml(
 export async function enriquecerGastoConCodigo(
   tenantId: string,
   gasto: Gasto,
-  datos: { folioPortal?: string; codigoBarras?: string; urlFacturacion?: string; cfdiUuid?: string },
+  datos: { folioPortal?: string; codigoBarras?: string; urlFacturacion?: string } & VeredictoDeCodigo,
 ): Promise<boolean> {
   // Solo lo que trae el código. El resto de ocr_extra lo conserva el `||` de SQL.
   const extra: Record<string, unknown> = {};
@@ -1092,11 +1177,17 @@ export async function enriquecerGastoConCodigo(
   if (datos.codigoBarras) extra.codigoBarras = datos.codigoBarras;
   if (datos.urlFacturacion) extra.urlFacturacion = datos.urlFacturacion;
 
-  const { data, error } = await acotada(supabaseAdmin().rpc('enriquecer_gasto_codigo', {
+  // El UUID entra CON lo que contestó el SAT sobre él (1065): escrito a secas, un CFDI cancelado se leía como «con factura».
+  const { data, error } = await acotada(supabaseAdmin().rpc('enriquecer_gasto_codigo_sat', {
     p_gasto: gasto.id,
     p_tenant: tenantId,
     p_extra: extra,
     p_cfdi_uuid: uuidCfdi(datos.cfdiUuid),
+    p_estado_sat: datos.estadoSat ?? null,
+    p_efos: datos.efos ?? null,
+    p_efos_revisar: datos.efosRevisar ?? null,
+    p_rfc_emisor: datos.rfcEmisor ?? null,
+    p_rfc_receptor: datos.rfcReceptor ?? null,
   }), 'enriquecerGastoConCodigo');
   if (error) throw new Error(`enriquecerGastoConCodigo: ${error.message}`);
   return data === true;
@@ -1120,6 +1211,11 @@ export async function guardarCodigoPendiente(
     codigo_barras: c.codigoBarras ?? null,
     url_facturacion: c.urlFacturacion ?? null,
     cfdi_uuid: uuidCfdi(c.cfdiUuid),
+    estado_sat: c.estadoSat ?? null,
+    efos: c.efos ?? null,
+    efos_revisar: c.efosRevisar ?? null,
+    rfc_emisor: c.rfcEmisor ?? null,
+    rfc_receptor: c.rfcReceptor ?? null,
   }), 'guardarCodigoPendiente');
   // DAT-37: el MISMO acercamiento apuntado dos veces (el operador que lo manda
   // de nuevo, o nuestro reproceso de la bandeja durable) chocaba contra nada —
@@ -1138,7 +1234,7 @@ export async function guardarCodigoPendiente(
 export async function getCodigosPendientes(viajeId: string, tenantId: string): Promise<CodigoPendiente[]> {
   const { data, error } = await acotada(supabaseAdmin()
     .from('codigo_pendiente')
-    .select('id, monto, folio_portal, codigo_barras, url_facturacion, cfdi_uuid')
+    .select('id, monto, folio_portal, codigo_barras, url_facturacion, cfdi_uuid, estado_sat, efos, efos_revisar, rfc_emisor, rfc_receptor')
     .eq('tenant_id', tenantId)
     .eq('viaje_id', viajeId), 'getCodigosPendientes');
   if (error) throw new Error(`getCodigosPendientes: ${error.message}`);
@@ -1149,6 +1245,11 @@ export async function getCodigosPendientes(viajeId: string, tenantId: string): P
     codigoBarras: (r.codigo_barras as string) || undefined,
     urlFacturacion: (r.url_facturacion as string) || undefined,
     cfdiUuid: (r.cfdi_uuid as string) || undefined,
+    estadoSat: (r.estado_sat as Gasto['estadoSat']) || undefined,
+    efos: r.efos != null ? Boolean(r.efos) : undefined,
+    efosRevisar: r.efos_revisar != null ? Boolean(r.efos_revisar) : undefined,
+    rfcEmisor: (r.rfc_emisor as string) || undefined,
+    rfcReceptor: (r.rfc_receptor as string) || undefined,
   }));
 }
 
@@ -1175,7 +1276,7 @@ export async function reclamarCodigoPendiente(tenantId: string, id: string): Pro
 export async function getGastos(viajeId: string, tenantId: string): Promise<Gasto[]> {
   const { data, error } = await acotada(supabaseAdmin()
     .from('gasto')
-    .select('id, concepto, monto, fecha, folio, folio_norm, ocr_extra, rfc_emisor, rfc_receptor, cfdi_uuid, cfdi_orden, imagen_url, ocr_confianza, cfdi_valido, estado_sat, efos, efos_revisar, clave_prod_serv, clave_unidad, tipo_comprobante, complemento_hidrocarburos, cfdi_esquema_alterno, xml_verificado, forma_pago, metodo_pago, pagado_en, pagado_forma, sub_total, descuento, ieps_traslado, iva_traslado, iva_retenido, isr_retenido')
+    .select('id, concepto, monto, fecha, folio, folio_norm, ocr_extra, rfc_emisor, rfc_receptor, cfdi_uuid, cfdi_orden, imagen_url, ocr_confianza, cfdi_valido, estado_sat, efos, efos_revisar, clave_prod_serv, clave_unidad, tipo_comprobante, complemento_hidrocarburos, cfdi_esquema_alterno, xml_verificado, cfdi_emision_propia, forma_pago, metodo_pago, pagado_en, pagado_forma, sub_total, descuento, ieps_traslado, iva_traslado, iva_retenido, isr_retenido')
     .eq('tenant_id', tenantId)
     .eq('viaje_id', viajeId)
     // AUDITORÍA 25 · TC-1 (ALTO, tool-calling.md:30): `copiasDeComprobante`
@@ -1211,6 +1312,7 @@ export async function getGastos(viajeId: string, tenantId: string): Promise<Gast
     complementoHidrocarburos: r.complemento_hidrocarburos != null ? Boolean(r.complemento_hidrocarburos) : undefined,
     cfdiEsquemaAlterno: r.cfdi_esquema_alterno != null ? Boolean(r.cfdi_esquema_alterno) : undefined,
     xmlVerificado: r.xml_verificado != null ? Boolean(r.xml_verificado) : undefined,
+    cfdiEmisionPropia: r.cfdi_emision_propia === true || undefined,
     formaPago: (r.forma_pago as string) || undefined,
     metodoPago: (r.metodo_pago as string) || undefined,
     pagadoEn: (r.pagado_en as string) || undefined,

@@ -20,7 +20,8 @@ const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOStr
 
 const prospecto = (id: string, i: number, extra: Record<string, unknown> = {}) => ({
   id, empresa: id, correo: `${id}@x.mx`, estado: 'nuevo', duplicado_de: null, vendedor: null,
-  created_at: `2026-01-01T00:00:${pad(i).slice(2)}Z`, scian: null, fuente: 'computrabajo', similitud_icp_pct: null, ...extra,
+  created_at: `2026-01-01T00:00:${pad(i).slice(2)}Z`, scian: null, fuente: 'computrabajo', similitud_icp_pct: null,
+  notas: 'HISTORIA: Mueve carga seca entre el puerto y la capital.', ...extra,
 });
 
 beforeEach(() => {
@@ -36,6 +37,13 @@ describe('A37-S28-01 — el lote del Redactor alcanza a los que SÍ califican', 
     TABLAS.prospecto.push(prospecto('ok-3', 63, { similitud_icp_pct: 80 }));
     const r = await candidatosDelRedactor(10);
     expect(r.map((c) => c.id)).toEqual(['ok-1', 'ok-2', 'ok-3']);
+  });
+
+  it('1061: un envío público por revisar no recibe redacción automática hasta que alguien lo revise', async () => {
+    TABLAS.prospecto = [
+      prospecto('copia', 1, { scian: '484', por_revisar: 'repetido' }), prospecto('libre', 2, { scian: '484', por_revisar: null }),
+    ];
+    expect((await candidatosDelRedactor(10)).map((c) => c.id)).toEqual(['libre']);
   });
 
   it('un prospecto con pieza PENDIENTE o RECHAZADA hace poco no vuelve a la cola; el rechazo viejo sí', async () => {
@@ -93,5 +101,13 @@ describe('A37-S28-01 — el lote del Redactor alcanza a los que SÍ califican', 
     expect(r.map((c) => c.id)).toEqual(esperados);
     // El filtro que viaja a PostgREST menciona las tres señales.
     expect(filtroIcpPostgrest()).toMatch(/scian\.like\.48\*.*scian\.like\.49\*.*fuente\.in\.\(canacar,aaag,manual,landing\).*similitud_icp_pct\.gte\.60/);
+  });
+
+  it('sin un hecho propio de su operación no entra: no hay correo personalizado que escribirle', async () => {
+    TABLAS.prospecto = [
+      prospecto('solo-giro', 1, { scian: '484', notas: 'CANACAR (directorio de socios): Autotransporte de Carga General · 0 a 10 personas' }),
+      prospecto('sin-notas', 2, { scian: '484', notas: null }), prospecto('con-historia', 3, { scian: '484' }),
+    ];
+    expect((await candidatosDelRedactor(10)).map((c) => c.id)).toEqual(['con-historia']);
   });
 });

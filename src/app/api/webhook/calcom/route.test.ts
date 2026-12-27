@@ -17,7 +17,12 @@ type RpcArgs = {
 };
 
 const db = vi.hoisted(() => ({
+  /** Los que casan por correo. */
   prospectos: [{ id: 'p-landing-1' }] as Array<{ id: string }>,
+  /** Los que ya tienen ligada ESA reserva: solo por aquí se mueve un prospecto (F112). */
+  ligados: [{ id: 'p-landing-1' }] as Array<{ id: string }>,
+  updates: [] as Array<Record<string, unknown>>,
+  updateError: false,
   lookupError: false,
   rpcFailures: 0,
   rpcResultado: 'aplicado',
@@ -28,15 +33,20 @@ const db = vi.hoisted(() => ({
 }));
 
 function prospectoBuilder() {
+  let porReserva = false; let esUpdate = false;
   const b = {
     select: () => b,
+    overlaps: () => { porReserva = true; return b; },
+    update: (p: Record<string, unknown>) => { esUpdate = true; db.updates.push(p); return b; },
     eq: (campo: string, valor: unknown) => { db.filtrosEq.push([campo, valor]); return b; },
     is: () => b,
     order: () => b,
     limit: () => b,
-    then: (resolve: (value: unknown) => unknown) => resolve(db.lookupError
+    then: (resolve: (value: unknown) => unknown) => resolve(esUpdate
+      ? { data: null, error: db.updateError ? { message: 'update caído' } : null }
+      : db.lookupError
       ? { data: null, error: { message: 'CRM read failed' } }
-      : { data: db.prospectos, error: null }),
+      : { data: porReserva ? db.ligados : db.prospectos, error: null }),
   };
   return b;
 }
@@ -63,7 +73,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 const rateLimit = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => true));
 vi.mock('@/lib/ratelimit', () => ({ bodyExcede: vi.fn(() => false), rateLimit: (...a: unknown[]) => rateLimit(...a), clientIp: () => 'ip-prueba' }));
-vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const { POST } = await import('./route');
 
@@ -91,6 +101,9 @@ const EVENTO = JSON.stringify({
 beforeEach(() => {
   process.env.CALCOM_WEBHOOK_SECRET = SECRET;
   db.prospectos = [{ id: 'p-landing-1' }];
+  db.ligados = [{ id: 'p-landing-1' }];
+  db.updates.length = 0;
+  db.updateError = false;
   db.lookupError = false;
   db.rpcFailures = 0;
   db.rpcResultado = 'aplicado';
@@ -234,6 +247,7 @@ describe('POST /api/webhook/calcom — frontera de la transacción 0323', () => 
         ],
       },
     });
+    db.ligados = [];
     expect((await postear(cuerpo)).status).toBe(200);
     expect(db.filtrosEq).toContainEqual(['correo_normalizado', 'target@example.test']);
     expect(db.rpcCalls[0].args.p_no_show).toBe(true);
@@ -245,8 +259,45 @@ describe('POST /api/webhook/calcom — frontera de la transacción 0323', () => 
       createdAt: '2026-08-20T12:00:00.000Z',
       payload: { uid: 'EMAIL', attendees: [{ email: '  Lead@Landing.MX ' }] },
     });
+    db.ligados = [];
     expect((await postear(cuerpo)).status).toBe(200);
     expect(db.filtrosEq).toContainEqual(['correo_normalizado', 'lead@landing.mx']);
+  });
+
+  describe('F112 — el correo que teclea quien agenda no mueve a un prospecto', () => {
+    beforeEach(() => { db.ligados = []; db.rpcResultado = 'sin_prospecto'; });
+
+    it('solo por correo: 202, la RPC va sin prospecto y queda una cita por confirmar', async () => {
+      const r = await postear(EVENTO);
+      expect(r.status).toBe(202);
+      expect(db.rpcCalls[0].args).toMatchObject({ p_prospecto: null, p_error_vinculo: 'correo_sin_verificar' });
+      expect(db.updates).toEqual([{ cita_por_confirmar: expect.objectContaining({ reserva: 'id:booking-1', aliases: ['id:booking-1'] }) }]);
+    });
+
+    it('una cancelación solo por correo tampoco lo mueve; retira la cita anotada de esa misma reserva', async () => {
+      const cuerpo = JSON.stringify({ ...JSON.parse(EVENTO), triggerEvent: 'BOOKING_CANCELLED' });
+      await postear(cuerpo);
+      expect(db.rpcCalls[0].args.p_prospecto).toBeNull();
+      expect(db.updates).toEqual([{ cita_por_confirmar: null }]);
+      expect(db.filtrosEq).toContainEqual(['cita_por_confirmar->>reserva', 'id:booking-1']);
+    });
+
+    it('si la anotación falla contesta 500 antes de la RPC: Cal.com reintenta y no se pierde', async () => {
+      db.updateError = true;
+      expect((await postear(EVENTO)).status).toBe(500);
+      expect(db.rpcCalls).toHaveLength(0);
+    });
+
+    it('un evento de OTRA agenda de la misma cuenta se ignora', async () => {
+      process.env.CALCOM_EVENT_TYPE_ID = '100';
+      try {
+        const cuerpo = JSON.stringify({ ...JSON.parse(EVENTO), payload: { eventTypeId: 200, attendees: [{ email: 'lead@landing.mx' }] } });
+        const r = await postear(cuerpo);
+        expect(r.status).toBe(200);
+        expect(await r.json()).toMatchObject({ resultado: 'ignorado', motivo: 'otra_agenda' });
+        expect(db.rpcCalls).toHaveLength(0);
+      } finally { delete process.env.CALCOM_EVENT_TYPE_ID; }
+    });
   });
 
   it('createdAt futuro se rechaza sin convertirlo en deuda durable', async () => {
@@ -272,6 +323,7 @@ describe('POST /api/webhook/calcom — frontera de la transacción 0323', () => 
   });
 
   it('correo ambiguo nunca elige por updated_at: registra un ledger recuperable y observable', async () => {
+    db.ligados = [];
     db.prospectos = [{ id: 'p-viejo' }, { id: 'p-nuevo' }];
     db.rpcResultado = 'sin_prospecto';
     const r = await postear(EVENTO);

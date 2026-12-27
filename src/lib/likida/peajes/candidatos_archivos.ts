@@ -1,3 +1,4 @@
+import { celdaCsvSegura } from '@/lib/csv_seguro';
 import * as XLSX from 'xlsx';
 import {
   ETIQUETA_CATEGORIA_COBRO, ROTULO_CANDIDATO, esCategoriaInterna, type CandidatoCobro, type CategoriaCobro, type ResultadoRevision,
@@ -299,8 +300,8 @@ export function candidatosAExcel(r: ReporteCandidatos): Uint8Array {
 
 const celdaCsv = (v: unknown): string => {
   // A37-A2-18: todo TEXTO (también fecha/hora del archivo del proveedor) pasa por `texto()`; los números no se tocan (un importe negativo es número, no fórmula).
-  const s = v === null || v === undefined ? '' : typeof v === 'string' ? texto(v) : String(v);
-  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const s = typeof v === 'string' ? texto(v) : v;
+  return celdaCsvSegura(s, { siempreComillas: typeof s === 'string' && s.includes(';') });
 };
 
 /** CSV equivalente: una sola tabla con la categoría al inicio. UTF-8 con BOM (Excel lo abre con acentos). */

@@ -1,7 +1,8 @@
 import { puedeAsignar } from '@/lib/auth/permisos';
 import { logger } from '@/lib/logger';
 import { asignarSitiosViaje, cambiarEstadoSitio, guardarEquivalencia, guardarSitio, importarEquivalencias, importarSitios } from './repo_validacion';
-import { analizarCatalogo, enLotes, leerCatalogo } from './catalogo_sitios_import';
+import { rateLimit } from '@/lib/ratelimit';
+import { analizarCatalogo, CatalogoInabarcable, enLotes, leerCatalogo, type AnalisisCatalogo } from './catalogo_sitios_import';
 import { leerSitioManual, normalizarTextoEquivalencia, parsearCsvEquivalencias, parsearCsvSitios, MAX_LARGO_TEXTO_EQUIVALENCIA, LADOS_EQUIVALENCIA, MARCAR_IGNORAR, MARCAR_INSTRUCCION, type LadoEquivalencia } from './sitios';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -203,18 +204,27 @@ export interface EntradaCatalogo {
 }
 
 /**
- * Analiza (y si se pide, importa) el catálogo del cliente SIN tope de filas. Nada se fusiona solo: los duplicados son
+ * Analiza (y si se pide, importa) el catálogo del cliente (hasta `MAX_FILAS_CATALOGO` filas). Nada se fusiona solo: los duplicados son
  * candidatos y lo «por validar» no se importa. Solo importa filas activas con coordenadas confiables; las inactivas y las
  * dudosas quedan en el reporte. Cada lote es todo-o-nada en la base; si uno falla se dice cuántos ya quedaron guardados
  * (la reimportación es idempotente: los códigos son estables).
  */
 export async function importarCatalogoDelPanel(ctx: ContextoSitios, entrada: EntradaCatalogo, d: DepsSitios = depsSitiosReales): Promise<ResultadoAccionSitio> {
   if (!puedeAsignar(ctx.rol)) return { ok: false, error: 'Solo el dueño de la flota o el jefe de tráfico importan el catálogo.' };
+  if (!(await rateLimit(`catalogo-sitios:${ctx.tenantId}`, 20, 10 * 60_000))) {
+    return { ok: false, error: 'Se han subido varios catálogos seguidos. Espera unos minutos y vuelve a intentar.' };
+  }
   const lectura = leerCatalogo(entrada.texto);
   if (lectura.filas.length === 0) {
     return { ok: false, error: 'No se leyó ninguna fila del archivo.', detalles: lectura.errores.slice(0, MAX_DETALLES).map((e) => (e.linea > 0 ? `Línea ${e.linea}: ${e.mensaje}` : e.mensaje)) };
   }
-  const a = analizarCatalogo(lectura.filas, { cupoDiario: entrada.cupoDiario, radioPorDefectoM: entrada.radioDefecto ?? undefined });
+  let a: AnalisisCatalogo;
+  try {
+    a = analizarCatalogo(lectura.filas, { cupoDiario: entrada.cupoDiario, radioPorDefectoM: entrada.radioDefecto ?? undefined });
+  } catch (e) {
+    if (e instanceof CatalogoInabarcable) return { ok: false, error: e.message };
+    throw e;
+  }
   const r = a.resumen;
   const detalles: string[] = [];
   for (const e of lectura.errores.slice(0, 10)) detalles.push(`Línea ${e.linea}: ${e.mensaje}`);

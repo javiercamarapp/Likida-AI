@@ -1,0 +1,45 @@
+id: lfpdppp-2025-art-7-9-11
+tipo: ley
+jerarquia: 1
+instrumento: "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
+articulo_o_regla: "7, 9 y 11"
+titulo: "Consentimiento de la persona titular: cuándo debe ser expreso, cuándo no hace falta y qué pasa si cambia la finalidad"
+citas_en_codigo: ["LFPDPPP 7", "LFPDPPP 9", "LFPDPPP 11"]
+texto_vigente: >
+  Artículo 7. Todo tratamiento de datos personales estará sujeto al
+  consentimiento de la persona titular, salvo las excepciones previstas por la
+  presente Ley.
+  [...]
+  Los datos financieros o patrimoniales requerirán el consentimiento expreso de
+  la persona titular, salvo las excepciones a que se refieren los artículos 9 y
+  36 de la presente Ley.
+  ---
+  Artículo 9. El responsable no estará obligado a recabar el consentimiento de la
+  persona titular para el tratamiento de los datos personales cuando:
+  I. Una disposición jurídica así lo disponga;
+  II. Los datos personales figuren en fuentes de acceso público;
+  III. Los datos personales se sometan a un procedimiento previo de disociación;
+  IV. Los datos personales se requieran para ejercer un derecho o cumplir
+  obligaciones derivadas de una relación jurídica entre la persona titular y el
+  responsable; [...]
+  ---
+  Artículo 11. El tratamiento de datos personales deberá limitarse al
+  cumplimiento de las finalidades previstas en el aviso de privacidad, sin
+  embargo, si el responsable pretende tratar los datos para una finalidad
+  distinta a las establecidas en el aviso de privacidad, se requerirá obtener
+  nuevamente el consentimiento de la persona titular.
+consecuencias_operativas:
+  - "El consentimiento lo da la PERSONA TITULAR de los datos (el operador), no la flota: un contrato entre la flota y un proveedor no lo sustituye."
+  - "Usar los datos para una finalidad distinta a la del aviso (por ejemplo, entrenar o afinar modelos) exige recabar de nuevo el consentimiento del titular (art. 11)."
+  - "Los comprobantes de gasto y las liquidaciones de un operador contienen datos patrimoniales: su consentimiento debe ser EXPRESO (art. 7)."
+  - "La alternativa sin consentimiento es la disociación previa (art. 9 fr. III), y hay que poder demostrarla."
+fecha_publicacion: 2025-03-20
+fecha_vigencia_desde: 2025-03-21
+ultima_reforma: 2025-11-14
+estado_verificacion: verificado_fuente_primaria
+fuente: "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf (texto vigente, última reforma DOF 14-11-2025)"
+nota_verificacion: >
+  Transcrito literal del texto vigente; las elisiones van marcadas [...]. Las
+  consecuencias operativas son lectura de la casa sobre ese texto.
+verificado_el: 2026-12-24
+usado_en_codigo: []

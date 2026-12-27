@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { Client } from 'pg';
 import { describe, expect, it } from 'vitest';
-import { cambiarRecurso, decidirEntorno, parsearArgs, validarArchivo, huella } from './activar-mapeo.mjs';
+import { cambiarRecurso, configuracionPg, decidirEntorno, parsearArgs, validarArchivo, huella } from './activar-mapeo.mjs';
 import { validarMapeo } from '../../src/lib/likida/conectores/tms/mapeo';
 import viajes from '../../src/lib/likida/conectores/tms/mapeos/viajes.supuesto.json';
 import liquidaciones from '../../src/lib/likida/conectores/tms/mapeos/liquidaciones.supuesto.json';
@@ -86,5 +88,28 @@ describe('activar-mapeo: cambio de recurso', () => {
     pg.query = async (sql: string, p?: unknown[]) => { if (sql.trim().toLowerCase().startsWith('insert')) throw new Error('boom'); return q(sql, p); };
     await expect(cambiarRecurso(pg, { tenant: T, recurso: 'viajes', mapeo: viajes, desactivar: false, aplicar: true })).rejects.toThrow('boom');
     expect(pg.sentencias).toContain('rollback');
+  });
+});
+
+// F137: contra una base remota la conexión va con TLS y con el certificado comprobado.
+describe('activar-mapeo: TLS contra una base remota', () => {
+  const CA = readFileSync('scripts/ci/certs/supabase-root-2021.crt', 'utf8');
+  const remoto = (q = '') => configuracionPg(`postgresql://u:c%40ve@db.ejemplo.supabase.co:5432/postgres${q}`, { local: false, ca: CA });
+
+  it.each(['', '?sslmode=require', '?sslmode=verify-full&sslrootcert=/otra.crt', '?uselibpqcompat=true&sslmode=require', '?ssl=true'])('con «%s» el cliente real queda con verificación y con nuestro certificado', (q) => {
+    const c = new Client(remoto(q) as never) as unknown as { ssl: unknown; connectionParameters: { ssl: unknown; password: string; host: string } };
+    expect(c.connectionParameters.ssl).toEqual({ ca: CA, rejectUnauthorized: true });
+    expect(c.connectionParameters.host).toBe('db.ejemplo.supabase.co');
+    expect(c.connectionParameters.password).toBe('c@ve');
+  });
+
+  it.each(['disable', 'allow', 'prefer', 'no-verify'])('sslmode=%s se rechaza', (m) => {
+    expect(remoto(`?sslmode=${m}`)).toHaveProperty('error');
+  });
+
+  it('host= en los parámetros se rechaza', () => { expect(remoto('?host=otro.example.test')).toHaveProperty('error'); });
+
+  it('la base local sigue sin TLS y con su URL intacta', () => {
+    expect(configuracionPg('postgresql:///likida_demo', { local: true, ca: null })).toEqual({ connectionString: 'postgresql:///likida_demo' });
   });
 });

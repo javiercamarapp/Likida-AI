@@ -31,6 +31,7 @@ const AJENO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const UNICOS = [
   { tabla: 'operador', nombre: 'uq_operador_tenant_telefono_norm', columnas: ['tenant_id', 'telefono'] },
+  { tabla: 'operador', nombre: 'uq_operador_tenant_telefono_pendiente', columnas: ['tenant_id', 'telefono_pendiente'] },
 ];
 
 beforeEach(() => {
@@ -75,13 +76,15 @@ describe('operadores — idempotencia y carreras', () => {
     expect(b.errores).toEqual([]);
   });
 
-  it('un teléfono activo de OTRA flota se rechaza por fila (no se crea, no se cruza)', async () => {
+  it('un teléfono activo de OTRA flota se trata como cualquiera: queda por confirmar y no se cruza (1049)', async () => {
     base.tabla('operador').push({ id: 'o-1', tenant_id: OTRA, nombre: 'Ajeno', telefono: '525500000002', activo: true });
     const filas = interpretarFilasOperadores(matrizOperadores(3)).filas;
     const r = await importarOperadores(T, filas, opciones);
-    expect(r.creados).toHaveLength(2);
-    expect(r.errores).toEqual([{ fila: 3, motivo: expect.stringMatching(/no se puede registrar en tu flota/) }]);
-    expect(base.tabla('operador').filter((o) => o.tenant_id === T)).toHaveLength(2);
+    expect(r.creados).toHaveLength(3);
+    expect(r.errores).toEqual([]);
+    const mias = base.tabla('operador').filter((o) => o.tenant_id === T);
+    expect(mias.map((o) => o.telefono_pendiente)).toEqual(['525500000001', '525500000002', '525500000003']);
+    expect(mias.every((o) => /^sin-tel:/.test(String(o.telefono)))).toBe(true);
   });
 
   it('uno propio dado de baja se dice (reactívalo), no se duplica', async () => {
@@ -114,9 +117,9 @@ describe('operadores — la vista previa promete lo que la escritura hace', () =
     const escrituras = () => base.bitacora.filter((b) => b.op === 'insert' || b.op === 'update').length;
     const plan = await planificarOperadores(T, filas);
     expect(escrituras()).toBe(0);
-    expect(plan.nuevas.map((f) => f.fila)).toEqual([4, 5]);
+    expect(plan.nuevas.map((f) => f.fila)).toEqual([3, 4, 5]);
     expect(plan.duplicados.map((d) => d.fila)).toEqual([2]);
-    expect(plan.errores.map((e) => e.fila)).toEqual([3]);
+    expect(plan.errores).toEqual([]);
 
     const r = await importarOperadores(T, filas, opciones);
     expect(r.creados.map((c) => c.fila)).toEqual(plan.nuevas.map((f) => f.fila));

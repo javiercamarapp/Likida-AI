@@ -62,7 +62,14 @@ function baseFalsa(tabla = ''): unknown {
   return proxy;
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => baseFalsa() }));
-vi.mock('@/lib/supabase/server', () => ({ supabaseServer: async () => baseFalsa() }));
+// El dueño sintético no tiene segundo factor inscrito: las acciones sensibles se lo preguntan a Auth (F40).
+const authSinFactor = { getUser: async () => ({ data: { user: null } }), mfa: {
+  listFactors: async () => ({ data: { totp: [] }, error: null }),
+  getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }),
+} };
+vi.mock('@/lib/supabase/server', () => ({
+  supabaseServer: async () => new Proxy(baseFalsa() as object, { get: (b, k) => (k === 'auth' ? authSinFactor : k === 'then' ? undefined : Reflect.get(b, k)) }),
+}));
 
 const logWarn = vi.fn();
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: (...a: unknown[]) => logWarn(...a), error: vi.fn(), debug: vi.fn() } }));
@@ -87,8 +94,8 @@ vi.mock('next/headers', () => ({
 }));
 
 // Sesión del panel (la vía de cookie). `null` = anónimo.
-let sesion: { userId: string; tenantId: string; rol: string; nombre: string; operadorId: null; avatarUrl: null } | null = null;
-const comoDueno = (tenantId: string) => ({ userId: 'u1', tenantId, rol: 'flota_admin', nombre: 'Persona Sintetica', operadorId: null, avatarUrl: null });
+let sesion: { userId: string; factorInscrito?: boolean; tenantId: string; rol: string; nombre: string; operadorId: null; avatarUrl: null } | null = null;
+const comoDueno = (tenantId: string) => ({ userId: 'u1', factorInscrito: false, tenantId, rol: 'flota_admin', nombre: 'Persona Sintetica', operadorId: null, avatarUrl: null });
 vi.mock('@/lib/auth/session', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   getSessionTenant: async () => sesion,

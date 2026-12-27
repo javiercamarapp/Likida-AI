@@ -43,6 +43,8 @@ export type ResultadoCrearEscalacion =
   | { estado: 'creada'; id: string; aviso?: ResultadoAvisoTarea }
   | { estado: 'ya_abierta'; id: string; creadaEn: string }
   | { estado: 'folio_no_encontrado' }
+  /** Ya se dejaron demasiadas tareas en la última hora (nunca para una posible emergencia). */
+  | { estado: 'tope' }
   | { estado: 'no_disponible' };
 
 /** El convenio ligado a un viaje abierto y sus instrucciones (la foto que se le dijo al operador). */
@@ -87,7 +89,12 @@ export interface Fuentes {
     quien: { rol: string; usuarioId: string | null },
   ): Promise<ResultadoCrearEscalacion>;
   /** `filtro.soloDinero`: el filtro de destino/motivo de dinero se aplica EN LA CONSULTA, antes del límite (A37-S17-03). */
-  escalacionesAbiertas(tenantId: string, limite?: number, filtro?: { soloDinero?: boolean }): Promise<TareaAbierta[] | null>;
+  /** Con `filtro.rol`, solo lo que ese rol puede leer, también en la consulta. Las posibles emergencias van siempre primero (F124). */
+  escalacionesAbiertas(tenantId: string, limite?: number, filtro?: { soloDinero?: boolean; rol?: string }): Promise<TareaAbierta[] | null>;
+  /** Cuántas tareas abiertas puede leer ese rol, contadas en la base. `null` = la base no tiene la tabla (0650). */
+  contarEscalacionesAbiertas(tenantId: string, rol: string): Promise<number | null>;
+  /** Una tarea ABIERTA de la flota por su id. `null` = no existe, no es de esta flota o ya se atendió. */
+  escalacionAbierta(tenantId: string, id: string): Promise<TareaAbierta | null>;
   /** Convenio e instrucciones de un viaje ABIERTO por su folio. `null` = la base no tiene los convenios (0580); `'sin_viaje'` = ningún viaje abierto con ese folio. */
   convenioDeViaje(tenantId: string, folio: string): Promise<ConvenioDeViaje | 'sin_viaje' | null>;
   /** Entrega de la liquidación externa. `null` = la base no la tiene (0370). */

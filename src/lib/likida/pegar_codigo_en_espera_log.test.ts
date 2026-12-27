@@ -19,6 +19,8 @@ const extraerComprobante = vi.fn();
 const getGastos = vi.fn();
 const getCodigosPendientes = vi.fn();
 const addGasto = vi.fn();
+const enriquecerGastoConCodigo = vi.fn(async (..._a: unknown[]) => true);
+const reclamarCodigoPendiente = vi.fn(async (..._a: unknown[]) => true);
 const subirComprobante = vi.fn();
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
@@ -54,10 +56,10 @@ vi.mock('@/lib/likida/repo', () => ({
   gastoPorHash: vi.fn(async () => null),
   getGastos: (...a: unknown[]) => getGastos(...a),
   updateGastoCfdiXml: vi.fn(), saveCfdiXmlRaw: vi.fn(),
-  enriquecerGastoConCodigo: vi.fn(),
+  enriquecerGastoConCodigo: (...a: unknown[]) => enriquecerGastoConCodigo(...a),
   guardarCodigoPendiente: vi.fn(),
   getCodigosPendientes: (...a: unknown[]) => getCodigosPendientes(...a),
-  reclamarCodigoPendiente: vi.fn(),
+  reclamarCodigoPendiente: (...a: unknown[]) => reclamarCodigoPendiente(...a),
   getDatosResponsable: vi.fn(async () => ({
     razonSocial: 'FLOTA SA DE CV', domicilio: 'Calle 1, Mérida', urlAvisoIntegral: 'https://flota.mx/p',
   })),
@@ -140,5 +142,17 @@ describe('processInbound — pegarCodigoEnEspera deja rastro con viaje/tenant/ga
     await processInbound(foto);
 
     expect(addGasto).toHaveBeenCalled();
+  });
+
+  it('F118: el UUID del código guardado llega al gasto con lo que contestó el SAT', async () => {
+    getCodigosPendientes.mockResolvedValue([{
+      id: 'c1', monto: 850, folioPortal: 'F-30', cfdiUuid: 'u-1', estadoSat: 'cancelado', efos: false, rfcEmisor: 'AAA010101AAA', rfcReceptor: 'BBB010101BBB',
+    }]);
+
+    await processInbound(foto);
+
+    expect(enriquecerGastoConCodigo).toHaveBeenCalledWith('t1', expect.anything(), expect.objectContaining({
+      cfdiUuid: 'u-1', estadoSat: 'cancelado', efos: false, rfcEmisor: 'AAA010101AAA', rfcReceptor: 'BBB010101BBB',
+    }));
   });
 });

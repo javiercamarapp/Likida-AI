@@ -18,6 +18,10 @@ describe('A37-S08-02: validador determinista del primer toque', () => {
     expect(violacionesPrimerToque({ ...OK, correo_cuerpo: 'El estímulo del diésel te devuelve $35 por viaje.' }).join()).toMatch(/diésel\/estímulo en pesos/);
     expect(violacionesPrimerToque({ ...OK, correo_cuerpo: 'Recupera el estimulo de diesel: 200 pesos.' }).join()).toMatch(/diésel/);
   });
+  it('F120: rechaza un enlace, un correo o un teléfono que Likida no puso', () => {
+    expect(violacionesPrimerToque({ ...OK, mensaje_wa: 'Confirme en ejemplo.com/pago' }).join()).toMatch(/enlace o correo ajeno/);
+    expect(violacionesPrimerToque({ ...OK, correo_cuerpo: 'Llame al 999 123 4567.' }).join()).toMatch(/teléfono ajeno/);
+  });
   it('rechaza «nuestros clientes»', () => {
     expect(violacionesPrimerToque({ ...OK, correo_cuerpo: 'Nuestros clientes ya liquidan en minutos.' }).join()).toMatch(/clientes/);
   });

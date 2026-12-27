@@ -11,9 +11,10 @@
 //   2. la FLOTA sale del token del DESTINATARIO —24 caracteres al azar— y nunca del
 //      remitente: el `from` se falsifica en dos líneas; el token no se adivina.
 //
-// Además, la flota puede declarar los remitentes que usan sus clientes: un correo
-// de fuera de esa lista entra igual (a revisión, con aviso), no se descarta en
-// silencio — un cliente nuevo no debe perder su primer embarque.
+// Además, la flota declara los remitentes que usan sus clientes. Un correo de fuera
+// de esa lista, o de una dirección de la lista que el proveedor no pudo AUTENTICAR
+// (cualquiera escribe un `from`), entra igual a revisión, con aviso y sin asignarle
+// cliente: no se descarta en silencio, pero tampoco pasa por un cliente conocido.
 //
 // Los correos se reintentan (Resend ante cualquier no-2xx): el claim por email_id y
 // la huella del documento vuelven inocuo el «al menos una vez».
@@ -21,6 +22,7 @@
 
 import { logger } from '@/lib/logger';
 import { esTokenValido, generarToken } from '@/lib/correo/buzon';
+import { evaluarRemitente } from '@/lib/correo/autenticacion_entrante';
 import { remitenteReconocido, contenidoEntreAngulos, SIN_REMITENTES_AUTORIZADOS } from '@/lib/correo/remitente';
 import { estaApagado } from '../interruptores';
 import { anotarBitacora } from '../bitacora_escritura';
@@ -85,10 +87,12 @@ export interface CorreoEntrante {
   attachments?: AdjuntoEntrante[];
   /** Cabeceras del mensaje cuando el proveedor las entrega (para `Authentication-Results`). */
   headers?: unknown;
+  /** `{ spf, dkim, dmarc }` del servidor receptor, si llegó con el evento. Hoy el webhook no lo trae: se pide con `leerCuerpo`. */
+  authentication?: unknown;
 }
 
 /** El cuerpo de un correo recibido. `ok: false` = no se pudo consultar: el correo se vuelve a pedir, nunca se da por vacío. */
-export type LecturaCuerpo = { ok: true; text: string; html: string } | { ok: false };
+export type LecturaCuerpo = { ok: true; text: string; html: string; authentication?: unknown } | { ok: false };
 
 /** Una imagen incrustada (logo de la firma): no cuenta como «el documento viene adjunto». */
 const esImagenIncrustada = (a: AdjuntoEntrante): boolean => a.content_disposition === 'inline' && /^image\//i.test(a.content_type ?? '');
@@ -163,7 +167,8 @@ export async function atenderCorreoCartaPorte(token: string, correo: CorreoEntra
   const sobrantes = candidatos.length - adjuntos.length;
   // El cuerpo se pide cuando es lo único que puede traer el embarque: sin adjuntos, o con puras imágenes incrustadas de la firma. Con un
   // documento adjunto se lee el adjunto, como siempre. Lo que no se pudo consultar NO es «sin contenido»: 503 y Resend lo reintenta.
-  let { text, html } = correo;
+  let { text, html, authentication } = correo;
+  let consultado = authentication !== undefined;
   if (deps.leerCuerpo && !text?.trim() && !html?.trim() && adjuntos.every(esImagenIncrustada)) {
     const freno = await frenoDelCanal(tenantId, correo.emailId, deps, true);
     if (freno) return freno;
@@ -173,6 +178,8 @@ export async function atenderCorreoCartaPorte(token: string, correo: CorreoEntra
       return { status: 503, cuerpo: { error: 'no se pudo consultar el cuerpo del correo' } };
     }
     ({ text, html } = c);
+    authentication = c.authentication ?? authentication;
+    consultado = true;
   }
   const cuerpoTexto = (text && text.trim().length > 0 ? text : htmlATexto(html ?? '')).trim();
   const hayCuerpo = cuerpoTexto.length >= MIN_CUERPO_CHARS;
@@ -191,13 +198,20 @@ export async function atenderCorreoCartaPorte(token: string, correo: CorreoEntra
   if (claim.resultado === 'applied') return { status: 200, cuerpo: { ok: true, ignorado: 'ya_procesado' } };
   if (claim.resultado === 'busy') return { status: 503, cuerpo: { error: 'correo en proceso' } };
 
-  const reconocido = remitenteReconocido(correo.from, buzon.remitentesPermitidos);
+  // F85: el From se escribe a mano; lo que prueba de quién es el correo lo calcula el proveedor y no viaja en el webhook. Si no se pudo
+  // consultar, el documento NO se pierde ni se retrasa: entra como «remitente sin verificar».
+  if (!consultado && deps.leerCuerpo && remitenteReconocido(correo.from, buzon.remitentesPermitidos)) {
+    const c = await deps.leerCuerpo(correo.emailId);
+    if (c.ok) authentication = c.authentication;
+  }
+  const veredicto = evaluarRemitente(correo.from, authentication, buzon.remitentesPermitidos);
+  if (veredicto.enLista && !veredicto.reconocido) logger.warn('cp_correo.remitente_sin_verificar', { emailId: correo.emailId, tenantId, autenticacion: veredicto.autenticacion });
   let caidas = 0; let ignorados = 0; let recibidos = 0; let duplicados = 0; let demasiadoGrandes = 0;
   const ref: { documentoId: string | null } = { documentoId: null };
   const porProcesar: string[] = [];
   const recibir = async (nombre: string, bytes: Uint8Array, forzado?: 'correo'): Promise<void> => {
     const r = await recibirDocumento(tenantId, {
-      canal: 'correo', nombre, bytes, remitente: correo.from ?? null, asunto: correo.subject ?? null, remitenteReconocido: reconocido, formatoForzado: forzado,
+      canal: 'correo', nombre, bytes, remitente: correo.from ?? null, asunto: correo.subject ?? null, remitenteReconocido: veredicto.reconocido, autenticacionRemitente: veredicto.autenticacion, formatoForzado: forzado,
     }, deps);
     if (!r.ok) {
       // Un formato ilegible o un agente apagado entre medias: permanente, no se reintenta.

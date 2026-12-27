@@ -7,6 +7,7 @@ import { codigoDeError } from '@/lib/observability/sentry';
 import { alertarOperador } from '@/lib/observability/alerta';
 import { puertaCron, registrarLatido } from '@/lib/admin/salud';
 import { tenantsConPerfilASaltar } from '@/lib/auth/perfil_tenant';
+import { reconsultarPendientesSat, type ResumenReconsulta } from '@/lib/likida/intake/reconsulta_sat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,9 +21,33 @@ export const maxDuration = 60;
 // por omisión), envía los lotes vencidos (nuevos y reintentos con backoff, con claim y lease),
 // y anota el retraso de los «enviados» que Resend no ha confirmado. La confirmación llega por
 // el webhook de Resend (`api/correo/eventos`). Respeta la palanca `global` y falla CERRADO.
+//
+// ANTES de la entrega corre la RECONSULTA AL SAT (`intake/reconsulta_sat.ts`): las facturas sin veredicto se vuelven a
+// preguntar, para que lo que se entrega vaya con su estado al día. Es de TODAS las flotas (también las de perfil: sus gastos
+// se cuadran igual), con su propio tope de tiempo y su propio fallo: nunca impide la entrega.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const MARGEN_MS = 12_000;
+/** La reconsulta deja de empezar folios aquí… */
+const RECONSULTA_MS = 12_000;
+/** …y a lo más se le espera esto: el resto de la función es de la entrega. */
+const RECONSULTA_TECHO_MS = 22_000;
+
+async function reconsultar(inicio: number): Promise<ResumenReconsulta | { error: string }> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reconsultarPendientesSat({ venceEn: inicio + RECONSULTA_MS }),
+      new Promise<never>((_, mal) => { reloj = setTimeout(() => mal(new Error('reconsulta_sat: timeout')), RECONSULTA_TECHO_MS); }),
+    ]);
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e);
+    logger.error('cron.reconsulta_sat.fallo', { error });
+    return { error };
+  } finally {
+    clearTimeout(reloj);
+  }
+}
 
 export async function GET(req: Request) {
   const inicio = Date.now();
@@ -44,6 +69,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ corrio: false, saltado: 'interruptor global' });
   }
 
+  const reconsulta = await reconsultar(inicio);
+
   try {
     // Las flotas con perfil (0770) se saltan: la entrega de facturas al contador es un módulo en
     // stand-by. Se recorta en los dos puntos por donde el barrido descubre flotas y lotes.
@@ -58,11 +85,11 @@ export async function GET(req: Request) {
       };
     }
     const r = await procesarEntregas(deps, { vencePorReloj: inicio + maxDuration * 1000 - MARGEN_MS });
-    logger.info('cron.buzon_entrega.ok', { ...r });
+    logger.info('cron.buzon_entrega.ok', { ...r, reconsulta });
     // Lotes fallidos o errores son trabajo que NO terminó: ni «ok» limpio ni «fallo» total.
-    const parcial = r.fallidos > 0 || r.errores > 0;
-    await registrarLatido('buzon-entrega', parcial ? 'parcial' : 'ok', { ...r });
-    return NextResponse.json({ corrio: true, ...r });
+    const parcial = r.fallidos > 0 || r.errores > 0 || 'error' in reconsulta || reconsulta.errores > 0;
+    await registrarLatido('buzon-entrega', parcial ? 'parcial' : 'ok', { ...r, reconsulta });
+    return NextResponse.json({ corrio: true, ...r, reconsulta });
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     const codigo = codigoDeError(e);

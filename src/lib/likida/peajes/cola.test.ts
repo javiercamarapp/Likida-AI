@@ -418,11 +418,12 @@ describe('fallos', () => {
     }
   });
 
-  it('el reloj: sin tiempo, deja el resto con su lease para el siguiente cron', async () => {
+  // Antes se tomaban todos y los no empezados se quedaban en `procesando` con un intento gastado.
+  it('el reloj: sin tiempo, no toma ninguno: siguen pendientes y sin intento gastado', async () => {
     db.tablas.peaje_ingesta_archivo = [archivo(), archivo({ id: 'a2', huella: 'h2' })];
     const r = await procesarColaPeajes({ venceEn: Date.now() - 1 });
     expect(r.procesados).toBe(0);
-    expect(db.tablas.peaje_ingesta_archivo.every((a) => a.estado === 'procesando')).toBe(true);
+    expect(db.tablas.peaje_ingesta_archivo.every((a) => a.estado === 'pendiente' && a.intentos === 0)).toBe(true);
   });
 });
 

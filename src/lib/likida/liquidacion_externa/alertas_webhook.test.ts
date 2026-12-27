@@ -22,9 +22,15 @@ describe('horasHabilesEntre', () => {
     expect(horasHabilesEntre(lunes8, lunes8 + 86_400_000)).toBe(10); // un día entero = 10 h
   });
   it('el fin de semana y la noche no cuentan', () => {
-    const viernes17 = Date.UTC(2026, 10, 13, 23, 0, 0); // vie 17:00 MX
-    const lunes9 = Date.UTC(2026, 10, 16, 15, 0, 0); // lun 09:00 MX
+    const viernes17 = Date.UTC(2026, 10, 20, 23, 0, 0); // vie 20-nov 17:00 MX (no el 13: el lunes 16-nov-2026 es descanso de ley)
+    const lunes9 = Date.UTC(2026, 10, 23, 15, 0, 0); // lun 09:00 MX
     expect(horasHabilesEntre(viernes17, lunes9)).toBe(2); // 1 h del viernes + 1 h del lunes
+  });
+  it('un descanso obligatorio no cuenta: del 24-dic 17:00 al 26-dic no hay silencio que avisar', () => {
+    const jueves17 = Date.UTC(2026, 11, 24, 23, 0, 0); // jue 24-dic 17:00 MX
+    const sabado = Date.UTC(2026, 11, 26, 18, 0, 0);
+    expect(horasHabilesEntre(jueves17, sabado)).toBe(1);
+    expect(horasHabilesEntre(jueves17, Date.UTC(2026, 11, 29, 0, 0, 0))).toBe(11); // + el lunes 28 completo
   });
   it('rango invertido o vacío es 0', () => {
     expect(horasHabilesEntre(AHORA, AHORA)).toBe(0);

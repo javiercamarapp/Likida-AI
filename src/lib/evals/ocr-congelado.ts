@@ -64,8 +64,8 @@ export function verificarDeriva(m: ManifiestoOcr, viva: HuellaExamen, casos: rea
 
 export function mensajeDeriva(m: ManifiestoOcr, r: ResultadoDeriva): string {
   const como = m.origen === 'real'
-    ? 'Re-examina con la corrida real autorizada (npx tsx scripts/evals/correr-ocr.ts --real --max-usd <tope de D25>).'
-    : 'Re-congela el doble con: npx tsx scripts/evals/correr-ocr.ts --congelar-doble. (Esto NO certifica al modelo real.)';
+    ? 'Re-examina con la corrida real autorizada (node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --real --max-usd <tope de D25>).'
+    : 'Re-congela el doble con: node scripts/correr-ts.mjs scripts/evals/correr-ocr.ts --congelar-doble. (Esto NO certifica al modelo real.)';
   return `Deriva del examen del OCR:\n - ${r.diferencias.join('\n - ')}\n${como}`;
 }
 

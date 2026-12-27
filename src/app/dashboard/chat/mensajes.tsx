@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Icono } from '@/app/ui-proto/iconos';
-import { Boton } from '@/app/ui-proto/piezas';
+import { Boton, BotonEnlace } from '@/app/ui-proto/piezas';
 import MarcaLikida from './marca';
 import BloqueRespuesta from './bloques';
 import TarjetaAccion from './tarjeta-accion';
@@ -85,6 +85,7 @@ export function RespuestaVista({ turno, ultimo, ocupado, fase, pasosVivos, onRep
           </div>
         ) : <p className="rv-chat__texto">{r.texto}</p>}
       </div>
+      {r.verificar && <div className="rv-chat__acciones"><BotonEnlace href={r.verificar} variante="p" tam="sm">{tx('ch.verificar_segundo_factor')}</BotonEnlace></div>}
       {visuales.map((v, j) => <BloqueRespuesta t={tx} key={j} v={v} indice={j} nuevo={turno.nuevo} />)}
       {acciones && r.accion && (r.archivada ? (
         // Una acción reabierta del historial NO trae botón: la previsualización vieja describe el estado de AQUEL día; ejecutarla hoy

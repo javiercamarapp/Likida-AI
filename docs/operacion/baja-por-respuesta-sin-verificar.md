@@ -1,21 +1,25 @@
-# BAJA por respuesta sin verificar (alerta `campania_baja_sin_verificar`)
+# Respuestas de campaña sin verificar (alertas `campania_baja_sin_verificar` y `campania_respuesta_sin_verificar`)
 
-Código: `src/lib/correo/respuesta_campana.ts` (el aviso), `src/lib/correo/respuesta_campana_remitente.ts` (la verificación) y la ruta `src/app/api/correo/entrante/route.ts`.
+Código: `src/lib/correo/respuesta_campana.ts` (qué se hace y el aviso), `src/lib/correo/respuesta_campana_remitente.ts` (la verificación), `src/lib/correo/respuesta_pendiente.ts` (la lista, migración 1060) y la ruta `src/app/api/correo/entrante/route.ts`.
 
 ## Qué es
 
-Alguien contestó un correo de campaña (a `avisos@`) pidiendo la BAJA y no se pudo comprobar que el mensaje fuera de esa persona: el `From` de un correo lo falsifica cualquiera. Al operador le llega la alerta `campania_baja_sin_verificar`: un aviso por prospecto y hora (el piso de `alertarOperador`), con un tope de 10 avisos por hora. Pasado el tope sale UN aviso agregado (`campania_baja_sin_verificar_tope`) por hora y cada respuesta sigue quedando en el historial de su prospecto (Cerebro de ventas).
+Alguien contestó un correo de campaña (a `avisos@`) y no se pudo comprobar que el mensaje fuera de esa persona: el `From` de un correo lo falsifica cualquiera. Queda en `correo_respuesta_pendiente` y al operador le llega un aviso por prospecto, con tope por hora; pasado el tope sale uno agregado y las respuestas siguen en la lista.
 
 ## Qué NO pasó
 
-No se suprimió ninguna dirección ni se borró ningún dato. Solo se detuvo la cadencia del SDR (se puede reanudar) y el historial guarda un texto fijo, sin palabras del remitente.
+No se suprimió ninguna dirección, no se borró ningún dato y no se escribió en el historial del prospecto, así que sus seguimientos siguen. La excepción es una BAJA: mientras se decide, no se manda campaña a esa dirección, salvo que el servidor receptor haya dicho expresamente que el mensaje no viene de ese dominio (`dmarc` igual a `fail`).
 
 ## Qué hacer
 
-1. Verifica al remitente por otro canal (por ejemplo, escríbele desde el Cerebro de ventas).
-2. Si la baja es real, suprímelo a mano con el rol de servicio (hoy no hay botón): `insert into public.correo_suprimido (correo, motivo) values (lower('x@y.mx'), 'baja verificada a mano') on conflict (correo) do nothing;` El correo va en minúsculas y el motivo no puede ir vacío (restricciones de la migración 0217).
-3. O pídele que use la liga de baja del pie del correo que recibió: esa sí actúa sola.
+En `/admin/aprobaciones`, botón «Rebotes y bajas», lista «Respuestas por confirmar»:
 
-## Por qué hoy ninguna BAJA por respuesta actúa sola
+- **Dar de baja**: suprime la dirección para siempre y borra los datos de la persona. Ante la duda, esta.
+- **Es real** (solo respuestas que no piden la baja): entra al historial y los seguimientos se detienen.
+- **Descartar**: se quita de la lista; si era una BAJA, los envíos a esa dirección se reanudan.
 
-El webhook `email.received` de Resend trae solo metadatos (sin cuerpo, sin cabeceras y sin `authentication`), así que no puede cumplirse ninguna de las dos pruebas del remitente: `authentication.dmarc` igual a `pass`, o la liga de baja firmada citada en el cuerpo. Una BAJA solo se detecta por el asunto. Consultar `GET /emails/receiving/{id}` para traer esos datos es una decisión pendiente; mientras no se tome, toda BAJA por respuesta termina en este aviso.
+Quien recibió el correo también puede usar la liga de baja del pie: esa actúa sola.
+
+## Cuándo se verifica sola
+
+El webhook `email.received` de Resend trae solo metadatos. La ruta pide el cuerpo y la autenticación a `GET /emails/receiving/{id}` con `RESEND_API_KEY`. El remitente queda verificado con `authentication.dmarc` igual a `pass` o con la liga de baja firmada citada en el cuerpo. **Si esa llave falta o no tiene permiso para leer correos recibidos, todo queda por confirmar**, llega la alerta `correo_recibido_sin_permiso` y las respuestas de prospectos salen en la lista como «No se pudo leer: puede pedir la baja», con los envíos a esa dirección en pausa. Hay que leerlas en Resend y decidir; las de una dirección que no es de un prospecto solo quedan en Resend. Se corrige con una llave de acceso completo en `RESEND_API_KEY`.

@@ -1,5 +1,5 @@
 import { haversineM, distanciaPuntoSegmentoM, coordenadasValidas } from './geo';
-import { resolverCaseta, type CasetaCatalogo } from './casetas';
+import { crearResolutorCasetas, type CasetaCatalogo } from './casetas';
 import { MARGEN_LEJOS_DEFAULT_M, margenLejosEfectivo } from './gps_umbral';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -154,11 +154,12 @@ export type PlanGps =
  * fecha → hora → unidad → caseta. PURA.
  */
 export function planificarGps(lineas: readonly LineaParaGps[], catalogo: readonly CasetaCatalogo[]): PlanGps[] {
+  const resolver = crearResolutorCasetas(catalogo);
   return lineas.map((l): PlanGps => {
     if (!l.fecha) return { listo: false, lineaId: l.id, casetaId: null, veredicto: sinDatos('sin_fecha') };
     const cruceMs = l.cruceEn ? Date.parse(l.cruceEn) : Number.NaN;
     if (!Number.isFinite(cruceMs)) return { listo: false, lineaId: l.id, casetaId: null, veredicto: sinDatos('sin_hora') };
-    const res = resolverCaseta(l.caseta, catalogo);
+    const res = resolver(l.caseta);
     const casetaId = res.tipo === 'unica' ? res.caseta.id : null;
     if (!l.unidadId) return { listo: false, lineaId: l.id, casetaId, veredicto: sinDatos('sin_unidad') };
     if (res.tipo === 'ninguna') return { listo: false, lineaId: l.id, casetaId: null, veredicto: sinDatos('sin_caseta') };

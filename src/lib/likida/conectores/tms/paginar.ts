@@ -9,12 +9,13 @@
 //    se está cerrando en círculo: no se declara completa una lectura que no lo es)
 //  · MAX_PAGINAS_DEFENSIVO                             → `backlog:true` con punto de reanudación
 //  · presupuesto de la corrida (`venceEn`)             → `backlog:true` con punto de reanudación
+//  · presupuesto de datos (bytes o filas)              → `backlog:true` con punto de reanudación
 // Cuando hay `backlog`, `reanudar` apunta a la PRIMERA página aún no leída: el siguiente ciclo continúa de
 // ahí sin repetir ni perder filas. Nunca se duerme ni se abre otra petición más allá de `venceEn`.
 // ═══════════════════════════════════════════════════════════════════════════
 import type { RespuestaHttp } from '../tipos';
-import { MAX_PAGINAS_DEFENSIVO, jsonCualquiera, type FallaLectura } from '../posiciones_comun';
-import { aplicarMapeo, leerRuta, type FilaMapeada, type MapeoTms } from './mapeo';
+import { MAX_PAGINAS_DEFENSIVO, cursorAcotado, jsonCualquiera, type FallaLectura } from '../posiciones_comun';
+import { MAX_FILAS, aplicarMapeo, leerRuta, type FilaMapeada, type MapeoTms } from './mapeo';
 import type { SesionTms } from './sesion';
 import type { FilaRechazadaTms } from './tipos';
 
@@ -40,6 +41,17 @@ export interface VentanaPaginar {
   reanudar?: PuntoReanudo;
 }
 
+/**
+ * Lo que una lectura lleva en memoria. El servidor es de la flota y el transporte solo acota CADA respuesta: sin esta suma, mil páginas
+ * válidas agotan la función que sincroniza a todas. Se comparte entre las llamadas de una misma lectura (trozos de fecha, catálogos).
+ */
+export interface PresupuestoPaginar { bytes: number; filas: number }
+/** Los órdenes de magnitud que ya usa el directorio: lo que pesa una exportación completa (`archivo.ts`) y cinco respuestas llenas. */
+export const MAX_BYTES_PAGINAR = 25 * 1024 * 1024;
+export const MAX_FILAS_PAGINAR = MAX_FILAS * 5;
+/** Cursores que se guardan entre corridas para reconocer un origen que se cierra en círculo. */
+const MAX_CURSORES_GUARDADOS = 1_000;
+
 export interface OpcionesPaginar {
   /** Por omisión se deduce del mapeo: con `params.pagina` → página (tamaño 100); con `params.cursor` → cursor en «siguiente». */
   paginacion?: ConfigPaginacion;
@@ -48,6 +60,11 @@ export interface OpcionesPaginar {
   ahora?: () => number;
   /** Fusible de páginas por corrida. Por omisión `MAX_PAGINAS_DEFENSIVO`. */
   maxPaginas?: number;
+  /** Topes de datos; se pasan solo en pruebas. */
+  maxBytes?: number;
+  maxFilas?: number;
+  /** Cuenta compartida con otras llamadas de la misma lectura. */
+  presupuesto?: PresupuestoPaginar;
 }
 
 export interface LecturaPaginada<T> {
@@ -112,6 +129,14 @@ export async function paginar<T = Record<string, unknown>>(
   const ahora = opciones.ahora ?? Date.now;
   const maxPaginas = Math.max(1, Math.min(opciones.maxPaginas ?? MAX_PAGINAS_DEFENSIVO, MAX_PAGINAS_DEFENSIVO));
 
+  const maxBytes = opciones.maxBytes ?? MAX_BYTES_PAGINAR;
+  const maxFilas = opciones.maxFilas ?? MAX_FILAS_PAGINAR;
+  const gasto = opciones.presupuesto ?? { bytes: 0, filas: 0 };
+  const sinCupo = (): ResultadoPaginar<T> => {
+    avisos.push('Se alcanzó el tope de datos por corrida; el resto se lee en el próximo ciclo.');
+    return { ok: true, ...foto({ backlog: true, reanudar: punto() }) };
+  };
+
   // Estado de avance (siempre apunta a la PRIMERA página aún no leída).
   let pagina = cfg?.tipo === 'pagina' ? (rean?.tipo === 'pagina' ? rean.pagina : (cfg.inicio ?? 1)) : 0;
   let offset = rean?.tipo === 'offset' ? rean.offset : 0;
@@ -121,7 +146,7 @@ export async function paginar<T = Record<string, unknown>>(
     if (!cfg) return undefined;
     if (cfg.tipo === 'pagina') return { tipo: 'pagina', pagina };
     if (cfg.tipo === 'offset') return { tipo: 'offset', offset };
-    return cursor === undefined ? undefined : { tipo: 'cursor', cursor, vistos: [...cursoresVistos] };
+    return cursor === undefined ? undefined : { tipo: 'cursor', cursor, vistos: [...cursoresVistos].slice(-MAX_CURSORES_GUARDADOS) };
   };
 
   for (;;) {
@@ -133,6 +158,8 @@ export async function paginar<T = Record<string, unknown>>(
       avisos.push(`Se alcanzó el tope de ${maxPaginas} páginas por corrida; el resto se lee en el próximo ciclo.`);
       return { ok: true, ...foto({ backlog: true, reanudar: punto() }) };
     }
+
+    if (gasto.filas >= maxFilas || gasto.bytes >= maxBytes) return sinCupo();
 
     const query: Record<string, string | number | undefined> = { [mapeo.params.desde]: ventana.desde, [mapeo.params.hasta]: ventana.hasta };
     if (cfg?.tipo === 'pagina') {
@@ -153,12 +180,18 @@ export async function paginar<T = Record<string, unknown>>(
     paginas += 1;
     const malaRespuesta = comprobar(r.r);
     if (malaRespuesta) return fallo(malaRespuesta.motivo, malaRespuesta.falla, false, punto());
+    // Se pesa ANTES de interpretar. Si esta página ya no cabe, no se procesa y `reanudar` sigue apuntando a ella.
+    const peso = Buffer.byteLength(r.r.cuerpo);
+    if (peso > maxBytes) return fallo('El sistema contestó una página más grande que lo permitido para una lectura completa.', 'formato', false, punto());
+    if (gasto.bytes + peso > maxBytes) return sinCupo();
+    gasto.bytes += peso;
     const crudo = jsonCualquiera(r.r.cuerpo);
     if (crudo === undefined) return fallo('El sistema contestó 200 con un cuerpo que no es JSON.', 'formato', false, punto());
 
     const m = aplicarMapeo<T>(mapeo, crudo);
     if (m.error) return fallo(m.error, 'formato', false, punto());
     const recibidas = m.filas.length + m.rechazadas.length;
+    gasto.filas += recibidas;
     for (const x of m.rechazadas) rechazadas.push({ indice: x.indice, motivo: `página ${paginas}: ${x.motivo}` });
     let nuevas = 0;
     for (const f of m.filas) {
@@ -193,6 +226,7 @@ export async function paginar<T = Record<string, unknown>>(
         avisos.push('El sistema repitió un cursor; se detiene la lectura: no se declara completa.');
         return { ok: true, ...foto({ completa: false }) };
       }
+      if (!cursorAcotado(s)) return fallo('El sistema entregó un cursor fuera de tamaño.', 'formato', false, punto());
       cursoresVistos.add(s); cursor = s;
       if (recibidas === 0) avisos.push('Una página con cursor siguiente vino vacía; se continúa con el cursor.');
     }

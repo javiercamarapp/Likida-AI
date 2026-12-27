@@ -175,6 +175,22 @@ export const NORMAS: readonly Norma[] = [
     ]
   },
   {
+    "archivo": "lfpdppp-7-9-11.yaml",
+    "id": "lfpdppp-2025-art-7-9-11",
+    "tipo": "ley",
+    "instrumento": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares",
+    "articulo_o_regla": "7, 9 y 11",
+    "titulo": "Consentimiento de la persona titular: cuándo debe ser expreso, cuándo no hace falta y qué pasa si cambia la finalidad",
+    "estado_verificacion": "verificado_fuente_primaria",
+    "verificado_el": "2026-12-24",
+    "jerarquia": 1,
+    "citasEnCodigo": [
+      "LFPDPPP 7",
+      "LFPDPPP 9",
+      "LFPDPPP 11"
+    ]
+  },
+  {
     "archivo": "lft-110-111-263.yaml",
     "id": "lft-110-111-263",
     "tipo": "ley",
@@ -214,6 +230,20 @@ export const NORMAS: readonly Norma[] = [
       "LFT 804",
       "LFT 805",
       "LFT 994-IV Bis"
+    ]
+  },
+  {
+    "archivo": "lft-257.yaml",
+    "id": "lft-257",
+    "tipo": "ley",
+    "instrumento": "Ley Federal del Trabajo",
+    "articulo_o_regla": "257",
+    "titulo": "Salario del operador por viaje: aumenta si el viaje se prolonga y no se reduce si se abrevia",
+    "estado_verificacion": "verificado_fuente_primaria",
+    "verificado_el": "2026-12-24",
+    "jerarquia": 1,
+    "citasEnCodigo": [
+      "LFT 257"
     ]
   },
   {
@@ -480,6 +510,21 @@ export const NORMAS: readonly Norma[] = [
     ]
   },
   {
+    "archivo": "rlisr-152.yaml",
+    "id": "rlisr-152",
+    "tipo": "reglamento",
+    "instrumento": "Reglamento de la Ley del Impuesto sobre la Renta",
+    "articulo_o_regla": "152",
+    "titulo": "Viáticos sin comprobante: el 20% por ocasión, el tope de $15,000 al año y la tarjeta del patrón para el resto",
+    "estado_verificacion": "verificado_fuente_primaria",
+    "fuente_url": "https://www.diputados.gob.mx/LeyesBiblio/regley/Reg_LISR_060516.pdf",
+    "verificado_el": "2026-12-24",
+    "jerarquia": 2,
+    "citasEnCodigo": [
+      "RLISR 152"
+    ]
+  },
+  {
     "archivo": "rlisr-57.yaml",
     "id": "rlisr-57",
     "tipo": "reglamento",
@@ -536,6 +581,22 @@ export const NORMAS: readonly Norma[] = [
     "jerarquia": 3,
     "citasEnCodigo": [
       "RMF 2.7.1.29"
+    ]
+  },
+  {
+    "archivo": "rmf-2026-2.7.1.34-35.yaml",
+    "id": "rmf-2026-2.7.1.34-35",
+    "tipo": "regla_general",
+    "instrumento": "Resolución Miscelánea Fiscal para 2026",
+    "articulo_o_regla": "2.7.1.34 y 2.7.1.35",
+    "titulo": "Cancelación de un CFDI: tres días para que el receptor conteste, cuándo el silencio es aceptación y cuándo no",
+    "estado_verificacion": "verificado_fuente_primaria",
+    "fuente_url": "https://www.sat.gob.mx/minisitio/NormatividadRMFyRGCE/documentos2026/rmf/rmf/RMF_2026-DOF-28122025.pdf",
+    "verificado_el": "2026-12-24",
+    "jerarquia": 3,
+    "citasEnCodigo": [
+      "RMF 2.7.1.34",
+      "RMF 2.7.1.35"
     ]
   },
   {

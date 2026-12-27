@@ -19,7 +19,7 @@ const factura = (n: number, extra: Partial<FacturaProveedor> = {}): FacturaProve
   receptorEsFlota: true, fecha: '2026-09-30', subTotal: 1000, iva: 160, total: 1160, descripcion: 'Refacciones', conceptos: 1,
   estado: 'aprobada', decididoPor: 'ana', decididoEn: '2026-10-01T10:00:00Z', creadoEn: `2026-10-01T10:0${n}:00Z`, origen: 'correo',
   ocrConfianza: null, estadoSat: 'vigente', exportadaEn: null, requiereRevision: false, revisionMotivo: null, fuenteDatos: 'xml',
-  tienePdf: false, entregaId: null, entregadaEn: null, ...extra,
+  tienePdf: false, xmlConflicto: null, entregaId: null, entregadaEn: null, ...extra,
 });
 const xmlDe = (f: FacturaProveedor) => `<cfdi:Comprobante UUID="${f.cfdiUuid}"/>`;
 
@@ -285,5 +285,31 @@ describe('A37-S30-02/03 — lote acotado y payload determinista', () => {
     expect(r.estado).toBe('fallida');
     expect(m.correos).toHaveLength(0);
     expect(m.lotes[0].estado).toBe('fallida');
+  });
+});
+
+describe('F74/F73 — lo que no está comprobado no sale como bueno', () => {
+  it('el PDF sin comprobar viaja con otro nombre y el correo lo dice; el que sí, igual que siempre', async () => {
+    const m = mundo({ facturas: [
+      { f: factura(1, { tienePdf: true, pdfSinComprobar: true }), xml: xmlDe(factura(1)), pdf: `${T}/p1.pdf` },
+      { f: factura(2, { tienePdf: true }), xml: xmlDe(factura(2)), pdf: `${T}/p2.pdf` },
+    ] });
+    await armarLote(m.deps, T, 'manual', 'ana');
+    expect((await enviarLote(m.deps, m.lotes[0])).estado).toBe('enviada');
+    const z = leerZipSeguro(new Uint8Array(Buffer.from(m.correos[0].adjuntos[1].content, 'base64')));
+    expect(z.entradas.map((e) => e.nombre).filter((n) => n.endsWith('.pdf')).sort()).toEqual([
+      'AAA010101AAA_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee02.pdf', 'SIN-COMPROBAR_AAA010101AAA_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01.pdf',
+    ]);
+    expect(m.correos[0].parrafos.join(' ')).toMatch(/1 PDF van SIN COMPROBAR/);
+  });
+
+  it('un segundo XML que llega con el lote ya armado lo detiene hasta que alguien decida', async () => {
+    const m = mundo();
+    await armarLote(m.deps, T, 'manual', 'ana');
+    m.filas[0].f.xmlConflicto = 'Dos XML';
+    expect(await enviarLote(m.deps, m.lotes[0])).toMatchObject({ estado: 'reprogramada', detalle: expect.stringMatching(/dos XML distintos/) });
+    expect(m.correos).toHaveLength(0);
+    m.filas[0].f.xmlConflicto = null;
+    expect((await enviarLote(m.deps, m.lotes[0])).estado).toBe('enviada');
   });
 });

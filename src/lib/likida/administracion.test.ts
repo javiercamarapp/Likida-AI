@@ -49,7 +49,7 @@ const { crearFlota, crearOperador, actualizarOperador, guardarPolitica, guardarA
 /** Nodo encadenable: `.select().eq().in().limit().maybeSingle()` → `resultado`. */
 function cadena(resultado: unknown) {
   const nodo: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'in', 'limit', 'order']) nodo[m] = () => nodo;
+  for (const m of ['select', 'eq', 'in', 'not', 'limit', 'order']) nodo[m] = () => nodo;
   nodo.maybeSingle = () => Promise.resolve(resultado);
   nodo.then = (r: (v: unknown) => unknown) => Promise.resolve(resultado).then(r);
   return nodo;
@@ -57,7 +57,7 @@ function cadena(resultado: unknown) {
 
 beforeEach(() => {
   from.mockReset();
-  rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  rpc.mockReset().mockImplementation(async (nombre: string) => ({ data: nombre === 'telefonos_rechazados' ? [] : null, error: null }));
   for (const f of Object.values(logger)) f.mockReset();
   acquireViajeLock.mockReset().mockResolvedValue(true);
   releaseViajeLock.mockReset();
@@ -210,20 +210,17 @@ describe('crearFlota', () => {
 });
 
 describe('crearOperador', () => {
-  it('RECHAZA un teléfono que ya existe en OTRA flota — con mensaje NEUTRO (A37-L-seguridad-tenant-02)', async () => {
-    // Es la fuga entre tenants: `resolveOperador` busca por teléfono sin
-    // filtrar por tenant, así que con el número repetido el gasto se anota en
-    // la flota que salga primero.
-    // `activo: true` no es adorno del fixture: desde la auditoría 20 (H2) es
-    // LA condición del bloqueo. La columna es `not null default true`, así que
-    // en producción toda fila que choca trae la bandera puesta.
-    from.mockImplementation(() => cadena({ data: [{ id: 'o-9', tenant_id: 'OTRA', nombre: 'Pedro', activo: true }], error: null }));
-
-    await expect(crearOperador('t-1', { nombre: 'Juan Pérez', telefono: '9993700779' }))
-      .rejects.toThrow(/no se puede registrar en tu flota/i);
-    // El mensaje no delata de quién es ni en qué flota está (oráculo de membresía entre flotas).
-    await expect(crearOperador('t-1', { nombre: 'Juan Pérez', telefono: '9993700779' }))
-      .rejects.not.toThrow(/otra flota|Pedro/i);
+  // 1049: el rechazo por «existe en otra flota» se quitó a propósito (contestaba quién trabaja con la competencia). Que esa respuesta sea
+  // idéntica exista o no el número está en administracion_telefono_cruzado.test.ts.
+  it('la comprobación del teléfono va SIEMPRE anclada a la propia flota', async () => {
+    const filtros: unknown[][] = [];
+    from.mockImplementation(() => {
+      const nodo = cadena({ data: [{ id: 'o-9', nombre: 'Pedro', activo: true }], error: null });
+      nodo.eq = (...a: unknown[]) => { filtros.push(a); return nodo; };
+      return nodo;
+    });
+    await expect(crearOperador('t-1', { nombre: 'Juan Pérez', telefono: '9993700779' })).rejects.toThrow(/ya está registrado en esta flota/i);
+    expect(filtros.filter(([c]) => c === 'tenant_id')).toEqual([['tenant_id', 't-1'], ['tenant_id', 't-1'], ['tenant_id', 't-1']]);
   });
 
   it('y también si ya está en LA MISMA flota, con un mensaje distinto', async () => {
@@ -252,7 +249,7 @@ describe('crearOperador', () => {
     const insertados: unknown[] = [];
     from.mockImplementation((tabla: string) => {
       const nodo: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'in', 'limit', 'order']) nodo[m] = () => nodo;
+      for (const m of ['select', 'eq', 'in', 'not', 'limit', 'order']) nodo[m] = () => nodo;
       // Solo la tabla `operador`: el segundo insert de esta llamada es el de
       // `bitacora_auditoria`, que también tiene que ocurrir pero no es lo que
       // se está midiendo aquí.
@@ -260,11 +257,12 @@ describe('crearOperador', () => {
       nodo.maybeSingle = () => Promise.resolve(
         insertados.length > 0
           ? { data: { id: 'o-nuevo' }, error: null }
-          : { data: [{ id: 'o-9', tenant_id: 'OTRA', nombre: 'Pedro', activo: false }], error: null },
+          : { data: null, error: null },
       );
       // L1H: el chequeo del teléfono mira también `app_user` y `vigia_contacto` (vacías aquí: solo hay un operador de baja).
       nodo.then = (r: (v: unknown) => unknown) => Promise.resolve(
-        { data: tabla === 'operador' ? [{ id: 'o-9', tenant_id: 'OTRA', nombre: 'Pedro', activo: false }] : [], error: null },
+        // La consulta va anclada a la flota (1049): la baja de otra flota ni siquiera llega.
+        { data: [], count: 0, error: null },
       ).then(r);
       return nodo;
     });
@@ -293,15 +291,15 @@ describe('crearOperador', () => {
     // rotación, que es el que más veces se re-captura.
     from.mockImplementation(() => cadena({
       data: [
-        { id: 'o-7', tenant_id: 'VIEJA-A', nombre: 'Ana', activo: false },
-        { id: 'o-8', tenant_id: 'VIEJA-B', nombre: 'Beto', activo: false },
-        { id: 'o-9', tenant_id: 'OTRA', nombre: 'Pedro', activo: true },
+        { id: 'o-7', nombre: 'Ana', activo: false },
+        { id: 'o-8', nombre: 'Beto', activo: false },
+        { id: 'o-9', nombre: 'Pedro', activo: true },
       ],
       error: null,
     }));
 
     await expect(crearOperador('t-1', { nombre: 'Juan Pérez', telefono: '9993700779' }))
-      .rejects.toThrow(/no se puede registrar en tu flota/i);
+      .rejects.toThrow(/ya está registrado en esta flota.*|Pedro/i);
   });
 
   it('FALLA CERRADO: si no se puede comprobar el duplicado, no da de alta', async () => {
@@ -328,7 +326,8 @@ describe('crearOperador', () => {
     });
 
     await crearOperador('t-1', { nombre: 'Juan Pérez', telefono: '999 370 0779' });
-    expect(guardado?.telefono).toBe('529993700779');
+    // 1049: el número capturado espera a su titular en `telefono_pendiente`.
+    expect(guardado?.telefono_pendiente).toBe('529993700779');
   });
 
   it('un teléfono de 7 dígitos se rechaza con el conteo a la vista', async () => {

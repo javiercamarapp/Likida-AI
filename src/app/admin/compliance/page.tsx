@@ -13,7 +13,7 @@ import { diasHabilesEntre } from '@/lib/backoffice/periodo';
 import { mensajeDeFalla } from '../mensaje-falla';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { BotonEnlace, Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
-import { listarClientesPendientes } from '@/lib/mcp/oauth';
+import { listarClientesAprobados, listarClientesPendientes } from '@/lib/mcp/oauth';
 import { getEventosSeguridad, resumenEventosSeguridad } from '@/lib/seguridad/eventos';
 import { coberturaEventosSeguridad } from '@/lib/seguridad/cobertura';
 import { opcionesBitacora } from '@/lib/admin/bitacora';
@@ -22,9 +22,9 @@ import { CampoArea, FormaBo } from '../bo/campos';
 import { CifraBo } from '../bo/cifra-bo';
 import { PieBo } from '../bo/pie-bo';
 import { PestanasBo } from '../bo/piezas-bo';
-import { BloqueApps } from './bloque-apps';
+import { BloqueApps, BloqueAppsAprobadas } from './bloque-apps';
 import { BloqueSeguridad } from './bloque-seguridad';
-import { decidirYAnotar } from './decidir';
+import { decidirYAnotar, limpiarYAnotar } from './decidir';
 import '../bo/bo.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
@@ -98,6 +98,10 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
     'use server';
     return decidirYAnotar('rechazado', fd);
   }
+  async function accionLimpiar(_previo: ResultadoAccion, _fd: FormData): Promise<ResultadoAccion> {
+    'use server';
+    return limpiarYAnotar();
+  }
 
   let lectura: { solicitudes: SolicitudArcoPanel[]; pendientesVencen: number } | null;
   try {
@@ -119,6 +123,7 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
   const pagina = Math.min(paginas, Math.max(1, Number.parseInt(sp.pagina ?? '1', 10) || 1));
   // Las apps por aprobar se cuentan siempre (es un pendiente); los eventos solo se leen en su vista. Cada lectura cae por su lado.
   const apps = await leerONull('admin.mcp_clientes.lectura', () => listarClientesPendientes());
+  const aprobadas = vista === 'apps' ? await leerONull('admin.mcp_clientes.aprobadas', () => listarClientesAprobados()) : null;
   const [eventos, resumenEventos, cobertura, opciones] = vista === 'seguridad'
     ? await Promise.all([
       leerONull('admin.seguridad.eventos', () => getEventosSeguridad(50)), leerONull('admin.seguridad.resumen', () => resumenEventosSeguridad()),
@@ -182,7 +187,12 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
           nombres={{ flotas: new Map((opciones?.flotas ?? []).map((f) => [f.id, f.nombre])), personas: new Map((opciones?.personas ?? []).map((u) => [u.id, u.nombre])) }}
         />
       ) : null}
-      {vista === 'apps' ? <BloqueApps pendientes={apps} accionAprobar={accionAprobar} accionRechazar={accionRechazar} t={t} tb={tb} /> : null}
+      {vista === 'apps' ? (
+        <>
+          <BloqueApps pendientes={apps} accionAprobar={accionAprobar} accionRechazar={accionRechazar} t={t} tb={tb} />
+          <BloqueAppsAprobadas aprobadas={aprobadas} accionRechazar={accionRechazar} accionLimpiar={accionLimpiar} t={t} tb={tb} />
+        </>
+      ) : null}
 
       {vista === 'pendientes' ? (
         lectura === null ? noLeido : (

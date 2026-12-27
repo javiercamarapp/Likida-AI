@@ -123,7 +123,7 @@ describe('guardarOperador — por POST directo', () => {
     const p = await props();
     const r = await p.guardarOperador(null, fd({ ...FORMA, operadorId: OP_SUR }));
     expect(r).toMatchObject({ ok: true });
-    expect(m.actualizar).toHaveBeenCalledWith('t1', OP_SUR, expect.objectContaining({ nombre: 'Juan Pérez' }), { id: 'u-jefe' });
+    expect(m.actualizar).toHaveBeenCalledWith('t1', OP_SUR, expect.objectContaining({ nombre: 'Juan Pérez' }), { id: 'u-jefe', rol: 'encargado' });
   });
 
   it('el jefe CON patio corrige a uno de su patio', async () => {

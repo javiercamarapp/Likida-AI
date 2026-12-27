@@ -1,12 +1,49 @@
-// Autenticación del remitente de un correo ENTRANTE (SPF / DKIM), a partir de las cabeceras que deje el proveedor
-// (`Authentication-Results`, RFC 8601). Pura y sin regex con retroceso: se parte el texto por `;` y espacios.
+// Autenticación del remitente de un correo ENTRANTE. Pura y sin regex con retroceso. Dos fuentes:
+//
+//   · `evaluarRemitente` (la que decide a quién se le cree): el campo `authentication` = { spf, dkim, dmarc } que CALCULA el servidor
+//     receptor del proveedor. No viaja en el webhook `email.received`: sale de GET /emails/receiving/{id} (`lectorCuerpoResend`).
+//     Solo `dmarc: 'pass'` prueba al From: SPF o DKIM a secas pueden haber pasado para el dominio de otro.
+//   · `autenticacionDeRemitente`: la cabecera `Authentication-Results` (RFC 8601). Es más débil: una cabecera la puede escribir el remitente.
 //
 // Tres resultados, a propósito:
 //   · 'verificado'   — hay información y SPF o DKIM pasaron para un dominio alineado con el From.
 //   · 'rechazado'    — hay información y NINGUNO pasó (fail, softfail, none, o pasó para otro dominio): falla cerrado.
 //   · 'sin_informacion' — el proveedor no mandó nada utilizable: el llamador conserva su comportamiento y lo registra.
 
+import { direccionDeRemitente, remitenteReconocido } from './remitente';
+
 export type AutenticacionRemitente = 'verificado' | 'rechazado' | 'sin_informacion';
+
+/**
+ * El resultado que calculó el proveedor. 'gray', 'unknown', 'processing_failed', un dominio sin DMARC o un campo ausente no prueban
+ * nada: 'sin_informacion', nunca «verificado».
+ */
+export function autenticacionDelProveedor(authentication: unknown): AutenticacionRemitente {
+  if (typeof authentication !== 'object' || authentication === null || Array.isArray(authentication)) return 'sin_informacion';
+  const { dmarc } = authentication as { dmarc?: unknown };
+  return dmarc === 'pass' ? 'verificado' : dmarc === 'fail' ? 'rechazado' : 'sin_informacion';
+}
+
+export interface VeredictoRemitente {
+  /** La dirección real del From (nunca el nombre visible); `null` si no hay una inequívoca. */
+  direccion: string | null;
+  autenticacion: AutenticacionRemitente;
+  /** ¿La dirección declarada está en la lista de la flota? `null` = la flota no declaró lista. */
+  enLista: boolean | null;
+  /** Está en la lista Y el proveedor comprobó que el correo salió de ahí. Es lo ÚNICO que autoriza a actuar en nombre de ese remitente. */
+  reconocido: boolean;
+}
+
+/**
+ * ¿Se le cree a este remitente? Común a los buzones por token (carta porte, peajes). `reconocido: false` no significa tirar el correo:
+ * cada buzón decide si lo deja para revisión (marcado «remitente sin verificar») o no lo aplica.
+ */
+export function evaluarRemitente(from: string | null | undefined, authentication: unknown, permitidos: readonly string[]): VeredictoRemitente {
+  const direccion = direccionDeRemitente(from);
+  const autenticacion = direccion ? autenticacionDelProveedor(authentication) : 'sin_informacion';
+  const enLista = remitenteReconocido(from, permitidos);
+  return { direccion, autenticacion, enLista, reconocido: enLista === true && autenticacion === 'verificado' };
+}
 
 export type CabecerasEntrantes = Record<string, unknown> | Array<{ name?: unknown; value?: unknown }> | null | undefined;
 

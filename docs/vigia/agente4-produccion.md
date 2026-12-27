@@ -120,7 +120,7 @@ cliente con las reglas, corre `decidirAccion` sin datos confirmados (el caso má
 No usa base, red ni modelo.
 
 ```
-npx tsx scripts/vigia/replay-chat.ts "<ruta al export .txt>" --equipo "Nombre A,Nombre B" [--sal "<texto>"] [--umbral-min 60]
+node scripts/correr-ts.mjs scripts/vigia/replay-chat.ts "<ruta al export .txt>" --equipo "Nombre A,Nombre B" [--sal "<texto>"] [--umbral-min 60]
 ```
 
 - `--equipo`: nombres, tal como salen en el chat, de la gente de la flota; todo otro autor es cliente.

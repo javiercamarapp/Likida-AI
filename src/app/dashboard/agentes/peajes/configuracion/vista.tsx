@@ -133,7 +133,7 @@ function NoSePudoLeer({ que, tr = TR_ES }: { que: string; tr?: TrAgentes }) {
 }
 
 // ── Buzón firmado y archivos recibidos ──────────────────────────────────────
-const etiquetaEstado = (tx: TAgentes = TR_ES.t): Record<string, string> => ({ pendiente: 'en cola', procesando: 'procesando', procesada: 'procesado', fallida: tx('rest.fallo_2') });
+const etiquetaEstado = (tx: TAgentes = TR_ES.t): Record<string, string> => ({ pendiente: 'en cola', procesando: 'procesando', procesada: 'procesado', fallida: tx('rest.fallo_2'), en_revision: tx('rest.peajes_por_revisar') });
 
 function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon: BuzonVista; archivos: ArchivoIngestaVista[] | null; acciones: AccionesConfiguracion; sufijo: string; tr?: TrAgentes }) {
   const { t: tx } = tr;
@@ -203,7 +203,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
                         <input name="proveedor" maxLength={60} placeholder={tx('rest.proveedor_p_ej_iave')} aria-label={tx('rest.proveedor_del_archivo')} className="hairline rounded px-1.5 py-0.5 text-[11px] w-36 mr-1" />
                       )}
                       <Boton type="submit" variante="secondary" tamano="sm">
-                        <Icono icono={RefreshCw} />{tx('rest.reintentar')}</Boton>
+                        <Icono icono={RefreshCw} />{a.estado === 'en_revision' ? tx('rest.peajes_aceptar_y_procesar') : tx('rest.reintentar')}</Boton>
                     </form>
                   )}
                 </span>

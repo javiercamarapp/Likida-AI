@@ -206,7 +206,7 @@ export type ResultadoDesglose =
   /** Misma clave y mismo contenido: no se hizo nada. */
   | { estado: 'idempotente'; liquidacionId: string; claveExterna: string }
   /** Misma clave, otro contenido: nada se sobrescribió ni se envió; hay una excepción abierta. */
-  | { estado: 'correccion_pendiente'; liquidacionId: string; claveExterna: string }
+  | { estado: 'correccion_pendiente'; /** `null`: la clave venía rotulada como corrección de una bitácora que no existe. */ liquidacionId: string | null; claveExterna: string }
   | { estado: 'operador_no_encontrado'; claveExterna: string }
   /**
    * Sin póliza no se envía (c3cc57d3 68:21), también por push/archivo: no se guarda NADA (así, cuando la póliza llegue, la
@@ -236,6 +236,18 @@ export interface OpcionesDesglose {
 export const MAX_CORRECCIONES = 20;
 
 const SISTEMA_ORIGEN_DEFECTO = 'desglose-bitacora';
+const SUFIJO_CORRECCION = /-R\d+$/;
+
+/** El mismo desglose con el número de la bitácora original (sin el `-R<n>` final), o `null` si el número no lo trae como sufijo. */
+function sinSufijoDeCorreccion(d: DesgloseBitacora): DesgloseBitacora | null {
+  const quitar = (s: string): string => { let r = s; while (SUFIJO_CORRECCION.test(r)) r = r.replace(SUFIJO_CORRECCION, ''); return r; };
+  const conNumero = typeof d.numeroLiquidacion === 'string' && d.numeroLiquidacion !== '';
+  const recibido = conNumero ? d.numeroLiquidacion as string : d.bitacora;
+  const n = quitar(recibido).trim();
+  if (n === '' || n === recibido) return null;
+  if (conNumero) return { ...d, numeroLiquidacion: n };
+  return { ...d, bitacora: n, ...(d.bitacoras ? { bitacoras: d.bitacoras.map((b) => (b === d.bitacora ? n : b)) } : {}) };
+}
 /** Los orígenes con que se han guardado desgloses (pull/por omisión y POST): sus huellas ANTERIORES siguen reconociéndose. */
 const ORIGENES_CON_HUELLA_ANTERIOR = [SISTEMA_ORIGEN_DEFECTO, 'desglose-bitacora-api'];
 
@@ -345,6 +357,23 @@ export async function recibirDesglose(
 
   // (2) idempotencia / corrección
   let existente = await deps.buscarPorClave(tenantId, claveExterna);
+  // `-R<n>` es el sufijo con que LIKIDA nombra una corrección autorizada; el número de la bitácora lo elige quien envía. Una clave nueva
+  // que ya lo trae no entra como desglose normal (sin permiso se haría pasar por corrección): se compara contra la bitácora original,
+  // como cualquier otra versión suya, y si no existe queda retenida para que una persona decida.
+  if (!existente && SUFIJO_CORRECCION.test(claveExterna)) {
+    const original = sinSufijoDeCorreccion(d);
+    if (original) {
+      const conv = aLiquidacionExterna(original, { sistemaOrigen: opciones.sistemaOrigen ?? SISTEMA_ORIGEN_DEFECTO });
+      if (await deps.buscarPorClave(tenantId, conv.liquidacion.claveExterna)) return recibirDesglose(tenantId, original, depsEntrada, opciones);
+    }
+    // Sin nada antes del sufijo el número es, entero, «R123»: es un nombre legítimo mientras no choque con la clave de otra bitácora.
+    const pareceCorreccion = original !== null || (await deps.buscarPorClave(tenantId, claveExterna.replace(SUFIJO_CORRECCION, ''))) !== null;
+    if (pareceCorreccion && !opciones.correccion) {
+      await deps.abrirExcepcion(tenantId, claveExterna, 'correccion_pendiente', { bitacora: d.bitacora, motivo: 'sin_original' }, ahora);
+      logger.warn('liqcorreo.correccion_sin_original', { clave: claveExterna });
+      return { estado: 'correccion_pendiente', liquidacionId: null, claveExterna };
+    }
+  }
   // Misma huella pero a medias (un corte entre las escrituras del camino anterior, hallazgo A35-A1-01): NO es idempotente,
   // hay que completarla. `rescate` guarda esa fila y el resto del flujo la completa en vez de insertar otra.
   let rescate: LiquidacionExterna | null = null;

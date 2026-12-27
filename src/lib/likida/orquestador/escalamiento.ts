@@ -18,6 +18,8 @@ export type Destino = (typeof DESTINOS)[number];
 
 export const MOTIVOS = ['operador_sin_respuesta', 'posible_emergencia', 'diferencia_liquidacion', 'cliente_molesto', 'falla_de_agente', 'duda_fiscal', 'otro'] as const;
 export type Motivo = (typeof MOTIVOS)[number];
+/** El motivo que nunca espera cupo ni se queda detrás de otra tarea. La 1064 lo lleva escrito en SQL: cambian juntos. */
+export const MOTIVO_EMERGENCIA = 'posible_emergencia' satisfies Motivo;
 
 export const ETIQUETA_DESTINO: Readonly<Record<Destino, string>> = {
   mesa_de_control: 'la mesa de control',

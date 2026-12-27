@@ -290,6 +290,16 @@ describe('leerPlantillaTms: plantilla «nueva» (T-A3-44 + T-A3-47), sin modelo'
     expect(bloqueada.faltantes.some((f) => f.bloqueante && f.campo === 'mercancia.id_origen')).toBe(true);
   });
 
+  it('un ID kilométrico no detiene la lectura: se avisa que no es un ID', () => {
+    const wb = XLSX.read(plantillaNuevaLlena(), { type: 'array' });
+    wb.Sheets.Mercancias.B3.v = `OR${'0'.repeat(32_000)}x`;
+    const bytes = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer);
+    const t0 = performance.now();
+    const l = leerPlantillaTms(bytes)!;
+    expect(performance.now() - t0).toBeLessThan(4_000);
+    expect(l.avisos.some((x) => x.includes('no es un ID'))).toBe(true);
+  });
+
   it('la Guía de llenado se ignora y la plantilla en blanco se lee sin datos y lo avisa', () => {
     expect(leerPlantillaTms(plantillaNuevaLlena())!.hojasIgnoradas).toEqual(['Guia de Llenado']);
     const l = leerPlantillaTms(plantillaNuevaEnBlanco())!;

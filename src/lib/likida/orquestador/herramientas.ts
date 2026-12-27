@@ -320,6 +320,7 @@ registrar('escalar_a_persona',
       };
       case 'ya_abierta': return { creada: false, yaAbierta: true, abiertaEn: r.creadaEn, destino: v.valor.destino, mensajeParaLaPersona: `Ya había una tarea abierta para ${quien} por esto mismo (desde ${r.creadaEn}); no abrí otra.` };
       case 'folio_no_encontrado': return { creada: false, error: 'folio_no_encontrado', instruccion: 'Ese folio no es de un viaje de esta flota. Pídele el folio correcto o escala sin folio.' };
+      case 'tope': return { creada: false, error: 'demasiadas_tareas', mensajeParaLaPersona: `No abrí otra tarea: ya se dejaron muchas en la última hora y siguen en el tablero. Avisa tú directamente a ${quien}.` };
       case 'no_disponible': return { creada: false, error: 'escalamiento_no_disponible', mensajeParaLaPersona: `No pude dejar la tarea: el escalamiento aún no está activo en esta cuenta. Avisa tú directamente a ${quien}.` };
     }
   });

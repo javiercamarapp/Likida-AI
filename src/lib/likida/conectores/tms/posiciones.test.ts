@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // ═══════════════════════════════════════════════════════════════════════════
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('../../presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('../../presupuesto', async (original) => ({ ...(await original<typeof import('../../presupuesto')>()), acotada: (q: unknown) => q }));
 
 interface FilaPos { tenant_id: string; unidad_id: string; medida_en: string; proveedor: string; despacho_ref: string | null; lat: number }
 const UNIDADES = [
@@ -75,7 +75,7 @@ import type { Http } from '../tipos';
 import { validarMapeo } from './mapeo';
 import { SesionTms } from './sesion';
 import {
-  asentarDespachoRef, asentarPosicionesTms, leerPosiciones, lectorPosiciones, SOLAPE_CURSOR_POSICIONES_MS, MAPEO_POSICIONES_SUPUESTO, PROVEEDOR_TMS_POSICIONES,
+  asentarDespachoRef, asentarPosicionesTms, leerPosiciones, lectorPosiciones, MAX_GRUPOS_DESPACHO, SOLAPE_CURSOR_POSICIONES_MS, MAPEO_POSICIONES_SUPUESTO, PROVEEDOR_TMS_POSICIONES,
 } from './posiciones';
 
 const BASE = 'https://tms.ejemplo.test';
@@ -296,5 +296,30 @@ describe('asentarPosicionesTms (ruta única de escritura)', () => {
     const r = await asentarDespachoRef('t-1', [{ deviceId: 'UNI-101', lat: 19.4, lng: -99.1, medidaEn: '2026-03-10T00:00:00.000Z', velocidad: null, rumbo: null }]);
     expect(r).toEqual({ actualizadas: 0, sinUnidad: 0 });
     expect(updates).toHaveLength(0);
+  });
+
+  it('una referencia distinta por posición no cuesta una escritura en serie cada una', async () => {
+    const filas = Array.from({ length: MAX_GRUPOS_DESPACHO * 3 }, (_, i) => ({
+      deviceId: 'UNI-101', lat: 19.4, lng: -99.1, medidaEn: new Date(Date.UTC(2026, 2, 10) + i * 1_000).toISOString(), velocidad: null, rumbo: null, despacho_ref: `R-${i}`,
+    }));
+    const r = await asentarDespachoRef('t-1', filas);
+    expect(updates).toHaveLength(MAX_GRUPOS_DESPACHO);
+    expect(r.omitidos).toBe(MAX_GRUPOS_DESPACHO * 2);
+  });
+
+  it('con el reloj de la flota vencido no se abre ninguna actualización', async () => {
+    const r = await asentarDespachoRef('t-1', [{ deviceId: 'UNI-101', lat: 19.4, lng: -99.1, medidaEn: '2026-03-10T00:00:00.000Z', velocidad: null, rumbo: null, despacho_ref: 'R-1' }], { venceEn: 10, ahora: () => 10 });
+    expect(r.actualizadas).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('la referencia viaja en el alta por lotes, no solo en la actualización posterior', async () => {
+    const l = await lectura([p(1)]);
+    const visto: unknown[] = [];
+    await asentarPosicionesTms('t-1', l, {}, {
+      asentar: async (_t, _c, ls) => { visto.push(...ls); return { tenantId: 't-1', proveedor: PROVEEDOR_TMS_POSICIONES, leidas: 1, guardadas: 1, huerfanas: 0 }; },
+      despachoRef: async () => ({ actualizadas: 0, sinUnidad: 0 }),
+    });
+    expect(visto[0]).toMatchObject({ despachoRef: 'SINT-0002' });
   });
 });

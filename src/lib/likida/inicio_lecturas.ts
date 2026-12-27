@@ -1,5 +1,5 @@
-import { unstable_cache } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { cacheFresco } from '@/lib/likida/cache_fresco';
 import { acotada } from '@/lib/likida/presupuesto';
 import { conteo, traerTodo } from '@/lib/likida/pg';
 import { hoyMx, inicioDiaMx, round2 } from '@/lib/formato';
@@ -104,7 +104,7 @@ async function serieLiquidada(tenantId: string, hoy: string): Promise<DiaDeSerie
   }
   return [...por.values()];
 }
-const serieConCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(serieLiquidada, ['inicio-serie-liquidada'], { revalidate: 120 }) : serieLiquidada;
+const serieConCache = cacheFresco(serieLiquidada, 'inicio-serie-liquidada', 120);
 
 /** Lo enviado a los operadores por día, de este año y el anterior (solo días con envíos). `null` = no se pudo leer. */
 export async function leerSerieLiquidada(tenantId: string, hoy: string): Promise<DiaDeSerie[] | null> {
@@ -169,7 +169,7 @@ async function casetasDelMes(tenantId: string, hoy: string): Promise<CasetasMes>
 }
 
 // Un mes de cruces son miles de renglones: cache corto por flota y día. Un fallo lanza y por eso nunca se cachea. Fuera de Next lanza.
-const casetasConCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(casetasDelMes, ['inicio-casetas-mes'], { revalidate: 120 }) : casetasDelMes;
+const casetasConCache = cacheFresco(casetasDelMes, 'inicio-casetas-mes', 120);
 
 /** Los cruces de caseta del mes en curso (por fecha del cruce, sin archivos anulados). `null` = no se pudo leer. */
 export async function leerCasetasMes(tenantId: string, hoy: string): Promise<CasetasMes | null> {
@@ -201,7 +201,7 @@ const viajesDelAnio = async (tenantId: string, hoy: string): Promise<Array<{ dia
   if (v === null) throw new Error('inicio.serie_viajes'); // un fallo no se cachea
   return v.filter((x) => x.valor > 0);
 };
-const viajesConCache = process.env.NEXT_RUNTIME === 'nodejs' ? unstable_cache(viajesDelAnio, ['inicio-serie-viajes'], { revalidate: 120 }) : viajesDelAnio;
+const viajesConCache = cacheFresco(viajesDelAnio, 'inicio-serie-viajes', 120);
 
 /** Los días con viajes del último año, para la gráfica con filtros de tiempo. `null` = no se pudo leer. */
 export async function leerSerieViajes(tenantId: string, hoy: string): Promise<Array<{ dia: string; valor: number }> | null> {

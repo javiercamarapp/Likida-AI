@@ -1,0 +1,44 @@
+id: rlisr-152
+tipo: reglamento
+jerarquia: 2
+instrumento: "Reglamento de la Ley del Impuesto sobre la Renta"
+articulo_o_regla: "152"
+titulo: "Viáticos sin comprobante: el 20% por ocasión, el tope de $15,000 al año y la tarjeta del patrón para el resto"
+citas_en_codigo: ["RLISR 152"]
+texto_vigente: >
+  Artículo 152. Para efectos del artículo 93, fracción XVII de la Ley, las
+  personas físicas que reciban viáticos y efectivamente los eroguen en servicio
+  del patrón, podrán no presentar comprobantes fiscales hasta por un 20% del
+  total de viáticos erogados en cada ocasión, cuando no existan servicios para
+  emitir los mismos, sin que en ningún caso el monto que no se compruebe exceda
+  de $15,000.00 en el ejercicio fiscal de que se trate, siempre que el monto
+  restante de los viáticos se eroguen mediante tarjeta de crédito, de débito o
+  de servicio del patrón. La parte que en su caso no se erogue deberá ser
+  reintegrada por la persona física que reciba los viáticos o en caso contrario
+  no le será aplicable lo dispuesto en este artículo.
+  ---
+  Las cantidades no comprobadas se considerarán ingresos exentos para efectos
+  del Impuesto, siempre que además se cumplan con los requisitos del artículo
+  28, fracción V de la Ley.
+condiciones_acumulativas:
+  - "Que lo no comprobado no pase del 20% del total de viáticos de ESA ocasión"
+  - "Que no existan servicios para emitir los comprobantes"
+  - "Que lo no comprobado no exceda $15,000.00 en el ejercicio"
+  - "Que el monto RESTANTE se haya erogado con tarjeta de crédito, de débito o de servicio DEL PATRÓN (no en efectivo)"
+  - "Que lo no erogado se reintegre"
+  - "Que además se cumplan los requisitos de la LISR 28 fr. V"
+consecuencias_operativas:
+  - "Son condiciones que se cumplen TODAS a la vez: estar dentro del 20% no basta."
+  - "Una flota que entrega los viáticos en efectivo no cumple la condición de la tarjeta del patrón."
+fecha_publicacion: 2015-10-08
+ultima_reforma: 2016-05-06
+fuente_url: "https://www.diputados.gob.mx/LeyesBiblio/regley/Reg_LISR_060516.pdf"
+fuente_tipo: diputados_oficial
+estado_verificacion: verificado_fuente_primaria
+nota_verificacion: >
+  Transcrito literal del PDF oficial (última reforma DOF 06-05-2016). El artículo
+  habla de la exención del trabajador que recibe los viáticos; no decide por sí
+  solo la deducibilidad de la flota (LISR 28 fr. V).
+norma_relacionada: lisr-28-fr-V
+verificado_el: 2026-12-24
+usado_en_codigo: []

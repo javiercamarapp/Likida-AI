@@ -23,8 +23,8 @@ export interface PuertoCicloVivo {
   /** Las flotas reclamadas para esta corrida; `null` = la RPC no existe (base sin migrar). */
   reclamarFlotas(limite: number, ventanaMin: number): Promise<string[] | null>;
   registrarBarrido(tenantId: string, r: { ok: boolean; abiertas: number; cerradas: number; error: string | null }): Promise<void>;
-  /** Tareas abiertas con aviso pendiente (más viejas primero); `null` = columnas inexistentes (base sin migrar). */
-  pendientesDeAviso(limite: number): Promise<Array<{ tenantId: string; id: string }> | null>;
+  /** Tareas abiertas con aviso pendiente (emergencias primero, por turnos entre flotas); `null` = base sin migrar. */
+  pendientesDeAviso(limite: number): Promise<Array<{ tenantId: string; id: string; urgente?: boolean }> | null>;
 }
 
 export interface ResultadoCicloVivo {

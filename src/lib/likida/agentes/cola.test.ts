@@ -368,6 +368,17 @@ describe('c5-1 — la lista de bajas EN LA PUERTA (camino humano incluido)', () 
     agente: 'redactor', prospecto_id: 'pr-9', prospecto: { empresa: 'X', correo: 'contacto@x.mx' },
   };
 
+  it('1060: una BAJA por confirmar detiene el envío a esa dirección, y si no se puede leer no se manda a ciegas', async () => {
+    const { filtrarSuprimidos } = await import('./cola');
+    respuestas.set('correo_respuesta_pendiente', [{ data: [{ correo: 'pausa@x.mx' }], error: null }]);
+    expect(await filtrarSuprimidos(['Pausa@x.mx', 'viva@x.mx'])).toEqual(['viva@x.mx']);
+    respuestas.set('correo_respuesta_pendiente', [{ data: null, error: { message: 'base caída' } }]);
+    await expect(filtrarSuprimidos(['viva@x.mx'])).rejects.toThrow(/base caída/);
+    // La tabla aún no existe en esta base: el envío sigue como antes.
+    respuestas.set('correo_respuesta_pendiente', [{ data: null, error: { message: 'no existe', code: 'PGRST205' } }] as never);
+    expect(await filtrarSuprimidos(['viva@x.mx'])).toEqual(['viva@x.mx']);
+  });
+
   it('el principal suprimido: la pieza NO sale, el claim se revierte y se dice por qué', async () => {
     respuestas.set('cola_aprobacion', [
       { data: [FILA_B], error: null },   // el claim

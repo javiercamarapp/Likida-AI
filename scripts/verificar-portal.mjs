@@ -2,8 +2,8 @@
 // ════════════════════════════════════════════════════════════════════════════
 // CORRIDA SUPERVISADA DE VERIFICACIÓN DE UN PORTAL — contra el portal REAL, solo lectura.
 //
-//   npx tsx scripts/verificar-portal.mjs --listar
-//   npx tsx scripts/verificar-portal.mjs <claveComercio> --visita-real --yo "Nombre Apellido"
+//   node scripts/correr-ts.mjs scripts/verificar-portal.mjs --listar
+//   node scripts/correr-ts.mjs scripts/verificar-portal.mjs <claveComercio> --visita-real --yo "Nombre Apellido"
 //
 // ES LO ÚNICO QUE PUEDE MARCAR UN PORTAL COMO VERIFICADO. Y NO CORRE SOLO:
 //   · exige `--visita-real` Y `--yo "<tu nombre>"` (queda en el registro como `confirmadoPor`);
@@ -52,8 +52,8 @@ if (bandera('--listar')) {
 const clave = args.find((a) => !a.startsWith('--') && a !== opcion('--yo'));
 const quien = (opcion('--yo') ?? '').trim();
 if (!clave || !bandera('--visita-real') || quien.length < 3) {
-  console.error('Uso: npx tsx scripts/verificar-portal.mjs <claveComercio> --visita-real --yo "Nombre Apellido"');
-  console.error('     npx tsx scripts/verificar-portal.mjs --listar');
+  console.error('Uso: node scripts/correr-ts.mjs scripts/verificar-portal.mjs <claveComercio> --visita-real --yo "Nombre Apellido"');
+  console.error('     node scripts/correr-ts.mjs scripts/verificar-portal.mjs --listar');
   process.exit(2);
 }
 const g = guionDe(clave);

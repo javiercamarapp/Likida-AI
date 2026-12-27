@@ -24,7 +24,7 @@
 import { logger } from '@/lib/logger';
 import { esFechaReal } from './fecha_real';
 import { normalizarNombre } from './formatos';
-import { resolverCaseta, type CasetaCatalogo } from './casetas';
+import { crearResolutorCasetas, type CasetaCatalogo } from './casetas';
 import type { TagVista, CasetaVista, TarifaVista } from './repo';
 
 /** Una fuente: o llegó, o se dice qué falta de ella (nunca se sustituye por una lista vacía). */
@@ -247,10 +247,21 @@ export function calcularDatosFaltantes(e: EntradaDatosFaltantes, archivos: numbe
     const conNombre = L.datos.filter((l) => limpio(l.caseta) !== '');
     if (conNombre.length === 0) filas.push(sinDatos('cruce_sin_tarifa', 'el nombre de la caseta en los cruces recibidos'));
     else {
+      const resolver = crearResolutorCasetas(catalogo);
+      const tarifasDe = new Map<string, TarifaMinima[]>();
+      for (const t of e.tarifas.datos) { const de = tarifasDe.get(t.casetaNorm); if (de) de.push(t); else tarifasDe.set(t.casetaNorm, [t]); }
+      // La respuesta depende solo de caseta, clase y fecha: miles de cruces iguales se miran una vez.
+      const conTarifaAplicable = new Map<string, boolean>();
       const sin = conNombre.filter((l) => {
-        const r = resolverCaseta(l.caseta, catalogo);
+        const r = resolver(l.caseta);
         const llave = r.tipo === 'unica' ? r.caseta.nombreNorm : normalizarNombre(l.caseta);
-        return !(e.tarifas.ok && e.tarifas.datos.some((t) => t.casetaNorm === llave && (l.clase === null || t.clase === l.clase) && vigenteEn(t, l.fecha)));
+        const caso = JSON.stringify([llave, l.clase, l.fecha]);
+        let hay = conTarifaAplicable.get(caso);
+        if (hay === undefined) {
+          hay = (tarifasDe.get(llave) ?? []).some((t) => (l.clase === null || t.clase === l.clase) && vigenteEn(t, l.fecha));
+          conTarifaAplicable.set(caso, hay);
+        }
+        return !hay;
       });
       filas.push(resultado('cruce_sin_tarifa', sin.length,
         `${sin.length} ${plural(sin.length, 'cruce', 'cruces')}`, sin.length > 0 ? idParcial(limpio(sin[0].caseta)) : null));

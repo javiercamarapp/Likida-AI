@@ -36,6 +36,13 @@ const dobles = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: dobles.requireSuperadmin }));
 vi.mock('next/cache', () => ({ revalidatePath: dobles.revalidatePath }));
+// El segundo factor y la bitácora de estas acciones se prueban en `acciones_bitacora.test.tsx`; aquí la persona ya lo tiene. Sin este doble la
+// guarda real pregunta a una base que no existe en la prueba y, como debe, no ejecuta nada.
+vi.mock('@/lib/admin/acciones_riesgo', async (importar) => ({
+  ...(await importar<typeof import('@/lib/admin/acciones_riesgo')>()),
+  pasoExtraSuperadmin: async () => null,
+  anotarAccionAdmin: async () => true,
+}));
 vi.mock('@/lib/admin/negocio', () => ({ getResumenNegocio: dobles.getResumenNegocio }));
 vi.mock('@/lib/saas/suscripcion', async (importar) => ({
   ...(await importar<typeof import('@/lib/saas/suscripcion')>()),

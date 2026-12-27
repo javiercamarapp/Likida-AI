@@ -299,6 +299,21 @@ describe('ejecutarVigilancia: el barrido diario', () => {
     expect(resultados[2].estado.retenido).toBeNull();
   });
 
+  it('descanso obligatorio (25-dic) con diarios Y notas vacíos: se acepta a la primera, sin fallo', async () => {
+    const ahora = new Date('2026-12-26T13:30:00Z');
+    vi.setSystemTime(ahora);
+    const e = base({ ultimoDiaBarrido: '2026-12-24', ultimoSemanal: '2026-12-21' });
+    const { r } = await correr(e, { dias: { '2026-12-25': {} } }, ahora);
+    expect(r.fallos).toEqual([]);
+    expect(r.estado.ultimoDiaBarrido).toBe('2026-12-25');
+    expect(r.estado.diasSinEdicion).toContain('2026-12-25');
+    expect(r.estado.retenido).toBeNull();
+    // Si diarios dice que sí hubo edición y las notas vienen vacías, sigue siendo caída aunque sea Navidad.
+    const caida = await correr(e, { dias: { '2026-12-25': { diarios: { Matutina: true } } } }, ahora);
+    expect(caida.r.fallos[0].codigo).toBe('edicion_sin_notas');
+    expect(caida.r.estado.ultimoDiaBarrido).toBe('2026-12-24');
+  });
+
   it('el feriado NO se acepta si diarios dice que salió una edición (eso es caída, siempre)', async () => {
     let estado = base({ retenido: { dia: '2026-11-13', intentos: 5 } });
     const { r } = await correr(estado, { dias: { '2026-11-13': { diarios: { Matutina: true } } } });

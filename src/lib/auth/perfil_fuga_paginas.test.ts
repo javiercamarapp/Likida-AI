@@ -61,7 +61,7 @@ type ModuloPerfil = Parameters<typeof import('./visibilidad').rutaProximamente>[
 const RAIZ = process.cwd();
 const CON = 'tenant-con-perfil';
 const SIN = 'tenant-sin-perfil';
-const sesion = (tenantId: string, rol = 'flota_admin') => ({ userId: 'u1', tenantId, rol, nombre: 'Ana', operadorId: null, avatarUrl: null });
+const sesion = (tenantId: string, rol = 'flota_admin') => ({ userId: 'u1', factorInscrito: false, tenantId, rol, nombre: 'Ana', operadorId: null, avatarUrl: null });
 
 beforeEach(() => {
   reiniciarCachePerfil();

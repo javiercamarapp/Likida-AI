@@ -92,7 +92,7 @@ function mundo() {
     async nombreFlota(t) { return t === A ? 'Flota A' : 'Flota B'; },
     // El MISMO contador real (0651, `avisada_en`) que comparten el barrido y la escalación en caliente del asistente.
     async avisosRecientes(t, desde) {
-      return tareas.filter((x) => x.tenantId === t && x.avisoEstado === 'enviado' && x.avisadaEn !== null && x.avisadaEn >= desde.getTime()).length;
+      return tareas.filter((x) => x.tenantId === t && x.motivo !== 'posible_emergencia' && x.avisoEstado === 'enviado' && x.avisadaEn !== null && x.avisadaEn >= desde.getTime()).length;
     },
     ahora: () => new Date(reloj),
   };
@@ -302,7 +302,7 @@ describe('E2E del orquestador vivo', () => {
     // SIN folio a propósito: es el caso del hallazgo (`llaveDedupe` sin folio usa la huella del resumen, por eso cada
     // parafraseo abre una tarea nueva; CON folio las 5 llamadas dedupicarían en una sola, como ya prueba el caso 1).
     const resultados: Array<Record<string, any>> = [];
-    for (const resumen of resumenes) resultados.push(await llamar('escalar_a_persona', { destino: 'mesa_de_control', motivo: 'posible_emergencia', resumen }));
+    for (const resumen of resumenes) resultados.push(await llamar('escalar_a_persona', { destino: 'mesa_de_control', motivo: 'operador_sin_respuesta', resumen }));
 
     // las 5 tareas se CREARON (el modelo nunca se entera del tope: no es su decisión, es el sistema el que controla el ruido)
     expect(resultados.every((r) => r.creada)).toBe(true);
@@ -317,7 +317,7 @@ describe('E2E del orquestador vivo', () => {
 
     // una hora después, un sexto turno del MISMO incidente (otra vez parafraseado) sí se avisa: el cupo se liberó
     w.avanzar(VENTANA_TOPE_AVISOS_MIN + 1);
-    const r6 = await llamar('escalar_a_persona', { destino: 'mesa_de_control', motivo: 'posible_emergencia', resumen: 'Sexto aviso, el chofer sigue sin aparecer' });
+    const r6 = await llamar('escalar_a_persona', { destino: 'mesa_de_control', motivo: 'operador_sin_respuesta', resumen: 'Sexto aviso, el chofer sigue sin aparecer' });
     expect(r6).toMatchObject({ creada: true, avisoPorCorreo: true });
     expect(w.correos).toHaveLength(TOPE_AVISOS_POR_FLOTA_Y_CORRIDA + 1);
   });

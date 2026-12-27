@@ -2,6 +2,7 @@ import { numero, fechaCorta } from '@/lib/formato';
 import { clasificarVigencia } from '@/lib/likida/vigencias';
 import type { ContactoEnRegistro } from '@/lib/likida/liquidacion_externa/repo_correo';
 import type { InvitacionDeOperador } from '@/lib/likida/invitacion_operador';
+import type { TelefonoPorConfirmar } from '@/lib/likida/telefono_pendiente';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 import { Boton, BotonEnlace, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { AvisoCompacto, BotonCajon, EstadoError } from '../agentes/piezas';
@@ -22,6 +23,8 @@ export interface FilaOperador {
   operadorId: string;
   nombre: string;
   telefono: string | null;
+  /** El número capturado que su titular no ha confirmado (1049). */
+  telefonoPorConfirmar?: TelefonoPorConfirmar | null;
   numeroEmpleado: string | null;
   activo: boolean;
   viajes: number;
@@ -161,7 +164,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
                     </span>,
                     <Contacto key="c" c={f.contacto} dato="correo" tr={tr} />,
                     <Contacto key="d" c={f.contacto} dato="coordinador" tr={tr} />,
-                    f.telefono ?? <SinDato key="t" texto={t('op.sintelefono')} />,
+                    <Telefono key="t" f={f} tr={tr} />,
                   ],
                 }))} />
             )}
@@ -180,7 +183,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
         <CajonUrl titulo={t('op.col.operador')} hrefCerrar={url({})} pie={(
           <>
             <BotonEnlace href={`${RUTA}/${abierto.operadorId}${sufijo}`}>{t('opp.ver_ficha')}</BotonEnlace>
-            {abierto.editable && abierto.activo && abierto.telefono && abierto.invitacion && abierto.invitacion.estado !== 'enviada' ? (
+            {abierto.editable && abierto.activo && (abierto.telefono || abierto.telefonoPorConfirmar?.estado === 'por_confirmar') && abierto.invitacion && abierto.invitacion.estado !== 'enviada' ? (
               <InvitarUno operadorId={abierto.operadorId} nombre={abierto.nombre} reintento={abierto.invitacion.estado === 'fallo'} accion={invitar} />
             ) : null}
           </>
@@ -199,7 +202,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
             <dl className="liqp-datos">
               <div><dt>{t('opf.correo')}</dt><dd><Contacto c={abierto.contacto} dato="correo" tr={tr} /></dd></div>
               <div><dt>{t('opp.coordinador')}</dt><dd><Contacto c={abierto.contacto} dato="coordinador" tr={tr} /></dd></div>
-              <div><dt>{t('op.col.telefono')}</dt><dd>{abierto.telefono ?? t('op.sintelefono')}</dd></div>
+              <div><dt>{t('op.col.telefono')}</dt><dd><Telefono f={abierto} tr={tr} /></dd></div>
               {abierto.invitacion ? <div><dt>{t('op.inv.titulo')}</dt><dd><InsigniaInvitacion i={abierto.invitacion} tr={tr} /></dd></div> : null}
             </dl>
             {puedeEditar && abierto.editable ? (
@@ -209,7 +212,9 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
                 <FormaOperador
                   accion={guardarOperador} operadorId={abierto.operadorId} idPrefijo={`operador-${abierto.operadorId}`} patios={patios} patioFijo={patioDelJefe !== null}
                   inicial={{
-                    nombre: abierto.nombre, telefono: abierto.telefono ?? '', numeroEmpleado: abierto.numeroEmpleado ?? '', licencia: abierto.licencia ?? '',
+                    nombre: abierto.nombre,
+                    // El que espera confirmación va en el campo: así guardar otro dato no lo retira.
+                    telefono: (abierto.telefonoPorConfirmar && abierto.telefonoPorConfirmar.estado !== 'rechazado' ? abierto.telefonoPorConfirmar.telefono : abierto.telefono) ?? '', numeroEmpleado: abierto.numeroEmpleado ?? '', licencia: abierto.licencia ?? '',
                     licenciaTipo: abierto.licenciaTipo ?? '', licenciaVence: abierto.licenciaVence ?? '', rfc: abierto.rfc ?? '', activo: abierto.activo,
                     terminalId: abierto.terminalId ?? '',
                   }}
@@ -224,6 +229,13 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
 }
 
 /** Un dato de contacto. Tres verdades distintas: el dato, «sin registrar» y «no se pudo leer». */
+/** El número vigente y, si hay uno esperando a su titular, ese también: nunca se enseña como si ya sirviera. */
+function Telefono({ f, tr }: { f: FilaOperador; tr: TrOperacion }) {
+  const p = f.telefonoPorConfirmar;
+  if (!p) return f.telefono ? <>{f.telefono}</> : <SinDato texto={tr.t('op.sintelefono')} />;
+  return <>{f.telefono}<span className={f.telefono ? 'muted sm liqp-ayuda' : 'muted sm'}>{tr.t(`op.tel.${p.estado}`, { telefono: p.telefono })}</span></>;
+}
+
 function Contacto({ c, dato, tr }: { c: ContactoEnRegistro | null; dato: keyof ContactoEnRegistro; tr: TrOperacion }) {
   if (c === null) return <SinDato texto={tr.t('opp.no_leido')} />;
   return c[dato] ? <>{c[dato]}</> : <SinDato texto={tr.t('opf.sin_dato')} />;

@@ -37,6 +37,7 @@
 
 import sharp from 'sharp';
 import { logger } from '@/lib/logger';
+import { ENTRADA_SEGURA, reducirA } from '@/lib/archivos/imagen_segura';
 import type { MetadatosFoto } from '@/lib/likida/conductor/documentos_cierre';
 
 /** Luminancia media (0–255) por debajo de la cual se considera «oscura». SUPUESTO, no una medición fotométrica calibrada. */
@@ -58,7 +59,9 @@ function bufferDeDataUrl(dataUrl: string): Buffer {
 export async function metadatosDeFoto(dataUrl: string): Promise<MetadatosFoto | null> {
   try {
     const buf = bufferDeDataUrl(dataUrl);
-    const [metadata, stats] = await Promise.all([sharp(buf).metadata(), sharp(buf).stats()]);
+    // `stats()` decodifica la imagen entera: el tope de píxeles se compara con el encabezado antes de hacerlo.
+    const metadata = await sharp(buf, ENTRADA_SEGURA).metadata();
+    const stats = await sharp(buf, ENTRADA_SEGURA).stats();
     const anchoPx = typeof metadata.width === 'number' && Number.isFinite(metadata.width) ? metadata.width : null;
     const canales = stats.channels.slice(0, 3); // R, G, B (o gris si viene en escala de grises)
     const oscura = canales.length > 0 ? canales.reduce((acc, c) => acc + c.mean, 0) / canales.length < UMBRAL_LUMINANCIA_OSCURA : null;
@@ -219,12 +222,11 @@ export async function medirFotoParaPrevalidar(dataUrl: string): Promise<{ medida
   try {
     const buf = bufferDeDataUrl(dataUrl);
     if (clasificarTipoDeFoto(buf) === 'no_foto') return { medidas: null, motivo: 'tipo', error: false };
-    const base = sharp(buf);
-    const metadata = await base.metadata();
+    const metadata = await sharp(buf, ENTRADA_SEGURA).metadata();
     const anchoPx = typeof metadata.width === 'number' ? metadata.width : 0;
-    const { data, info } = await sharp(buf)
+    const { data, info } = await sharp(buf, ENTRADA_SEGURA)
       .rotate()
-      .resize({ width: ANCHO_MEDICION_PX, withoutEnlargement: true })
+      .resize(reducirA(ANCHO_MEDICION_PX))
       .greyscale()
       .raw()
       .toBuffer({ resolveWithObject: true });

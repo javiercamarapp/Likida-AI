@@ -4,9 +4,10 @@ import { appUrl } from '@/lib/env';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { supabaseServer } from '@/lib/supabase/server';
-import { rateLimit } from '@/lib/ratelimit';
+import { limiteAgotado, rateLimit } from '@/lib/ratelimit';
 import { logger } from '@/lib/logger';
 import { guardarCorreoParaReenvio } from '@/lib/auth/reenvio_enlace';
+import { esNavegadorConocido, recordarNavegador } from '@/lib/auth/navegador_conocido';
 import { registrarLoginFallido } from '@/lib/seguridad/registro_acceso';
 import { destinoDeLogin } from '@/lib/auth/destino_login';
 import { respuestaOtp, conPisoDeTiempo } from './respuesta_otp';
@@ -99,6 +100,11 @@ async function dentroDelLimitePorCuenta(email: string): Promise<boolean> {
   const global = await rateLimit(`login:cuenta:${email}`, 30, 5 * 60_000, { fallaCerrado: false });
   // CT-SEG-11: insistir sobre una cuenta pasado el techo queda registrado; el actor es una huella de la cuenta, nunca el correo.
   if (!(porIp && global)) void registrarLoginFallido({ motivo: 'limite_cuenta', email });
+  if (porIp && !global) {
+    // F105: con unas cuantas IPs cualquiera llenaba el cupo común y dejaba a la persona sin su enlace mientras quisiera. Un navegador que YA
+    // entró con ese correo (cookie firmada, solo se pone tras un acceso real) tiene un cupo propio que los demás no pueden gastar.
+    return (await esNavegadorConocido(email)) && await rateLimit(`login:cuenta-conocida:${email}`, 10, 5 * 60_000, { fallaCerrado: false });
+  }
   return porIp && global;
 }
 
@@ -113,9 +119,16 @@ async function dentroDelLimiteCodigo(email: string): Promise<boolean> {
   // local multiplicaría el techo por instancias; negar de más solo cuesta volver a pedir el código. El envío del enlace sigue abierto.
   const porIp = await rateLimit(`login:codigo-cuenta-ip:${email}:${ip}`, 5, 5 * 60_000, { fallaCerrado: true });
   const global = await rateLimit(`login:codigo-cuenta:${email}`, 15, 5 * 60_000, { fallaCerrado: true });
-  if (!(porIp && global)) void registrarLoginFallido({ motivo: 'limite_codigo', email });
-  return porIp && global;
+  // F129: la ventana corta sola se rellena todo el día. Los FALLOS de la cuenta además suman a una ventana de 24 h; pasada, solo queda el
+  // enlace del correo (que no usa este contador), así que nadie se queda fuera por lo que otra persona teclee.
+  const agotado = await limiteAgotado(llaveFallosCodigo(email), TOPE_FALLOS_CODIGO_DIA, DIA_MS);
+  if (!(porIp && global) || agotado) void registrarLoginFallido({ motivo: 'limite_codigo', email });
+  return porIp && global && !agotado;
 }
+
+const TOPE_FALLOS_CODIGO_DIA = 20;
+const DIA_MS = 24 * 60 * 60_000;
+const llaveFallosCodigo = (email: string) => `login:codigo-fallos-dia:${email}`;
 
 // El anti-oráculo de la auditoría 10 vivía aquí y enumeraba el caso "la cuenta
 // no existe"; AUDITORÍA 18 (M24) invirtió la regla en `respuesta_otp.ts`: solo
@@ -236,8 +249,10 @@ export default async function Login({
     const { error } = await conPisoDeTiempo(() => sb.auth.verifyOtp({ email, token: codigo, type: 'email' }));
     if (error) {
       void registrarLoginFallido({ motivo: 'codigo_invalido', email });
+      await rateLimit(llaveFallosCodigo(email), TOPE_FALLOS_CODIGO_DIA, DIA_MS, { fallaCerrado: true });
       volver();
     }
+    await recordarNavegador(email);
     redirect(dest);
   }
 

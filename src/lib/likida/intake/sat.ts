@@ -11,6 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { logger } from '@/lib/logger';
+import { esRfcValido, esUuidValido } from './cfdi';
 
 const ENDPOINT = 'https://consultaqr.facturaelectronica.sat.gob.mx/ConsultaCFDIService.svc';
 const SOAP_ACTION = 'http://tempuri.org/IConsultaCFDIService/Consulta';
@@ -24,6 +25,9 @@ export interface ResultadoSat {
   /** SAT devolvió un código de ValidacionEFOS presente pero NO concluyente
    *  (≠ 200/201 y ≠ conocido) → escalar a bandeja, sin declarar fraude. 1.9. */
   efosDesconocido?: boolean;
+  /** Los datos no tienen forma de CFDI (UUID, RFC o total): no se le preguntó nada al SAT. El estado es 'pendiente',
+   *  pero reintentar no lo resuelve — no es lo mismo que «el SAT no contestó». */
+  noVerificable?: boolean;
 }
 
 export interface QrCfdi {
@@ -35,11 +39,23 @@ export interface QrCfdi {
 
 export async function consultarCFDI(q: QrCfdi, timeoutMs = 4000): Promise<ResultadoSat> {
   if (!q.id) return { estado: 'pendiente', efos: null }; // sin UUID no hay qué consultar
-  const expr = `?re=${q.re ?? ''}&rr=${q.rr ?? ''}&tt=${q.tt != null ? q.tt.toFixed(6) : ''}&id=${q.id}`;
+  // Los datos salen de un archivo que mandó alguien: solo pasan con la forma exacta de un UUID y de un RFC. Un RFC
+  // ausente se consulta en blanco, como siempre (el OCR no siempre lo lee); uno con otra forma no se manda.
+  const re = q.re?.trim().toUpperCase() ?? '';
+  const rr = q.rr?.trim().toUpperCase() ?? '';
+  if (!esUuidValido(q.id) || (re !== '' && !esRfcValido(re)) || (rr !== '' && !esRfcValido(rr))
+      || (q.tt != null && (!Number.isFinite(q.tt) || q.tt < 0 || q.tt >= 1e15))) {
+    logger.warn('sat.datos_no_verificables', {});
+    return { estado: 'pendiente', efos: null, noVerificable: true };
+  }
+  // Con esas formas el único carácter especial posible es el `&` de un RFC: el Anexo 20 lo escribe `&amp;` dentro de la
+  // expresión impresa, para que no se confunda con el separador. La expresión completa va escapada para XML.
+  const rfcImpreso = (r: string): string => r.replace(/&/g, '&amp;');
+  const expr = `?re=${rfcImpreso(re)}&rr=${rfcImpreso(rr)}&tt=${q.tt != null ? q.tt.toFixed(6) : ''}&id=${q.id}`;
   const soap =
     `<?xml version="1.0" encoding="utf-8"?>` +
     `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tem="http://tempuri.org/">` +
-    `<s:Body><tem:Consulta><tem:expresionImpresa><![CDATA[${expr}]]></tem:expresionImpresa></tem:Consulta></s:Body></s:Envelope>`;
+    `<s:Body><tem:Consulta><tem:expresionImpresa>${expr.replace(/&/g, '&amp;')}</tem:expresionImpresa></tem:Consulta></s:Body></s:Envelope>`;
   try {
     const res = await fetch(ENDPOINT, {
       method: 'POST',

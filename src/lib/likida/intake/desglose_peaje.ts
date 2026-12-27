@@ -46,7 +46,7 @@
 // y la leyenda lo dice con todas sus letras.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { ArchivoPeligroso, validarZipDeLibro } from '../importacion/zip_seguro';
+import { LibroRechazado, leerLibroSeguro, textoCsvSeguro as decodificarCsvSeguro } from '@/lib/archivos/libro_seguro';
 import { acotarRangoHoja, ajustarRangoAPresentes, hayCeldasFueraDelRango, HojaDemasiadoDispersa } from '../importacion/lectura_acotada_libro';
 import { COLUMNAS_MAX_LECTURA } from '../importacion/archivo';
 import { textoEncabezadoCsv } from '../importacion/texto_encabezado_csv';
@@ -68,7 +68,7 @@ import { cargarVigenciaTags, gastosRespaldadosPorOtrosDesgloses, cargarMapeo, li
 import { normalizarTag } from '../peajes/formatos';
 import { resolverPeriodo, periodoDeNombreArchivo, esPeriodoInferido, rotuloOrigenPeriodo, type AnclaPeriodo } from '../peajes/periodo';
 import { registrarNombresDeCasetas } from '../peajes/revision_cobros';
-import { matrizDeCsv } from '../peajes/csv';
+import { matrizDeCsvAcotada } from '../peajes/csv';
 import { clasificarVerificacion } from '../peajes/verificacion';
 import {
   fechaHoraDeCelda, horaDeCelda, aInstanteMx, montoDeCelda as montoDeCeldaBase,
@@ -195,7 +195,13 @@ export type ResultadoParseo =
 type Celda = string | number | boolean | null | undefined;
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
-const normalizar = (c: Celda) => sinAcentos(String(c ?? '')).trim().toLowerCase();
+/** Lo que se mira de un encabezado y de una celda: se corta ANTES de normalizar o aplicar una expresión. Ningún desglose real se acerca. */
+const LARGO_MAX_ENCABEZADO = 200;
+const LARGO_MAX_CELDA_DESGLOSE = 1_000;
+const normalizar = (c: Celda) => sinAcentos(String(c ?? '').slice(0, LARGO_MAX_CELDA_DESGLOSE).trim().slice(0, LARGO_MAX_ENCABEZADO)).toLowerCase();
+/** La misma fila con sus textos cortados a `largo`: una cadena desmedida repetida en miles de celdas ya no se procesa completa cada vez. */
+const filaAcotada = (fila: Celda[], largo: number): Celda[] =>
+  (fila.some((c) => typeof c === 'string' && c.length > largo) ? fila.map((c) => (typeof c === 'string' && c.length > largo ? c.slice(0, largo) : c)) : fila);
 
 // Los encabezados en español que los desgloses reales usan. Tolerantes a
 // variantes ("Fecha de cruce", "Plaza de cobro", "No. de TAG"), pero cada
@@ -337,7 +343,15 @@ export interface OpcionesParseo {
   mapeo?: ConfigMapeo | null;
   /** Para los mensajes: «PASE», «IAVE»… */
   proveedor?: string | null;
+  /** Hasta cuándo se puede trabajar este archivo (epoch ms). Pasado, lanza `PlazoDeArchivoAgotado`. */
+  venceEn?: number;
 }
+
+/** El archivo no terminó en su plazo: se reintenta después (la importación es idempotente); nunca se afirma a medias. */
+export class PlazoDeArchivoAgotado extends Error {
+  constructor() { super('el archivo no terminó de procesarse en el tiempo de una corrida'); this.name = 'PlazoDeArchivoAgotado'; }
+}
+const exigirPlazo = (venceEn: number | undefined): void => { if (venceEn !== undefined && Date.now() > venceEn) throw new PlazoDeArchivoAgotado(); };
 
 const NOMBRE_CAMPO: Record<CampoMapeo, string> = {
   fecha: 'fecha', hora: 'hora', caseta: 'caseta', monto: 'importe', tag: 'TAG', unidad: 'unidad', clase: 'clase',
@@ -362,6 +376,7 @@ const NOMBRE_CAMPO: Record<CampoMapeo, string> = {
  */
 export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo = {}): ResultadoParseo {
   const TOPE_BUSQUEDA_ENCABEZADO = 15;
+  const primeras = filas.slice(0, TOPE_BUSQUEDA_ENCABEZADO).map((f) => filaAcotada(f, LARGO_MAX_ENCABEZADO));
   let columnas: ColumnasDetectadas | null = null;
   let filaEncabezado = -1;
   let mejorIntento: { faltantes: string[]; encabezados: Celda[] } | null = null;
@@ -370,10 +385,10 @@ export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo =
   // 1) El mapeo declarado, si lo hay.
   let mapeoNoCoincidio: { vistos: Celda[]; noEncontradas: Array<{ campo: CampoMapeo; declarada: string }> } | null = null;
   if (opciones.mapeo) {
-    for (let i = 0; i < Math.min(filas.length, TOPE_BUSQUEDA_ENCABEZADO); i++) {
-      const conTexto = filas[i].filter((c) => String(c ?? '').trim() !== '');
+    for (let i = 0; i < primeras.length; i++) {
+      const conTexto = primeras[i].filter((c) => String(c ?? '').trim() !== '');
       if (conTexto.length < 2) continue;
-      const r = resolverMapeo(filas[i], opciones.mapeo);
+      const r = resolverMapeo(primeras[i], opciones.mapeo);
       if (r.ok) {
         const base: ColumnasDetectadas = {
           fecha: r.columnas.fecha, caseta: r.columnas.caseta, monto: r.columnas.monto,
@@ -385,27 +400,27 @@ export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo =
         // Lo que el mapeo no nombra (unidad, clase, periodo, importe al 100%) se
         // detecta por nombre en ese mismo renglón de encabezados.
         const usadas = new Set<number>(Object.values(base).filter((v): v is number => typeof v === 'number'));
-        const extra = detectarOpcionales(filas[i], usadas);
+        const extra = detectarOpcionales(primeras[i], usadas);
         columnas = { ...extra, ...base };
         filaEncabezado = i;
         break;
       }
       if (!mapeoNoCoincidio || r.noEncontradas.length < mapeoNoCoincidio.noEncontradas.length) {
-        mapeoNoCoincidio = { vistos: filas[i], noEncontradas: r.noEncontradas };
+        mapeoNoCoincidio = { vistos: primeras[i], noEncontradas: r.noEncontradas };
       }
     }
   }
 
   // 2) La detección por nombre.
   if (!columnas) {
-    for (let i = 0; i < Math.min(filas.length, TOPE_BUSQUEDA_ENCABEZADO); i++) {
-      const det = detectarColumnas(filas[i]);
+    for (let i = 0; i < primeras.length; i++) {
+      const det = detectarColumnas(primeras[i]);
       if (det.ok) {
         columnas = det.columnas;
         filaEncabezado = i;
         break;
       }
-      const conTexto = filas[i].filter((c) => String(c ?? '').trim() !== '');
+      const conTexto = primeras[i].filter((c) => String(c ?? '').trim() !== '');
       // Un renglón de DATOS (trae una fecha o una cifra) no es un encabezado
       // candidato: su «Caseta Ejemplo Norte» casaba con «caseta» y el error
       // enseñaba la fila 2 como si fueran los encabezados leídos.
@@ -457,12 +472,14 @@ export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo =
   let lineasSinUnidad = 0;
   let lineasSinClase = 0;
   let lineasImporteDistinto = 0;
-  const encabezadoFila = filas[filaEncabezado];
+  const encabezadoFila = primeras[filaEncabezado];
   const ancho = Math.max(encabezadoFila.length, ...filas.slice(filaEncabezado + 1, filaEncabezado + 50).map((f) => f.length));
   const columnaConDatos = new Array<boolean>(ancho).fill(false);
   const periodos = new Map<string, number>();
   for (let i = filaEncabezado + 1; i < filas.length; i++) {
-    const fila = filas[i];
+    // El plazo se mira cada tanto: pasado, el archivo vuelve a la cola en vez de ocupar toda la corrida.
+    if (i % 1_000 === 0) exigirPlazo(opciones.venceEn);
+    const fila = filaAcotada(filas[i], LARGO_MAX_CELDA_DESGLOSE);
     if (fila.every((c) => String(c ?? '').trim() === '')) continue; // renglón en blanco
     filasLeidas++;
     for (let c = 0; c < fila.length && c < ancho; c++) {
@@ -513,7 +530,7 @@ export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo =
       linea.icident = String(fila[columnas.icident] ?? '').trim().slice(0, 80) || null;
     }
     if (columnas.periodo !== undefined) {
-      const p = String(fila[columnas.periodo] ?? '').trim();
+      const p = String(fila[columnas.periodo] ?? '').trim().slice(0, 80);
       if (p) periodos.set(p, (periodos.get(p) ?? 0) + 1);
     }
     lineas.push(linea);
@@ -580,6 +597,44 @@ export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo =
   return { ok: true, lineas, avisos, calidad };
 }
 
+const LARGO_MAX_RENGLON_PDF = 2_000;
+const FECHA_AL_INICIO = /^\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}(?=\s)/;
+// eslint-disable-next-line security/detect-unsafe-regex -- anclada y sin partes que compitan por los mismos caracteres
+const HORA_AL_INICIO = /^\s+(\d{1,2}:\d{2}(?::\d{2})?)(?=\s)/;
+const IMPORTE_PDF = /^-?[\d,]+\.\d{2}$/;
+
+/** Lo que queda entre la fecha (u hora) y el importe. `null` = no hay lugar para una caseta; '' = la columna viene en blanco. */
+function casetaDelRenglon(medio: string, importeConSigno: boolean): string | null {
+  const t = medio.trim();
+  if (t === '') return medio.length >= 3 ? '' : null;
+  // «$ 189.00»: el signo suelto es del importe, no de la caseta.
+  if (!importeConSigno && t.length > 1 && t.endsWith('$') && /\s/.test(t[t.length - 2])) return t.slice(0, -1).trim();
+  return t;
+}
+
+/**
+ * «fecha [hora] caseta [$] importe» de un renglón ya recortado. Se parte por las orillas en vez de con una sola expresión: ahí varias
+ * piezas aceptaban espacios y un renglón lleno de blancos costaba el cubo de su largo (F49).
+ */
+export function partirRenglonPdf(s: string): { fecha: string; hora: string | null; caseta: string; importe: string } | null {
+  const fecha = FECHA_AL_INICIO.exec(s)?.[0];
+  if (!fecha) return null;
+  let corte = s.length - 1;
+  while (corte > 0 && !/\s/.test(s[corte])) corte--;
+  const ultimo = s.slice(corte + 1);
+  const conSigno = ultimo.startsWith('$');
+  const importe = conSigno ? ultimo.slice(1) : ultimo;
+  if (!IMPORTE_PDF.test(importe)) return null;
+  const medio = s.slice(fecha.length, corte + 1);
+  const h = HORA_AL_INICIO.exec(medio);
+  if (h) {
+    const caseta = casetaDelRenglon(medio.slice(h[0].length), conSigno);
+    if (caseta !== null) return { fecha, hora: h[1], caseta, importe };
+  }
+  const caseta = casetaDelRenglon(medio, conSigno);
+  return caseta === null ? null : { fecha, hora: null, caseta, importe };
+}
+
 /**
  * El parseo del TEXTO de un PDF (la capa de texto que `leerArchivoUniversal`
  * extrae). Best-effort declarado: reconoce renglones «fecha … caseta … monto»
@@ -588,25 +643,28 @@ export function parsearDesgloseHoja(filas: Celda[][], opciones: OpcionesParseo =
  * prefiere el Excel/CSV — nunca se importa la mitad de un desglose.
  */
 export function parsearDesgloseTextoPdf(texto: string): ResultadoParseo {
-  const RENGLON = /^(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?\s+(.+?)\s+\$?\s*(-?[\d,]+\.\d{2})\s*$/;
   const TAG_TOKEN = /\b([A-Z]{2,6}\s?\d{6,11})\b/;
 
   const lineas: LineaDesgloseParseada[] = [];
+  let demasiadoLargos = 0;
   for (const cruda of texto.split('\n')) {
-    const m = RENGLON.exec(cruda.trim());
+    // Un renglón de cruce real mide decenas de letras.
+    const recortado = cruda.trim();
+    if (recortado.length > LARGO_MAX_RENGLON_PDF) { demasiadoLargos++; continue; }
+    const m = partirRenglonPdf(recortado);
     if (!m) continue;
-    const fecha = fechaDeCelda(m[1]);
-    const monto = montoDeCelda(m[4]);
+    const fecha = fechaDeCelda(m.fecha);
+    const monto = montoDeCelda(m.importe);
     if (monto === null) continue;
-    const hora = m[2] ? horaDeCelda(m[2]) : null;
-    let caseta = m[3].trim();
+    const hora = m.hora ? horaDeCelda(m.hora) : null;
+    let caseta = m.caseta;
     let tag: string | null = null;
     const t = TAG_TOKEN.exec(caseta);
     if (t) {
       tag = t[1].replace(/\s/g, '');
       caseta = caseta.replace(t[0], '').replace(/\s{2,}/g, ' ').trim();
     }
-    lineas.push({ indice: lineas.length, fecha, caseta: caseta || null, monto, tag, ...(hora ? { hora } : {}) });
+    lineas.push({ indice: lineas.length, fecha, caseta: caseta.slice(0, 120) || null, monto, tag, ...(hora ? { hora } : {}) });
   }
 
   if (lineas.length === 0) {
@@ -625,11 +683,28 @@ export function parsearDesgloseTextoPdf(texto: string): ResultadoParseo {
   };
   return {
     ok: true, lineas, calidad: calidadPdf,
-    avisos: ['Un PDF no trae unidad ni clase: no se puede validar la clase/ejes del cobro. Prefiere el Excel del proveedor.'],
+    avisos: [
+      'Un PDF no trae unidad ni clase: no se puede validar la clase/ejes del cobro. Prefiere el Excel del proveedor.',
+      ...(demasiadoLargos > 0 ? [`${demasiadoLargos} renglones del PDF son demasiado largos para ser un cruce y no se leyeron: revisa que no falte ninguno.`] : []),
+    ],
   };
 }
 
+/** Red de seguridad: los canales ya cortan en 4 MB. Un .xlsx sin comprimir de 60,000 líneas ronda los 30 MB; lo que infla se mide aparte. */
+const MAX_BYTES_LIBRO_DESGLOSE = 64 * 1024 * 1024;
+const DATOS_FUERA_DE_COLUMNAS = `La hoja trae datos más allá de la columna ${COLUMNAS_MAX_LECTURA}: no parece un desglose de peajes. Revisa que sea el archivo correcto o quita las columnas de más.`;
+
 const EXT_HOJA = new Set(['xlsx', 'xls', 'csv', 'tsv', 'ods']);
+
+/**
+ * La lectura se cortó en el tope de filas. Si lo último que se leyó trae datos, el archivo sigue y lo que falta no se vio: se rechaza aunque
+ * las líneas con importe quepan (muchas filas sin importe lo harían pasar incompleto). Si terminaba en filas vacías, está completo.
+ */
+function sinImportarAMedias(r: ResultadoParseo, filas: Celda[][]): ResultadoParseo {
+  if (!r.ok || r.lineas.length > MAX_LINEAS_DESGLOSE) return r; // lo que pasa del tope de líneas ya lo rechaza `importarDesglose`, con su cuenta
+  const sigue = filas.slice(-100).some((f) => f.some((c) => c !== null && c !== undefined && String(c).trim() !== ''));
+  return sigue ? { ok: false, motivo: `El archivo trae más de ${TOPE_LECTURA_HOJA_DESGLOSE} filas y no se puede leer completo. Pártelo por periodo y súbelo en partes.` } : r;
+}
 
 /**
  * El despachador por tipo de archivo.
@@ -654,8 +729,12 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
       // CSV con «;» como 18950 (ver peajes/csv.ts). Aquí toda celda llega como
       // texto y `montoDeCelda` decide.
       if (ext === 'csv' || ext === 'tsv') {
-        const r = parsearDesgloseHoja(matrizDeCsv(buffer), opciones);
-        return r;
+        // F38: los mismos topes que el Excel. Las celdas las acota el lector (`maxCeldas` no puede pasar de los bytes del archivo).
+        const m = matrizDeCsvAcotada(decodificarCsvSeguro(buffer, { maxCeldas: buffer.length + 1 }), { maxFilas: TOPE_LECTURA_HOJA_DESGLOSE, maxColumnas: COLUMNAS_MAX_LECTURA });
+        if (m.datosFueraDeColumnas) return { ok: false, motivo: DATOS_FUERA_DE_COLUMNAS };
+        const r = parsearDesgloseHoja(m.filas, opciones);
+        if (r.ok && m.truncada) r.calidad.lecturaAcotada = true;
+        return m.truncada ? sinImportarAMedias(r, m.filas) : r;
       }
       // SOLO LA HOJA PRINCIPAL (la primera). En los archivos reales del proveedor la
       // segunda hoja («Hoja1», «CAMIONETA») trae filas que YA están en la principal:
@@ -665,8 +744,8 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
       // filas en memoria ANTES de que `MAX_LINEAS_DESGLOSE` (abajo, en `importarDesglose`)
       // pudiera decir nada (auditoría ALTO: los otros 3 lectores de Excel del repo ya
       // acotan así; este era el único que leía la hoja entera).
-      validarZipDeLibro(buffer); // A37-O7-05: bomba de descompresión (lanza ArchivoPeligroso)
-      const libro = XLSX.read(buffer, { type: 'buffer', sheets: 0, sheetRows: TOPE_LECTURA_HOJA_DESGLOSE });
+      // F13: el lector común identifica el formato por su contenido y mide descompresión, repeticiones y textos ANTES de interpretar.
+      const { libro } = leerLibroSeguro(buffer, { sheets: 0, sheetRows: TOPE_LECTURA_HOJA_DESGLOSE, rango: 'sin_tocar', limites: { maxBytes: MAX_BYTES_LIBRO_DESGLOSE } });
       const hoja = libro.Sheets[libro.SheetNames[0]];
       if (!hoja) return { ok: false, motivo: 'El archivo no trae ninguna hoja con datos.' };
       // `!fullref` lo pone la librería SOLO cuando `sheetRows` de verdad truncó la hoja
@@ -677,10 +756,7 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
       // más allá, se rechaza diciéndolo (un desglose a medias es peor que ninguno) en vez de recortarlos en silencio.
       const rango = acotarRangoHoja(hoja['!ref'], { maxColumnas: COLUMNAS_MAX_LECTURA });
       if (rango?.recortado && hayCeldasFueraDelRango(hoja, rango)) {
-        return {
-          ok: false,
-          motivo: `La hoja trae datos más allá de la columna ${COLUMNAS_MAX_LECTURA}: no parece un desglose de peajes. Revisa que sea el archivo correcto o quita las columnas de más.`,
-        };
+        return { ok: false, motivo: DATOS_FUERA_DE_COLUMNAS };
       }
       // T3: con el ancho ya topado queda el ÁREA (60,000 filas × 200 columnas = 12 M de celdas de relleno `''` para un archivo de 2 KB con
       // una celda): si pasa del presupuesto, se pide solo hasta la última fila y columna con celda. Debajo del presupuesto no cambia nada.
@@ -700,9 +776,13 @@ export async function parsearArchivoDesglose(nombre: string, buffer: Buffer, opc
           );
         }
       }
-      return r;
+      return lecturaAcotada ? sinImportarAMedias(r, filas) : r;
     } catch (e) {
-      if (e instanceof ArchivoPeligroso) return { ok: false, motivo: e.message };
+      if (e instanceof PlazoDeArchivoAgotado) throw e;
+      if (e instanceof LibroRechazado) {
+        logger.warn('desglose_peaje.archivo_rechazado', { archivo: ext, motivo: e.motivo });
+        return { ok: false, motivo: e.message };
+      }
       if (e instanceof HojaDemasiadoDispersa) {
         logger.warn('desglose_peaje.hoja_dispersa', { archivo: ext });
         return {
@@ -797,9 +877,34 @@ export interface CruceLinea {
   detalle: Record<string, unknown> | null;
 }
 
-interface CandidatoEvaluado { gasto: GastoCaseta; dias: number; diff: number; orden: number }
+interface Renglon { gasto: GastoCaseta; orden: number }
+/** Los gastos SIN usar de un día con el mismo importe, en el orden original. */
+interface Importe { monto: number; libres: Renglon[]; porUnidad: Map<string, number>; huboUsados: boolean }
+/** Un día del fondo: sus importes de menor a mayor. `izq`/`der`: hacia dónde seguir cuando a un importe ya no le quedan gastos libres. */
+interface DiaDelFondo { importes: Importe[]; izq: number[]; der: number[]; libres: number }
+interface Opcion { importe: Importe; dia: DiaDelFondo; pos: number; dias: number; diff: number }
 
-const resumenCandidato = (c: CandidatoEvaluado) =>
+/** El primer importe con gastos libres desde `i` en una dirección, acortando el camino para la siguiente búsqueda. */
+function siguienteLibre(saltos: number[], i: number): number {
+  let x = i;
+  while (x >= 0 && x < saltos.length && saltos[x] !== x) {
+    const y = saltos[x];
+    if (y >= 0 && y < saltos.length) saltos[x] = saltos[y];
+    x = y;
+  }
+  return x;
+}
+
+function primerImporteDesde(importes: readonly Importe[], minimo: number): number {
+  let a = 0;
+  let b = importes.length;
+  while (a < b) { const m = (a + b) >> 1; if (importes[m].monto < minimo) a = m + 1; else b = m; }
+  return a;
+}
+
+/** Candidatos que se guardan en una línea ambigua; si hubo más, `candidatos_total` dice cuántos. */
+const MAX_CANDIDATOS_DETALLE = 10;
+const resumenCandidato = (c: Renglon) =>
   ({ gastoId: c.gasto.id, monto: c.gasto.monto, fecha: c.gasto.fecha });
 
 /**
@@ -831,63 +936,82 @@ export function cruzarLineasDesglose(
   gastos: readonly GastoCaseta[],
   /** A37-A2-10: ids de gasto que ya respaldan líneas de OTROS desgloses vigentes: no pueden respaldar otra. */
   yaRespaldados: ReadonlySet<string> = new Set(),
+  /** Se llama cada tantas líneas: el cruce de un archivo grande no cede el proceso, y así respeta el plazo (lanza para cortarlo). */
+  revisarPlazo?: () => void,
 ): CruceLinea[] {
-  // ESCALA (T-A2-32): el barrido de TODOS los gastos por cada línea era O(líneas × gastos) — a 60 000
-  // líneas y ~45 000 gastos, miles de millones de comparaciones. Los gastos se indexan por día (medianoche
-  // UTC → entero) y cada línea solo mira los días de su ventana (±VENTANA_DIAS_FECHA). El orden de los
-  // candidatos es el original de `gastos` (la posición decide empates y el orden en `detalle`), y «ya usado»
-  // se marca por id, igual que antes se filtraba por id: el resultado es idéntico al del barrido completo.
+  // ESCALA (T-A2-32, F65): los gastos se indexan por día y, dentro del día, por importe. Cada línea mira los días de su ventana y solo los
+  // importes en tolerancia (o el más cercano a cada lado): con 60 000 líneas y miles de gastos del mismo día, recorrerlos todos por línea
+  // ocupaba el proceso más de un minuto. El resultado es el del barrido completo: `orden` (la posición original) sigue siendo el desempate.
   const MS_DIA = 86_400_000;
   const diaDe = (fecha: string): number | null => {
     const t = Date.parse(`${fecha}T00:00:00Z`);
     return Number.isNaN(t) ? null : Math.round(t / MS_DIA);
   };
-  const porDia = new Map<number, Array<{ gasto: GastoCaseta; orden: number; dia: number }>>();
+  const porMonto = new Map<number, Map<number, Importe>>();
   gastos.forEach((g, orden) => {
     const d = diaDe(g.fecha.slice(0, 10));
     if (d === null) return; // fecha ilegible: la diferencia era Infinity, nunca entraba a una ventana
-    const lista = porDia.get(d);
-    if (lista) lista.push({ gasto: g, orden, dia: d });
-    else porDia.set(d, [{ gasto: g, orden, dia: d }]);
+    const delDia = porMonto.get(d) ?? new Map<number, Importe>();
+    porMonto.set(d, delDia);
+    const imp = delDia.get(g.monto) ?? { monto: g.monto, libres: [], porUnidad: new Map<string, number>(), huboUsados: false };
+    delDia.set(g.monto, imp);
+    if (yaRespaldados.has(g.id)) { imp.huboUsados = true; return; }
+    imp.libres.push({ gasto: g, orden });
+    if (g.unidadId) imp.porUnidad.set(g.unidadId, (imp.porUnidad.get(g.unidadId) ?? 0) + 1);
   });
-  const usados = new Set<string>(yaRespaldados);
-  const resultados: CruceLinea[] = [];
-
-  for (const linea of lineas) {
+  const porDia = new Map<number, DiaDelFondo>();
+  for (const [d, delDia] of porMonto) {
+    const importes = [...delDia.values()].sort((x, y) => x.monto - y.monto);
+    porDia.set(d, {
+      importes, libres: importes.reduce((n, i) => n + i.libres.length, 0),
+      izq: importes.map((x, i) => (x.libres.length > 0 ? i : i - 1)), der: importes.map((x, i) => (x.libres.length > 0 ? i : i + 1)),
+    });
+  }
+  let usados = 0;
+  const usar = (o: Opcion, r: Renglon): void => {
+    usados++;
+    o.importe.libres.splice(o.importe.libres.indexOf(r), 1);
+    o.importe.huboUsados = true;
+    if (r.gasto.unidadId) o.importe.porUnidad.set(r.gasto.unidadId, (o.importe.porUnidad.get(r.gasto.unidadId) ?? 1) - 1);
+    o.dia.libres--;
+    if (o.importe.libres.length === 0) { o.dia.izq[o.pos] = o.pos - 1; o.dia.der[o.pos] = o.pos + 1; }
+  };
+  const evaluar = (linea: (typeof lineas)[number]): CruceLinea => {
     if (!linea.fecha) {
-      resultados.push({
+      return {
         estatus: 'sin_contraparte', viajeId: null, gastoId: null, diferencia: null,
         detalle: { motivo: 'sin_fecha' },
-      });
-      continue;
+      };
     }
     const diaN = diaDe(linea.fecha.slice(0, 10));
 
-    // UNA pasada sobre los gastos de la ventana, sin crear un objeto por gasto: solo se guardan los que
-    // pueden cuadrar (monto exacto o en tolerancia) y el más cercano (para «monto distinto»). La posición
-    // original (`orden`) es el último desempate, que es lo que antes daba el orden estable del arreglo.
-    const exactos: CandidatoEvaluado[] = [];
-    const tolerables: CandidatoEvaluado[] = [];
-    let masCercano: CandidatoEvaluado | null = null;
+    const exactos: Opcion[] = [];
+    const tolerables: Opcion[] = [];
+    const cercanos: Opcion[] = [];
     let enVentana = 0;
     let habiaEnFondoCompleto = false;
     if (diaN !== null) {
       for (let k = -VENTANA_DIAS_FECHA; k <= VENTANA_DIAS_FECHA; k++) {
-        const lista = porDia.get(diaN + k);
-        if (!lista) continue;
-        for (const e of lista) {
-          const diff = round2(Math.abs(e.gasto.monto - linea.monto));
-          if (usados.has(e.gasto.id)) {
-            // Fondo completo (incluye lo ya usado): solo importa si HABRÍA cuadrado.
-            if (diff <= TOLERANCIA_CENTAVOS_MXN) habiaEnFondoCompleto = true;
-            continue;
-          }
-          enVentana++;
-          const c: CandidatoEvaluado = { gasto: e.gasto, dias: Math.abs(e.dia - diaN), diff, orden: e.orden };
-          if (diff < 0.005) exactos.push(c);
-          if (diff <= TOLERANCIA_CENTAVOS_MXN) tolerables.push(c);
-          if (masCercano === null || diff < masCercano.diff || (diff === masCercano.diff && (c.dias < masCercano.dias || (c.dias === masCercano.dias && c.orden < masCercano.orden)))) masCercano = c;
+        const dia = porDia.get(diaN + k);
+        if (!dia) continue;
+        enVentana += dia.libres;
+        const opcion = (pos: number): Opcion => ({ importe: dia.importes[pos], dia, pos, dias: Math.abs(k), diff: round2(Math.abs(dia.importes[pos].monto - linea.monto)) });
+        // Un centavo de holgura: quien decide es `diff` ya redondeado, igual que siempre.
+        const desde = primerImporteDesde(dia.importes, linea.monto - TOLERANCIA_CENTAVOS_MXN - 0.01);
+        let i = desde;
+        for (; i < dia.importes.length && dia.importes[i].monto <= linea.monto + TOLERANCIA_CENTAVOS_MXN + 0.01; i++) {
+          const o = opcion(i);
+          if (o.diff > TOLERANCIA_CENTAVOS_MXN) { if (o.importe.libres.length > 0) cercanos.push(o); continue; }
+          // Fondo completo (incluye lo ya usado): solo importa si HABRÍA cuadrado.
+          if (o.importe.huboUsados) habiaEnFondoCompleto = true;
+          if (o.importe.libres.length === 0) continue;
+          if (o.diff < 0.005) exactos.push(o);
+          tolerables.push(o);
         }
+        const antes = siguienteLibre(dia.izq, desde - 1);
+        if (antes >= 0) cercanos.push(opcion(antes));
+        const despues = siguienteLibre(dia.der, i);
+        if (despues < dia.importes.length) cercanos.push(opcion(despues));
       }
     }
 
@@ -896,40 +1020,46 @@ export function cruzarLineasDesglose(
       // tolerancia). Un gasto de OTRO monto en la ventana, ya usado por otra
       // línea, no es la contraparte de esta: decir «su gasto ya lo usó otra
       // línea» sería afirmar una contraparte que no existe.
-      resultados.push({
+      return {
         estatus: 'sin_contraparte', viajeId: null, gastoId: null, diferencia: null,
         // `fondo_gastos`: cuántos gastos de caseta había en TODO el rango del
         // desglose. Es lo que distingue «no hay ticket de esto» de «ni siquiera
         // se han cargado tickets»: lo segundo no dice nada de la línea.
         detalle: { motivo: habiaEnFondoCompleto ? 'contraparte_ya_reclamada' : 'sin_gastos_en_ventana', fondo_gastos: gastos.length },
-      });
-      continue;
+      };
     }
 
-    const cuadrar = (candidatos: CandidatoEvaluado[], motivoAmbigua: string): CruceLinea | null => {
-      // Menor diferencia de monto manda; la fecha más cercana desempata.
-      const orden = [...candidatos].sort((a, b) => (a.diff - b.diff) || (a.dias - b.dias) || (a.orden - b.orden));
-      let mejor = orden[0];
-      let empatados = orden.filter((c) => c.diff === mejor.diff && c.dias === mejor.dias);
+    /** Los de menor diferencia de monto y, a igual diferencia, los de fecha más cercana. */
+    const mejores = (opciones: Opcion[]): Opcion[] => {
+      const m = opciones.reduce((x, o) => (((o.diff - x.diff) || (o.dias - x.dias)) < 0 ? o : x));
+      return opciones.filter((o) => o.diff === m.diff && o.dias === m.dias);
+    };
+    const cuadrar = (candidatos: Opcion[], motivoAmbigua: string): CruceLinea => {
+      const empate = mejores(candidatos);
+      const total = empate.reduce((n, o) => n + o.importe.libres.length, 0);
+      let elegida = empate[0];
+      let mejor = elegida.importe.libres[0];
       let desempate: 'tag_unidad' | null = null;
-      if (empatados.length > 1 && linea.unidadId) {
+      if (total > 1) {
         // El TAG dado de alta rompe el empate: de los candidatos igual de
         // buenos, el único cuyo viaje es de la unidad del TAG. Si tampoco así
         // queda UNO, sigue ambigua — no se adivina.
-        const mismos = empatados.filter((c) => c.gasto.unidadId === linea.unidadId);
-        if (mismos.length === 1) {
-          mejor = mismos[0];
-          empatados = mismos;
+        const unidad = linea.unidadId;
+        const mismos = unidad ? empate.filter((o) => (o.importe.porUnidad.get(unidad) ?? 0) > 0) : [];
+        if (unidad && mismos.length === 1 && mismos[0].importe.porUnidad.get(unidad) === 1) {
+          elegida = mismos[0];
+          mejor = elegida.importe.libres.find((r) => r.gasto.unidadId === unidad) as Renglon;
           desempate = 'tag_unidad';
+        } else {
+          const primeros = empate.flatMap((o) => o.importe.libres.slice(0, MAX_CANDIDATOS_DETALLE)).sort((x, y) => x.orden - y.orden).slice(0, MAX_CANDIDATOS_DETALLE);
+          return {
+            estatus: 'no_cuadra', viajeId: null, gastoId: null, diferencia: null,
+            // Se guardan unos cuantos y el total: con miles de líneas y miles de gastos iguales, la lista completa por línea agotaba la memoria.
+            detalle: { motivo: motivoAmbigua, candidatos: primeros.map(resumenCandidato), ...(total > MAX_CANDIDATOS_DETALLE ? { candidatos_total: total } : {}) },
+          };
         }
       }
-      if (empatados.length > 1) {
-        return {
-          estatus: 'no_cuadra', viajeId: null, gastoId: null, diferencia: null,
-          detalle: { motivo: motivoAmbigua, candidatos: empatados.map(resumenCandidato) },
-        };
-      }
-      usados.add(mejor.gasto.id);
+      usar(elegida, mejor);
       // El TAG dice una unidad y el viaje del gasto es de OTRA: el monto y el día
       // cuadran, pero quizá el TAG se prestó o el gasto es de otro camión. Se
       // marca para revisión humana; no se desfaza el cruce.
@@ -966,23 +1096,38 @@ export function cruzarLineasDesglose(
     };
 
     if (exactos.length > 0) {
-      resultados.push(cuadrar(exactos, 'ambigua_monto_exacto')!);
-      continue;
+      return cuadrar(exactos, 'ambigua_monto_exacto');
     }
 
     if (tolerables.length > 0) {
-      resultados.push(cuadrar(tolerables, 'ambigua_en_tolerancia')!);
-      continue;
+      return cuadrar(tolerables, 'ambigua_en_tolerancia');
     }
 
     // Hay contraparte en la ventana, pero el monto no aguanta ni el rondeo:
     // es LA discrepancia que este agente existe para marcar.
-    const cercano = masCercano as CandidatoEvaluado; // enVentana > 0 ⇒ hay uno
-    resultados.push({
+    const cercano = mejores(cercanos).map((o) => o.importe.libres[0]).reduce((x, r) => (r.orden < x.orden ? r : x)); // enVentana > 0 ⇒ hay uno
+    return {
       estatus: 'no_cuadra', viajeId: null, gastoId: null,
       diferencia: round2(linea.monto - cercano.gasto.monto),
       detalle: { motivo: 'monto_distinto', candidato: resumenCandidato(cercano) },
-    });
+    };
+  };
+
+  // F65: miles de líneas iguales (mismo día, importe y unidad) que no reclaman ningún gasto dan la misma respuesta: se evalúa una vez y se
+  // reutiliza mientras no cambie el conjunto de gastos usados.
+  const resultados: CruceLinea[] = [];
+  const repetidas = new Map<string, CruceLinea>();
+  let usadosAlGuardar = usados;
+  let vistas = 0;
+  for (const linea of lineas) {
+    if (vistas++ % 200 === 0) revisarPlazo?.();
+    if (usados !== usadosAlGuardar) { repetidas.clear(); usadosAlGuardar = usados; }
+    const llave = `${linea.fecha ?? ''}|${linea.monto}|${linea.unidadId ?? ''}`;
+    const previa = repetidas.get(llave);
+    if (previa) { resultados.push({ ...previa }); continue; }
+    const r = evaluar(linea);
+    if (r.estatus !== 'cuadra') repetidas.set(llave, r);
+    resultados.push(r);
   }
   return resultados;
 }
@@ -1016,6 +1161,8 @@ export async function importarDesglose(
     mapeo?: ConfigMapeo | null;
     /** El periodo que DECLARA la persona al subir el archivo (inicio y fin, ISO). Manda sobre el nombre del archivo. */
     periodo?: { desde: string; hasta: string } | null;
+    /** Plazo de este archivo (epoch ms). Pasado, lanza `PlazoDeArchivoAgotado` o contesta `infraestructura`: se reintenta. */
+    venceEn?: number;
   },
 ): Promise<ResultadoImportar> {
   // El mapeo declarado del proveedor (si lo hay). Lanza ante error de base: caer
@@ -1047,7 +1194,7 @@ export async function importarDesglose(
     }
   }
 
-  const parseo = await parsearArchivoDesglose(archivo.nombre, archivo.buffer, { mapeo, proveedor: archivo.proveedor ?? null });
+  const parseo = await parsearArchivoDesglose(archivo.nombre, archivo.buffer, { mapeo, proveedor: archivo.proveedor ?? null, venceEn: archivo.venceEn });
   if (!parseo.ok) return parseo;
   if (parseo.lineas.length === 0) {
     return { ok: false, motivo: 'El archivo se leyó pero no traía ninguna línea con importe.' };
@@ -1137,6 +1284,7 @@ export async function importarDesglose(
   const lotes: typeof filasLinea[] = [];
   for (let i = 0; i < filasLinea.length; i += LOTE_INSERCION_LINEAS) lotes.push(filasLinea.slice(i, i + LOTE_INSERCION_LINEAS));
   const escritos = await enLotes(lotes, 2, async (lote) => {
+    exigirPlazo(archivo.venceEn);
     const { error } = await acotada(supabaseAdmin().from('desglose_peaje_linea').insert(lote), 'desglose_peaje.insertar_lineas');
     if (error) {
       // La migración 0935 aún no está aplicada: la columna no existe. El archivo no se pierde: entra sin Icident y se avisa en el log.
@@ -1195,6 +1343,7 @@ export async function conciliarDesglose(
   tenantId: string,
   desgloseId: string,
   disparo: 'cron' | 'manual' = 'manual',
+  venceEn?: number,
 ): Promise<ResumenCruceDesglose> {
   // La existencia se comprueba ANTES de anotar nada: un id viejo o ajeno no
   // debe dejar una corrida fantasma en la bitácora del agente.
@@ -1211,7 +1360,7 @@ export async function conciliarDesglose(
 
   const inicio = new Date();
   try {
-    const resumen = await conciliarDesgloseInterno(tenantId, desgloseId);
+    const resumen = await conciliarDesgloseInterno(tenantId, desgloseId, venceEn);
     await registrarCorrida(tenantId, 'peajes', {
       inicio,
       fin: new Date(),
@@ -1237,7 +1386,7 @@ export async function conciliarDesglose(
   }
 }
 
-async function conciliarDesgloseInterno(tenantId: string, desgloseId: string): Promise<ResumenCruceDesglose> {
+async function conciliarDesgloseInterno(tenantId: string, desgloseId: string, venceEn?: number): Promise<ResumenCruceDesglose> {
   // 1) Las líneas del desglose, en el orden del archivo. Error de lectura
   //    LANZA: "no hay líneas" y "no pude leer" llevan a acuses opuestos.
   // `traerTodo` y no `.limit(MAX_LINEAS_DESGLOSE)` (auditoría de escala 15k):
@@ -1340,11 +1489,13 @@ async function conciliarDesgloseInterno(tenantId: string, desgloseId: string): P
   const yaRespaldados = await gastosRespaldadosPorOtrosDesgloses(tenantId, desgloseId, gastos.map((g) => g.id), fechas);
 
   // 3) El cruce puro.
-  const cruces = cruzarLineasDesglose(lineas, gastos, yaRespaldados);
+  exigirPlazo(venceEn);
+  const cruces = cruzarLineasDesglose(lineas, gastos, yaRespaldados, () => exigirPlazo(venceEn));
 
   // 4) El cruce por CASETA con el GPS (0375/0376): la unidad a evaluar es la del
   //    TAG y, si el TAG no está dado de alta, la del viaje que cuadró. Sin
   //    catálogo de casetas el motor dice `sin_caseta` por línea: no se acusa.
+  exigirPlazo(venceEn);
   const catalogo = await listarCasetas(tenantId, true);
   const paraGps = lineas.map((l, i) => ({
     id: l.id,
@@ -1402,6 +1553,7 @@ async function conciliarDesgloseInterno(tenantId: string, desgloseId: string): P
     tandas.push({ desde: i, filas: filasEscritura.slice(i, i + LOTE_ESCRITURA_LINEAS) });
   }
   const resultadosTanda = await enLotes(tandas, 10, async ({ filas }) => {
+    exigirPlazo(venceEn);
     const { error } = await acotada(supabaseAdmin()
       .from('desglose_peaje_linea')
       .upsert(filas, { onConflict: 'id' }), 'desglose_peaje.escribir_linea');

@@ -2,6 +2,7 @@ import './proto.css';
 import { fechaCorta, fechaHoraMx, hoyMx, inicioDiaMx, numero } from '@/lib/formato';
 import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import type { EntregaCorreo, EstadoEntregaCorreo, Excepcion, TipoExcepcion } from '@/lib/likida/liquidacion_externa/repo_correo';
+import { MOTIVO_CAMBIO_CORREO, MOTIVO_CORREO_REEMPLAZADO } from '@/lib/likida/liquidacion_externa/atencion';
 import { totalRetenidas, type ResumenCorrida } from '@/lib/likida/liquidacion_externa/resumen_corrida';
 import type { DetalleDesglose, LecturaDetalle, RolDetalle } from './detalle_desglose';
 import { Boton, BotonEnlace as Enlace, Chips, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
@@ -654,6 +655,8 @@ export function ayudaExcepcion(tipo: TipoExcepcion, detalle: Record<string, unkn
     if (detalle.motivo === 'numero_sin_alta') return tx('rest.el_numero_de_empleado_de_la_bitacora_no_existe');
     if (detalle.motivo === 'numero_no_coincide') return tx('rest.el_numero_de_empleado_y_el_nombre_no_coinciden');
   }
+  if (tipo === 'correccion_pendiente' && detalle.motivo === MOTIVO_CAMBIO_CORREO) return tx('atn.det.explica.cambio_correo');
+  if (tipo === 'correccion_pendiente' && detalle.motivo === MOTIVO_CORREO_REEMPLAZADO) return tx('atn.det.explica.correo_reemplazado');
   return excepcion(tx)[tipo]?.ayuda ?? '';
 }
 

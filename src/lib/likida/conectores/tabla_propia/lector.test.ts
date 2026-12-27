@@ -234,3 +234,22 @@ describe('M2: el búfer tardío — barrido largo por hora y tope visible', () =
     expect(r2).toMatchObject({ ok: true, invalidas: 0 });
   });
 });
+
+describe('endpoint JSON: presupuesto de toda la lectura', () => {
+  const conCursor = JSON.stringify({ ...(JSON.parse(MAPEO) as object), paginacion: { tipo: 'cursor', param: 'c', ruta_siguiente: 'sig' } });
+
+  it('corta por bytes acumulados entre páginas', async () => {
+    let n = 0;
+    const m = JSON.parse(MAPEO) as { lista?: string };
+    const relleno = 'x'.repeat(4 * 1024 * 1024);
+    const http: Http = async () => {
+      n += 1;
+      const cuerpo: Record<string, unknown> = { relleno, sig: `p${n}` };
+      let nodo = cuerpo; const partes = (m.lista ?? '').split('.');
+      partes.forEach((p, i) => { nodo[p] = i === partes.length - 1 ? [] : {}; nodo = nodo[p] as Record<string, unknown>; });
+      return { estado: 200, cuerpo: JSON.stringify(cuerpo) };
+    };
+    expect(await leerPosicionesTablaPropia({ ...EP, mapeo_posiciones: conCursor }, http, reloj)).toMatchObject({ ok: false, falla: 'formato' });
+    expect(n).toBeLessThanOrEqual(17);
+  });
+});

@@ -458,6 +458,16 @@ describe('A37-S13-02 · resolverTenantAtado: la acción solo escribe en la flota
     expect(s).toBeNull();
   });
 
+  it('F138: en «ver como» de solo lectura tampoco escribe por esta guarda; el dueño de la flota sí', async () => {
+    vi.stubEnv('LIKIDA_VER_COMO_SOLO_LECTURA', 'activo');
+    try {
+      requireSessionTenant.mockResolvedValue(SUPER);
+      await expect(resolverTenantAtado('/dashboard/agentes/conductores', undefined, 't-Y')).rejects.toThrow(/solo lectura/);
+      requireSessionTenant.mockResolvedValue(DUENO);
+      expect((await resolverTenantAtado('/dashboard/agentes/conductores', undefined, 't-1'))?.tenantId).toBe('t-1');
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('el mensaje al usuario dice que no se guardó nada', () => {
     expect(MENSAJE_FLOTA_CAMBIO).toContain('No se guardó nada');
   });

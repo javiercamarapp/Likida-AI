@@ -16,16 +16,19 @@
 //  2. El presupuesto diario por IP se cobra ANTES de saber si el prospecto ya existe: así un prospecto
 //     que existe y uno que no consumen igual y el 429 no distingue a uno de otro (sin oráculo de
 //     «¿este correo ya está en el CRM?»).
-//  3. El cupo global se MIRA (sin cobrar) antes de la búsqueda y se cobra justo antes del INSERT. Con el
-//     cupo lleno contestan 429 los dos casos, el que existe y el que no: tampoco ahí hay oráculo.
+//  3. El cupo global NO RECHAZA (24-dic-2026, F77/F78): un tope compartido que contesta 429 deja que quien lo llene deje fuera a los
+//     visitantes reales. Pasado el cupo se sigue guardando, en una fila marcada `por_revisar` (visible en el CRM, fuera de la
+//     redacción automática y sin aviso por fila); si la persona pasó Turnstile, entra como un alta normal. El freno que sí rechaza es
+//     siempre POR ORIGEN: el tope por minuto y el presupuesto diario de cada red.
+//  4. Un envío repetido (mismo contacto) tampoco se tira: se guarda aparte, marcado (F72, F81, F180).
 //
 // LAS CIFRAS NO SON NUEVAS. Se reutilizan las que ya tenía la ruta: el 10 por minuto por IP de
 // /api/lead (ahora `LEADS_POR_IP_MIN`), el 5 por ventana de la calculadora y el tope diario de 200
 // (C33). La conversión es siempre la misma: «en un día, una IP no hace más que lo que ya podía hacer en
 // una ventana corta».
 //
-// LO QUE ESTO NO RESUELVE (y la ruta lo dice): un atacante con muchas redes distintas sigue pudiendo
-// gastar el cupo. Cerrar eso exige verificar que el que envía es una persona (Turnstile en modo
+// LO QUE ESTO NO RESUELVE (y la ruta lo dice): con muchas redes distintas se pueden seguir creando filas
+// por revisar. Cerrar eso exige verificar que el que envía es una persona (Turnstile en modo
 // BLOQUEO en la landing y en la calculadora, con el widget en el sitio de marketing: decisión de Javier,
 // ver `lib/seguridad/turnstile.ts`) o verificar el correo antes de crear el prospecto.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -55,6 +58,14 @@ export const LLAVE_TOPE_ALTAS = 'lead:altas-global';
 export const ALTAS_POR_IP_DIA = LEADS_POR_IP_MIN;
 export const llaveIpDiaLead = (ip: string): string => `lead:ip-dia:${ip}`;
 
+/** El doble clic: el MISMO envío (cuerpo entero) desde la MISMA red en estos ms cuenta como uno. */
+export const DOBLE_CLIC_MS = 10_000;
+/**
+ * F103: la llave lleva la red y el cuerpo, no solo el correo. Con el correo a secas, quien lo conociera la gastaba primero y el envío
+ * verdadero recibía un «listo» sin haberse guardado. Va en huella: a Redis no llega ningún dato (R3-8).
+ */
+export const llaveEnvioLead = (ip: string, cuerpo: string): string => `lead:envio:${huellaDeContacto(`${ip}\n${cuerpo}`)}`;
+
 // ── POST /api/marketing/prospecto (la calculadora) ─────────────────────────
 
 /** F10: su propio cupo global (NO el de /api/lead: gastar uno no puede vaciar el otro), con el mismo tope diario. */
@@ -66,8 +77,8 @@ export const llaveIpDiaCalculadora = (ip: string): string => `marketing-prospect
 
 /**
  * F10: envíos por contacto (correo o teléfono) y día. Misma cifra que los intentos por ventana por IP (5) que ya tenía la ruta.
- * Pasado el tope, el envío se descarta en silencio (200 sin escribir, como el honeypot): quien ya dejó sus datos no necesita un
- * error, y a un script no se le dice qué lo frenó.
+ * Pasado el tope, el envío se guarda como repetido POR REVISAR, sin aviso ni conversión: cualquiera puede gastar el tope de un
+ * correo ajeno, y descartarlo tiraba el envío verdadero de su dueño (F81).
  */
 export const ENVIOS_POR_CONTACTO_DIA = 5;
 
@@ -110,3 +121,12 @@ export const llaveTelefonoCalculadora = (telefono: string): string => `marketing
  */
 export const VENTANA_AVISOS_LANDING_MS = 60 * 60_000;
 export const LLAVE_VENTANA_AVISOS_LANDING = 'marketing-prospecto:avisos-ventana';
+
+// ── POST /api/marketing/evento (el pulso del sitio) ────────────────────────
+
+/** F104: vistas que cuenta una red en un día, además de su tope por minuto. */
+export const VISTAS_POR_IP_DIA = 300;
+/** F104: vistas nuevas que se guardan en un día entre todos. Es analítica: pasado el tope se dejan de contar, el visitante no lo nota. */
+export const TOPE_VISTAS_DIA = 5_000;
+export const llaveIpDiaVistas = (ip: string): string => `marketing-evento:ip-dia:${ip}`;
+export const LLAVE_TOPE_VISTAS = 'marketing-evento:global-dia';

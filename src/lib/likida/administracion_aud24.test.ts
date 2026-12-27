@@ -49,7 +49,7 @@ const { PAPELES_UNIDAD } = await import('./vigencias');
 
 beforeEach(() => {
   from.mockReset();
-  rpc.mockReset().mockResolvedValue({ data: null, error: null });
+  rpc.mockReset().mockImplementation(async (nombre: string) => ({ data: nombre === 'telefonos_rechazados' ? [] : null, error: null }));
   for (const f of Object.values(logger)) f.mockReset();
   anotarBitacora.mockClear();
 });
@@ -238,7 +238,7 @@ describe('getOperadoresConteos', () => {
   });
 
   const CONTEOS = { total: 280, activos: 280, sinTelefono: 0, avisoPendiente: 0, licenciasVencidas: 0, licenciasPorVencer: 0 };
-  const cadena = (r: unknown) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'like', 'abortSignal']) c[k] = () => c; c.then = (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok); return c; };
+  const cadena = (r: unknown) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'eq', 'like', 'is', 'abortSignal']) c[k] = () => c; c.then = (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok); return c; };
 
   it('quien lleva el marcador `sin-tel:` cuenta como «sin teléfono» (la base solo cuenta los vacíos)', async () => {
     rpc.mockResolvedValue({ data: CONTEOS, error: null });

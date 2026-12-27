@@ -74,7 +74,7 @@ jobs:
           HEALTH_TOKEN: ${{ secrets.HEALTH_TOKEN }}
         run: |
           set -u
-          cuerpo=$(curl -sS --max-time 20 -H "x-health-token: ${HEALTH_TOKEN:-}" -w '\n%{http_code}' https://app.likida.ai/api/health) || { echo "::error::/api/health no contestó"; exit 1; }
+          cuerpo=$(curl -sS --max-time 20 -H @- -w '\n%{http_code}' https://app.likida.ai/api/health <<<"x-health-token: ${HEALTH_TOKEN:-}") || { echo "::error::/api/health no contestó"; exit 1; }
           status=$(echo "$cuerpo" | tail -n1)
           json=$(echo "$cuerpo" | sed '$d')
           leer() { printf '%s' "$json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);process.stdout.write(String(j$1??''))}catch{process.stdout.write('invalid')}})"; }

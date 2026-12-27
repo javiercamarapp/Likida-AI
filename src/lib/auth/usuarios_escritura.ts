@@ -9,6 +9,10 @@ import { logger } from '@/lib/logger';
 import { rolesInvitablesPara, type ContextoInvitacion, type RolInvitable, type RolDeAgente } from './invitar';
 import { nombreDeRol } from './roles';
 import { registrarCambioRol } from '@/lib/seguridad/registro_acceso';
+import {
+  BAN_PERMANENTE, credencialesDe, detalleCredenciales, exigirDecision, integracionesVivas, revocarAccesos,
+  type DecisionIntegraciones, type ResultadoCredenciales,
+} from './revocacion';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GESTIÓN DEL EQUIPO DE UNA FLOTA — cambiar rol, dar de baja, reactivar,
@@ -43,17 +47,27 @@ import { registrarCambioRol } from '@/lib/seguridad/registro_acceso';
 //     hora y la persona no puede pedir otro enlace mágico. El SDK no ofrece
 //     «signOut por userId» (solo por JWT, que no tenemos), así que el ban es
 //     la revocación real disponible; reactivar lo levanta (`'none'`).
+//     El ban NO borra las filas de `auth.sessions`: al reactivar, las viejas
+//     volvían a servir (F62). Por eso la baja y la reactivación las borran.
 //  3. Bitácora por acción, con quién y a quién. La baja SIN rastro era la
 //     mitad del hallazgo.
+// Todo lo que una cuenta puede dejar vivo se corta en `revocacion.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Un ban «para siempre» en la unidad que GoTrue entiende (100 años). */
-export const BAN_PERMANENTE = '876600h';
+export { BAN_PERMANENTE };
 
 export interface ActorEquipo {
   id: string;
   email?: string | null;
 }
+
+/**
+ * La decisión sobre las integraciones, o `nunca_entro`: Auth AFIRMA que la cuenta jamás inició sesión, así que no emitió llaves ni vio
+ * ningún secreto y no hay nada que decidir (cancelar o renovar una invitación). Sin esa certeza no se usa.
+ */
+export type DecisionBaja = DecisionIntegraciones | 'nunca_entro';
+const leerPedido = (p?: DecisionBaja): { decision?: DecisionIntegraciones; nuncaEntro: boolean } =>
+  (p === 'nunca_entro' ? { nuncaEntro: true } : { decision: p, nuncaEntro: false });
 
 export interface UsuarioObjetivo {
   id: string;
@@ -132,31 +146,6 @@ async function anotar(
  * cambió entre la lectura y la llamada, la función devuelve 'conflicto' en
  * vez de 'ok' y se pide recargar, en vez de pisar en silencio.
  */
-/** CT-SEG-23 / F33: revoca en UN update TODAS las llaves de API VIVAS creadas por `usuarioId` en la flota, de cualquier area.
- *  Sin filtro de area a proposito: crear una llave exige ser dueno (`puedeAdministrar`), asi que ninguna de las suyas encaja con un rol
- *  menor, y una `dinero` (lee liquidaciones, pagos y exportes) o una `ingesta_liquidaciones` (escribe desgloses) vivas tras una degradacion
- *  dejaban justo el acceso que la degradacion queria quitar. Solo toca las que ELLA creo (`creada_por`): la llave de ingesta del TMS que
- *  creo otro dueno no se mueve. Best-effort: devuelve los nombres revocados y si fallo (el cambio de rol/la baja ya quedo y se DICE). */
-async function revocarLlavesDe(
-  tenantId: string, usuarioId: string,
-): Promise<{ llavesApiRevocadas: string[]; llavesApiSinRevocar: boolean }> {
-  try {
-    const q = supabaseAdmin().from('tenant_api_key')
-      .update({ revocada_en: new Date().toISOString() })
-      .eq('tenant_id', tenantId)
-      .eq('creada_por', usuarioId);
-    const { data: llaves, error: errLlaves } = await acotada(q.is('revocada_en', null).select('id, nombre'), 'equipo.llaves_api');
-    if (errLlaves) {
-      logger.error('equipo.llaves_api_fallo', { usuario: usuarioId, err: errLlaves.message });
-      return { llavesApiRevocadas: [], llavesApiSinRevocar: true };
-    }
-    return { llavesApiRevocadas: (Array.isArray(llaves) ? llaves : []).map((l) => String((l as { nombre?: unknown }).nombre ?? '')), llavesApiSinRevocar: false };
-  } catch (e) {
-    logger.error('equipo.llaves_api_fallo', { usuario: usuarioId, err: e instanceof Error ? e.message : String(e) });
-    return { llavesApiRevocadas: [], llavesApiSinRevocar: true };
-  }
-}
-
 export async function cambiarRolUsuario(
   tenantId: string,
   usuarioId: string,
@@ -164,7 +153,9 @@ export async function cambiarRolUsuario(
   actor: ActorEquipo,
   /** Quién asigna y el perfil de la flota: con él, también los roles de agente (ver `rolesInvitablesPara`). */
   ctx?: ContextoInvitacion,
-): Promise<{ de: string; a: RolInvitable | RolDeAgente; llavesApiRevocadas?: string[]; llavesApiSinRevocar?: boolean }> {
+  /** Qué hacer con las integraciones en uso que deja un dueño (ver `revocacion.ts`), o que nunca entró (`DecisionBaja`). */
+  pedido?: DecisionBaja,
+): Promise<{ de: string; a: RolInvitable | RolDeAgente } & Partial<ResultadoCredenciales>> {
   exigirUuid(usuarioId);
   if (!esRolAsignable(rolNuevo, ctx)) {
     throw datoInvalido('usuarios_escri.elige_el_rol_de_la');
@@ -175,6 +166,14 @@ export async function cambiarRolUsuario(
   const objetivo = await leerObjetivo(tenantId, usuarioId);
   if (!objetivo.activo) throw datoInvalido('usuarios_escri.esa_cuenta_esta_dada_de');
   if (objetivo.rol === rolNuevo) throw datoInvalido('usuarios_escri.esa_cuenta_ya_es', { v: nombreDeRol(rolNuevo) });
+
+  // Antes de tocar nada: si deja de ser dueño y hay integraciones en uso, quien lo degrada decide sobre ellas (F91).
+  const degrada = objetivo.rol === 'flota_admin' && rolNuevo !== 'flota_admin';
+  const { decision, nuncaEntro } = leerPedido(pedido);
+  const integraciones = degrada && !nuncaEntro ? await integracionesVivas({ usuarioId, tenantId, rol: objetivo.rol }) : [];
+  exigirDecision(integraciones, decision);
+
+  // F6: la función de la base borra sus conexiones MCP en la misma transacción, antes de cambiar el rol (migración 1051).
 
   const { data: motivo, error } = await acotada(supabaseAdmin()
     .rpc('equipo_cambiar_rol', { p_tenant: tenantId, p_usuario: usuarioId, p_rol_actual: objetivo.rol, p_rol_nuevo: rolNuevo }),
@@ -190,30 +189,22 @@ export async function cambiarRolUsuario(
   // CT-SEG-11: el cambio ya está hecho en la base; queda fila en evento_seguridad (alta si sube a dueño). Best-effort, no espera.
   void registrarCambioRol({ tenantId, actorId: actor.id, usuarioId, de: objetivo.rol, a: rolNuevo });
 
-  // CT-SEG-23 / F33: las llaves de API (`tenant_api_key.creada_por`) no consultan el rol vigente de quien las creo: `resolverLlave` solo mira
-  // `revocada_en` y la vigencia. Degradar a un dueno revocaba solo las de area `administracion` (bajo la premisa de que era la unica que
-  // escribe), pero `ingesta_liquidaciones` tambien ESCRIBE y `dinero`/`operacion` leen datos que el rol nuevo ya no ve: seguian vivas en
-  // manos de quien las conoce. Igual que en la baja (`desactivarUsuario`), se revocan TODAS las que esa persona creo. Solo aplica al dejar de ser dueno.
-  if (objetivo.rol === 'flota_admin' && rolNuevo !== 'flota_admin') {
-    const rev = await revocarLlavesDe(tenantId, usuarioId);
-    await anotar(tenantId, 'usuario.rol_cambiado', usuarioId, {
-      de: objetivo.rol, a: rolNuevo, llaves_api_revocadas: rev.llavesApiRevocadas.length, llaves_api_sin_revocar: rev.llavesApiSinRevocar,
-    }, actor);
+  // CT-SEG-23 / F33 / F91: ni las llaves de API ni el resto de las credenciales consultan el rol vigente de quien las creó o las vio. Al dejar
+  // de ser dueño se revoca lo suyo (llaves de TODAS las áreas) y lo que se decidió cortar; sus sesiones se cierran para que ninguna pestaña siga abierta con lo de antes.
+  if (degrada) {
+    const rev = credencialesDe(await revocarAccesos({ usuarioId, tenantId, credenciales: { integraciones, decision } }));
+    await anotar(tenantId, 'usuario.rol_cambiado', usuarioId, { de: objetivo.rol, a: rolNuevo, ...detalleCredenciales(rev) }, actor);
     return { de: objetivo.rol, a: rolNuevo, ...rev };
   }
   await anotar(tenantId, 'usuario.rol_cambiado', usuarioId, { de: objetivo.rol, a: rolNuevo }, actor);
   return { de: objetivo.rol, a: rolNuevo };
 }
 
-export interface ResultadoBaja {
-  /** `true` si Auth aceptó el ban (el refresh del token muere). `false` = la
-   *  fila quedó desactivada (panel y RLS cerrados) pero el ban no entró: la
+export interface ResultadoBaja extends ResultadoCredenciales {
+  /** `true` si Auth aceptó el ban Y se borraron sus sesiones. `false` = la
+   *  fila quedó desactivada (panel y RLS cerrados) pero algo no entró: la
    *  pantalla lo dice para que alguien lo reintente, no lo esconde. */
   sesionRevocada: boolean;
-  /** CT-SEG-23: nombres de las llaves de API VIVAS que esa persona había creado y que la baja revocó (puede ser `[]`). */
-  llavesApiRevocadas: string[];
-  /** `true` si no se pudo revocar sus llaves de API: alguien debe revisarlas (Ajustes > Integraciones) y revocarlas a mano. */
-  llavesApiSinRevocar: boolean;
 }
 
 /**
@@ -229,6 +220,8 @@ export async function desactivarUsuario(
   tenantId: string,
   usuarioId: string,
   actor: ActorEquipo,
+  /** Qué hacer con las integraciones en uso que deja (ver `revocacion.ts`). Sin ella, y si las hay, no se da la baja: se pregunta. */
+  pedido?: DecisionBaja,
 ): Promise<ResultadoBaja> {
   exigirUuid(usuarioId);
   if (usuarioId === actor.id) {
@@ -236,6 +229,11 @@ export async function desactivarUsuario(
   }
   const objetivo = await leerObjetivo(tenantId, usuarioId);
   if (!objetivo.activo) throw datoInvalido('usuarios_escri.esa_cuenta_ya_esta_dada');
+
+  // Antes de tocar nada (F41/F91): lo que está en uso lo decide quien da la baja, con la lista a la vista.
+  const { decision, nuncaEntro } = leerPedido(pedido);
+  const integraciones = nuncaEntro ? [] : await integracionesVivas({ usuarioId, tenantId, rol: objetivo.rol });
+  exigirDecision(integraciones, decision);
 
   const { data: motivo, error } = await acotada(supabaseAdmin()
     .rpc('equipo_desactivar_usuario', { p_tenant: tenantId, p_usuario: usuarioId, p_rol_actual: objetivo.rol, p_actor: actor.id }),
@@ -248,50 +246,13 @@ export async function desactivarUsuario(
     throw datoInvalido('usuarios_escri.esa_cuenta_ya_no_estaba');
   }
 
-  // La revocación REAL: sin el ban, la cookie sigue refrescándose cada hora
-  // hasta 400 días. Best-effort DESPUÉS de la fila (la fila ya cerró panel y
-  // RLS); si falla, se dice — no se finge.
-  let sesionRevocada = true;
-  try {
-    const { error: errBan } = await supabaseAdmin().auth.admin.updateUserById(usuarioId, { ban_duration: BAN_PERMANENTE });
-    if (errBan) {
-      sesionRevocada = false;
-      logger.error('equipo.ban_fallo', { usuario: usuarioId, err: errBan.message });
-    }
-  } catch (e) {
-    sesionRevocada = false;
-    logger.error('equipo.ban_fallo', { usuario: usuarioId, err: e instanceof Error ? e.message : String(e) });
-  }
-
-  // SEC-3 (auditoría 25, MEDIO, re-auditoría): el ban de arriba mata el
-  // REFRESH de la cookie del panel, pero no toca un token MCP — un acceso
-  // sigue vivo hasta 8h y su refresco hasta 60 días (0265), y sin esto la
-  // baja dependía de que el SIGUIENTE refresco topara con
-  // `mcp_oauth_usuario_vigente()` (que la migración 0318 hizo mirar
-  // `activo`, pero eso solo cierra el refresco, no lo que ya estaba vivo).
-  // `revocar_mcp_oauth_usuario` (la RPC hermana de la propia 0265) tumba de
-  // un tiro TODOS los tokens vivos de esta persona en esta flota. Best-effort
-  // como el ban: la baja de `app_user` ya cerró panel y RLS; si esto falla se
-  // dice y se loguea, no se revierte la baja por ello.
-  try {
-    const { error: errMcp } = await supabaseAdmin().rpc('revocar_mcp_oauth_usuario', { p_tenant: tenantId, p_usuario: usuarioId });
-    if (errMcp) logger.error('equipo.mcp_revocar_fallo', { usuario: usuarioId, err: errMcp.message });
-  } catch (e) {
-    logger.error('equipo.mcp_revocar_fallo', { usuario: usuarioId, err: e instanceof Error ? e.message : String(e) });
-  }
-
-  // CT-SEG-23: las llaves de API (`tenant_api_key`, `creada_por`) NO dependen de la sesión del panel: el ban no las toca y una
-  // llave creada por quien se va seguía leyendo/escribiendo datos de la flota con su área. Se revocan en UN update anclado a la
-  // flota y a quien las creó (solo las vivas: no se pisa el sello de una ya revocada). Best-effort como el ban: si falla, la
-  // baja ya quedó y se DICE (`llavesApiSinRevocar`) para que se revoquen a mano. Revocar es irreversible: quien integre un
-  // sistema con esa llave debe emitir otra, y por eso la pantalla recibe los nombres.
-  const { llavesApiRevocadas, llavesApiSinRevocar } = await revocarLlavesDe(tenantId, usuarioId);
-
-  await anotar(tenantId, 'usuario.desactivado', usuarioId, {
-    rol: objetivo.rol, sesion_revocada: sesionRevocada,
-    llaves_api_revocadas: llavesApiRevocadas.length, llaves_api_sin_revocar: llavesApiSinRevocar,
-  }, actor);
-  return { sesionRevocada, llavesApiRevocadas, llavesApiSinRevocar };
+  // La revocación REAL, después de la fila (que ya cerró panel y RLS): bloqueo en Auth, sesiones, conexiones MCP, llaves y lo que se decidió
+  // cortar. El bloqueo solo NO borra las sesiones: reactivar la cuenta las habría revivido (F62). Si algo falla se dice, no se finge.
+  const rev = await revocarAccesos({ usuarioId, tenantId, banear: true, credenciales: { integraciones, decision } });
+  const sesionRevocada = rev.ban && rev.sesiones;
+  const credenciales = credencialesDe(rev);
+  await anotar(tenantId, 'usuario.desactivado', usuarioId, { rol: objetivo.rol, sesion_revocada: sesionRevocada, ...detalleCredenciales(credenciales) }, actor);
+  return { sesionRevocada, ...credenciales };
 }
 
 export interface ResultadoReactivacion {
@@ -308,6 +269,10 @@ export async function reactivarUsuario(
   exigirUuid(usuarioId);
   const objetivo = await leerObjetivo(tenantId, usuarioId);
   if (objetivo.activo) throw datoInvalido('usuarios_escri.esa_cuenta_ya_esta_activa');
+
+  // F62: lo que quedó abierto ANTES de la baja no vuelve con la cuenta. Se borra primero, y si no se puede confirmar la cuenta sigue de baja.
+  const previas = await revocarAccesos({ usuarioId, tenantId });
+  if (!previas.sesiones || !previas.mcp) throw datoInvalido('usuarios_escri.no_se_cerraron_las_previas');
 
   const { data, error } = await acotada(supabaseAdmin().from('app_user')
     .update({ activo: true, desactivado_en: null, desactivado_por: null })
@@ -337,9 +302,9 @@ export async function reactivarUsuario(
 }
 
 export interface ResultadoCierreSesiones {
-  /** `true` si la RPC tumbó las sesiones vivas (puede ser 0 si no tenía
-   *  ninguna — no es un fallo). `false` = la RPC falló: se dice, no se
-   *  finge, igual que `sesionRevocada` en la baja. */
+  /** `true` si se tumbaron las sesiones vivas Y las conexiones MCP (puede
+   *  ser 0 de cada una — no es un fallo). `false` = alguna falló: se dice,
+   *  no se finge, igual que `sesionRevocada` en la baja. */
   sesionesCerradas: boolean;
 }
 
@@ -371,19 +336,13 @@ export async function cerrarSesionesUsuario(
   exigirUuid(usuarioId);
   const objetivo = await leerObjetivo(tenantId, usuarioId);
 
-  let sesionesCerradas = true;
-  try {
-    const { error } = await supabaseAdmin().rpc('revocar_sesiones_usuario', { p_usuario: usuarioId });
-    if (error) {
-      sesionesCerradas = false;
-      logger.error('equipo.sesiones_cerrar_fallo', { usuario: usuarioId, err: error.message });
-    }
-  } catch (e) {
-    sesionesCerradas = false;
-    logger.error('equipo.sesiones_cerrar_fallo', { usuario: usuarioId, err: e instanceof Error ? e.message : String(e) });
-  }
+  // F10/F11: un token MCP no depende de la sesión del panel; quien entró con ella pudo dejar uno conectado y seguiría leyendo.
+  const rev = await revocarAccesos({ usuarioId, tenantId });
+  const sesionesCerradas = rev.sesiones && rev.mcp;
 
-  await anotar(tenantId, 'usuario.sesiones_cerradas', usuarioId, { rol: objetivo.rol, sesiones_cerradas: sesionesCerradas }, actor);
+  await anotar(tenantId, 'usuario.sesiones_cerradas', usuarioId, {
+    rol: objetivo.rol, sesiones_cerradas: sesionesCerradas, ...(rev.mcp ? {} : { mcp_sin_revocar: true }),
+  }, actor);
   return { sesionesCerradas };
 }
 

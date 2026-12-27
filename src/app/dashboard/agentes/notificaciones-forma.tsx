@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useActionState } from 'react';
+import { useState, useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { AvisoCompacto, Boton, Casilla, Fieldset, Tooltip } from '@/app/dashboard/agentes/piezas';
 import './agentes.css';
@@ -11,7 +11,7 @@ import './agentes.css';
 // compilar, así que este archivo no arrastra nada del servidor; todo lo que
 // necesita en tiempo de ejecución entra por props.
 import type {
-  ConfigNotificaciones, EventoDeclarado, EventoId, RolAvisable, Reparto, UsuarioAvisable,
+  ConfigNotificaciones, EventoDeclarado, EventoId, RolAvisable, Reparto,
 } from '@/lib/likida/agentes/notificaciones';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -66,8 +66,8 @@ export interface DatosNotificaciones {
   /** Los roles a los que tiene sentido ofrecerles este agente — los que
    *  pueden abrir su pantalla. */
   rolesPosibles: readonly RolAvisable[];
-  /** Las cuentas del panel de esta flota. */
-  usuarios: readonly UsuarioAvisable[];
+  /** Cuentas del panel por rol, y cuántas de ellas sin correo. Solo números. */
+  porRol: Readonly<Record<string, { total: number; sinCorreo: number }>>;
   /** El reparto REAL de la config GUARDADA, calculado en el servidor. Lo que
    *  se ve aquí es lo que de verdad va a pasar, no una maqueta. */
   reparto: Reparto;
@@ -90,20 +90,9 @@ export function FormaNotificaciones({ datos, guardar }: {
 
   const apagado = !datos.canalListo;
 
-  // Cuántas cuentas hay por rol y cuántas de ellas no tienen correo. No es un
-  // segundo `repartoDe` —eso vive en el motor y lo calcula el servidor—: es
-  // un conteo por rol, para que al marcar una casilla se vea a cuánta gente
-  // toca antes de guardar.
-  const porRol = useMemo(() => {
-    const m: Record<string, { total: number; sinCorreo: number }> = {};
-    for (const u of datos.usuarios) {
-      const c = m[u.rol] ?? { total: 0, sinCorreo: 0 };
-      c.total++;
-      if (!u.email?.trim()) c.sinCorreo++;
-      m[u.rol] = c;
-    }
-    return m;
-  }, [datos.usuarios]);
+  // Cuántas cuentas hay por rol y cuántas de ellas no tienen correo: para que al marcar una casilla se vea a cuánta gente toca antes de
+  // guardar. Lo cuenta el servidor; aquí nunca llega la lista de cuentas (F70).
+  const { porRol } = datos;
 
   // "¿Cambió algo respecto de lo guardado?" — por CONJUNTO, no por orden: el
   // orden en que se marcan las casillas no es una diferencia, y decir "guarda

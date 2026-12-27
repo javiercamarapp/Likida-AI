@@ -1,5 +1,5 @@
 // Regenera docs/operacion/verificacion-portales.md desde el estado real (guiones, registro y fixtures).
-//   npx tsx scripts/generar-doc-verificacion.ts
+//   node scripts/correr-ts.mjs scripts/generar-doc-verificacion.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GUIONES } from '@/lib/likida/facturacion/adaptadores/portales';

@@ -74,7 +74,11 @@ export interface ProspectoMapa {
   necesidadPct: number;
   /** El vendedor que lo trabaja (`prospecto.vendedor_id`); `null` = sin asignar. Opcional para las filas armadas fuera del listado. */
   vendedorId?: string | null;
+  /** Lo que espera a una persona (1061): un envío público por revisar o una cita por confirmar. Ausente = nada. */
+  pendiente?: PendienteProspecto | null;
 }
+
+export type PendienteProspecto = 'revisar' | 'cita';
 
 export interface TextosProspecto {
   id: string;
@@ -92,19 +96,21 @@ export type FilaCompacta = [
   tamano: Tamano | null, completitud: number, ultimoToque: string | null,
   mensajesGeneradosEn: string | null, numUnidades: number | null,
   similitudIcpPct: number, necesidadPct: number, vendedorId?: string | null,
+  pendiente?: PendienteProspecto | null,
 ];
 
 export function desempacar(f: FilaCompacta): ProspectoMapa {
   const [
     id, empresa, ciudad, entidad, lat, lng, telefono, correo, contacto, vacante,
     estado, fuente, giro, urgencia, cierre, tamano, completitud, ultimoToque,
-    mensajesGeneradosEn, numUnidades, similitudIcpPct, necesidadPct, vendedorId,
+    mensajesGeneradosEn, numUnidades, similitudIcpPct, necesidadPct, vendedorId, pendiente,
   ] = f;
   return {
     id, empresa, ciudad, entidad, lat, lng, telefono, correo, contacto, vacante,
     estado, fuente, giro, urgencia, cierre, tamano, completitud, ultimoToque,
     mensajesGeneradosEn, numUnidades, similitudIcpPct, necesidadPct,
     ...(vendedorId !== undefined ? { vendedorId } : {}),
+    ...(pendiente ? { pendiente } : {}),
   };
 }
 

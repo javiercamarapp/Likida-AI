@@ -23,11 +23,12 @@
 //   · Navixy — `tracker/list` y `tracker/get_states`:
 //     https://navixy.com/docs/navixy-api/user-api/resources/tracking/tracker.md
 // ═══════════════════════════════════════════════════════════════════════════
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Http, ValoresCredencial } from './tipos';
 import {
-  MAX_PAGINAS_DEFENSIVO, aNumero, coordenadaValida, isoConZona, isoDeEpoch, jsonCualquiera, jsonObjeto,
-  llamar, redondear1, relojDe,
+  MAX_LARGO_ID, MAX_PAGINAS_DEFENSIVO, MAX_POSICIONES_LECTURA, aNumero, cursorAcotado, excesoDePosiciones, coordenadaValida, isoConZona, isoDeEpoch, jsonCualquiera, jsonObjeto,
+  llamar, redondear1, relojDeLectura,
   type OpcionesLecturaPaginada, type PosicionLeida, type ResultadoPosiciones,
 } from './posiciones_comun';
 
@@ -58,7 +59,7 @@ export async function leerPosicionesWialon(
   const token = (valores.token ?? '').trim();
   if (!token) return { ok: false, motivo: 'falta el token de Wialon', falla: 'credencial' };
   const endpoint = `${sinSlash(valores.base_url, 'https://hst-api.wialon.com')}/wialon/ajax.html`;
-  const reloj = relojDe(opciones);
+  const reloj = relojDeLectura(opciones);
 
   const pedir = async (svc: string, params: unknown, sid?: string) => {
     const cuerpo = new URLSearchParams({ svc, params: JSON.stringify(params) });
@@ -123,7 +124,7 @@ export async function leerPosicionesWialon(
       paginas += 1;
       for (const it of d.items as Array<Record<string, unknown>>) {
         const id = it?.id;
-        if (typeof id !== 'number' && typeof id !== 'string') { invalidas += 1; continue; }
+        if ((typeof id !== 'number' && typeof id !== 'string') || String(id).length > MAX_LARGO_ID) { invalidas += 1; continue; }
         const pos = it.pos as Record<string, unknown> | null | undefined;
         if (!pos || typeof pos !== 'object') { sinPosicion += 1; continue; }
         const medidaEn = isoDeEpoch(pos.t, 's');
@@ -134,6 +135,8 @@ export async function leerPosicionesWialon(
           velocidad: v === null ? null : redondear1(v), rumbo: rumboSano(pos.c), ignicion: null,
         });
       }
+      const exceso = excesoDePosiciones(posiciones.length, 'Wialon', paginas);
+      if (exceso) return exceso;
       desde += WIALON_PAGINA;
       if (d.items.length === 0 || desde >= d.totalItemsCount) {
         return { ok: true, posiciones, paginas, completo: true, invalidas, sinPosicion };
@@ -173,7 +176,7 @@ export async function leerPosicionesGeotab(
   const userName = (valores.usuario ?? '').trim();
   const password = valores.password ?? '';
   if (!database || !userName || !password) return { ok: false, motivo: 'faltan base de datos, usuario o contraseña de Geotab', falla: 'credencial' };
-  const reloj = relojDe(opciones);
+  const reloj = relojDeLectura(opciones);
   const inicio = `${sinSlash(valores.base_url, 'https://my.geotab.com')}/apiv1`;
   const rpc = (url: string, cuerpo: unknown) => llamar(http, {
     url, metodo: 'POST', encabezados: { 'Content-Type': 'application/json' }, cuerpo: JSON.stringify(cuerpo),
@@ -224,7 +227,7 @@ export async function leerPosicionesGeotab(
   for (const s of dg.result as Array<Record<string, unknown>>) {
     const id = (s?.device as { id?: unknown } | undefined)?.id;
     const medidaEn = isoConZona(s?.dateTime);
-    if (typeof id !== 'string' || id === '' || !medidaEn || !coordenadaValida(s.latitude, s.longitude)) { invalidas += 1; continue; }
+    if (typeof id !== 'string' || id === '' || id.length > MAX_LARGO_ID || !medidaEn || !coordenadaValida(s.latitude, s.longitude)) { invalidas += 1; continue; }
     const v = aNumero(s.speed);
     posiciones.push({
       deviceId: id, lat: s.latitude as number, lng: s.longitude as number, medidaEn,
@@ -266,7 +269,7 @@ export async function leerPosicionesNavixy(
   const baseUrl = (valores.base_url ?? '').trim().replace(/\/+$/, '');
   if (!key) return { ok: false, motivo: 'falta la API key de Navixy', falla: 'credencial' };
   if (!baseUrl) return { ok: false, motivo: 'falta el servidor regional de Navixy', falla: 'credencial' };
-  const reloj = relojDe(opciones);
+  const reloj = relojDeLectura(opciones);
   const post = (ruta: string, cuerpo: unknown) => llamar(http, {
     url: `${baseUrl}/${ruta}`, metodo: 'POST',
     encabezados: { Authorization: `NVX ${key}`, 'Content-Type': 'application/json', accept: 'application/json' },
@@ -298,6 +301,10 @@ export async function leerPosicionesNavixy(
     if (typeof t?.id === 'number' && !blocked) ids.push(t.id);
   }
 
+  if (ids.length > MAX_POSICIONES_LECTURA) {
+    return { ok: false, motivo: `Navixy listó más de ${MAX_POSICIONES_LECTURA} dispositivos; la lectura no se declara completa.`, falla: 'formato', paginas: 1 };
+  }
+
   const posiciones: PosicionLeida[] = [];
   let invalidas = 0;
   let sinPosicion = 0;
@@ -323,6 +330,7 @@ export async function leerPosicionesNavixy(
       return { ok: false, motivo: 'Navixy contestó tracker/get_states sin `user_time` legible: no se puede fijar la zona horaria de las posiciones.', falla: 'formato', paginas };
     }
     for (const [id, st] of Object.entries(states as Record<string, { gps?: Record<string, unknown>; ignition?: unknown }>)) {
+      if (id.length > MAX_LARGO_ID) { invalidas += 1; continue; }
       const gps = st?.gps;
       if (!gps || gps.updated === null || gps.updated === undefined) { sinPosicion += 1; continue; }
       const loc = gps.location as { lat?: unknown; lng?: unknown } | undefined;
@@ -336,6 +344,8 @@ export async function leerPosicionesNavixy(
         ignicion: typeof st.ignition === 'boolean' ? st.ignition : null,
       });
     }
+    const exceso = excesoDePosiciones(posiciones.length, 'Navixy', paginas);
+    if (exceso) return exceso;
   }
   return { ok: true, posiciones, paginas, completo: true, invalidas, sinPosicion };
 }
@@ -408,7 +418,7 @@ export async function leerPosicionesGenerico(
   if (destino.origin !== origen.origin) {
     return { ok: false, motivo: 'la dirección de posiciones debe ser del mismo servidor que la dirección de prueba: el token no se envía a otro host', falla: 'formato' };
   }
-  const reloj = relojDe(opciones);
+  const reloj = relojDeLectura(opciones);
   const factor = FACTOR_KMH[m.unidad_velocidad];
   const posiciones: PosicionLeida[] = [];
   let invalidas = 0;
@@ -440,7 +450,8 @@ export async function leerPosicionesGenerico(
     const lista = m.lista ? porRuta(crudo, m.lista) : crudo;
     if (!Array.isArray(lista)) return { ok: false, motivo: `La respuesta no trae la lista en «${m.lista ?? 'raíz'}»: el mapeo no corresponde a lo que contesta el proveedor.`, falla: 'formato', paginas };
     paginas += 1;
-    const firma = JSON.stringify(lista);
+    // La huella y no el texto: guardar la página anterior completa duplicaba lo retenido.
+    const firma = m.paginacion?.tipo === 'pagina' ? createHash('sha256').update(JSON.stringify(lista)).digest('hex') : null;
     if (m.paginacion?.tipo === 'pagina' && lista.length > 0 && firma === firmaAnterior) {
       return { ok: false, motivo: 'El proveedor devolvió la misma página dos veces: el parámetro de página no corresponde. La lectura no es completa.', falla: 'formato', paginas, backlog: true };
     }
@@ -451,7 +462,7 @@ export async function leerPosicionesGenerico(
       const lat = aNumero(porRuta(it, m.lat)); const lng = aNumero(porRuta(it, m.lng));
       const f = porRuta(it, m.fecha);
       const medidaEn = m.formato_fecha === 'iso' ? isoConZona(f) : isoDeEpoch(f, m.formato_fecha === 'epoch_s' ? 's' : 'ms');
-      if (!id || lat === null || lng === null || !coordenadaValida(lat, lng) || !medidaEn) { invalidas += 1; continue; }
+      if (!id || id.length > MAX_LARGO_ID || lat === null || lng === null || !coordenadaValida(lat, lng) || !medidaEn) { invalidas += 1; continue; }
       const clave = `${id}|${medidaEn}`;
       if (vistas.has(clave)) continue; // la misma muestra repetida entre páginas no se cuenta dos veces
       vistas.add(clave);
@@ -464,12 +475,16 @@ export async function leerPosicionesGenerico(
         ignicion: typeof ign === 'boolean' ? ign : null,
       });
     }
+    // También las filas que no sirven: millones de objetos vacíos caben en el presupuesto de bytes y cada una cuesta tiempo.
+    const exceso = excesoDePosiciones(posiciones.length + invalidas, 'El proveedor', paginas);
+    if (exceso) return exceso;
     if (!m.paginacion) return { ok: true, posiciones, paginas, completo: true, invalidas };
     if (m.paginacion.tipo === 'cursor') {
       const sig = porRuta(crudo, m.paginacion.ruta_siguiente);
       if (sig === null || sig === undefined || sig === '' || sig === false) return { ok: true, posiciones, paginas, completo: true, invalidas };
       const s = String(sig);
       if (s === cursor || cursores.has(s)) return { ok: false, motivo: 'El proveedor repitió un cursor: la lectura no es completa.', falla: 'formato', paginas, backlog: true };
+      if (!cursorAcotado(s)) return { ok: false, motivo: 'El proveedor entregó un cursor fuera de tamaño: la lectura no es completa.', falla: 'formato', paginas };
       cursores.add(s); cursor = s;
     } else {
       // Una página corta solo es el final si SABEMOS el tamaño: lo pedimos (`tamano_param`) o la flota declaró el fijo del proveedor

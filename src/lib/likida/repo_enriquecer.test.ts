@@ -25,7 +25,7 @@ describe('enriquecerGastoConCodigo', () => {
     // Reenviar el objeto entero es justo lo que causaba el lost update: lo que
     // se manda es el parche, y el `||` de SQL conserva lo demás.
     await enriquecerGastoConCodigo('t1', gasto, { folioPortal: 'F-30', codigoBarras: 'B1' });
-    expect(rpc).toHaveBeenCalledWith('enriquecer_gasto_codigo', expect.objectContaining({
+    expect(rpc).toHaveBeenCalledWith('enriquecer_gasto_codigo_sat', expect.objectContaining({
       p_gasto: 'g1', p_tenant: 't1', p_extra: { folioPortal: 'F-30', codigoBarras: 'B1' },
     }));
     expect(rpc.mock.calls[0][1].p_extra).not.toHaveProperty('montoDiscrepante');
@@ -34,6 +34,11 @@ describe('enriquecerGastoConCodigo', () => {
   it('omite del parche lo que el código no traía', async () => {
     await enriquecerGastoConCodigo('t1', gasto, { folioPortal: 'F-30' });
     expect(rpc.mock.calls[0][1].p_extra).toEqual({ folioPortal: 'F-30' });
+  });
+
+  it('F118: el UUID viaja con lo que contestó el SAT sobre él', async () => {
+    await enriquecerGastoConCodigo('t1', gasto, { folioPortal: 'F-30', cfdiUuid: 'U-1', estadoSat: 'cancelado', efos: true, rfcEmisor: 'AAA010101AAA' });
+    expect(Object.values(rpc.mock.calls[0][1])).toEqual(expect.arrayContaining(['cancelado', true, 'AAA010101AAA']));
   });
 
   it('devuelve true cuando de verdad enriqueció', async () => {

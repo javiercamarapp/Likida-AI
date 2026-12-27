@@ -7,7 +7,7 @@
 //   · «mis» clientes se filtran EN LA CONSULTA por user_id, no en memoria:
 //     lo que no se pide no viaja, y lo que no viaja no se puede pintar de más;
 //   · varias rotaciones de un mismo consentimiento son UNA conexión (familia);
-//   · la revocación llama a `revocar_mcp_oauth_usuario` (0265) con el tenant
+//   · la revocación llama a `revocar_accesos_mcp_usuario` (1053) con el tenant
 //     de la SESIÓN, y 0 filas tocadas NO es éxito (patrón `revocarLlaveApi`);
 //   · un error de lectura LANZA en vez de volverse "no tienes nada conectado".
 // ═══════════════════════════════════════════════════════════════════════════
@@ -93,7 +93,7 @@ beforeEach(() => {
   rpcs.length = 0;
   respuestas.clear();
   bitacora.mockClear();
-  respuestaRpc = { data: 0, error: null };
+  respuestaRpc = { data: { tokens: 0, codigos: 0 }, error: null };
 });
 
 describe('listarMisClientesMcp — el aislamiento va en la consulta', () => {
@@ -230,12 +230,12 @@ describe('listarSesionesMcp — la vista de la flota, agrupada por usuario', () 
 
 describe('revocarSesionesMcp — el primer llamador de la 0265', () => {
   it('llama a la RPC con el tenant de la sesión y el usuario pedido', async () => {
-    respuestaRpc = { data: 3, error: null };
+    respuestaRpc = { data: { tokens: 2, codigos: 1 }, error: null };
     const n = await revocarSesionesMcp(TENANT, USUARIO, 'actor-1');
 
     expect(n).toBe(3);
     expect(rpcs).toHaveLength(1);
-    expect(rpcs[0].nombre).toBe('revocar_mcp_oauth_usuario');
+    expect(rpcs[0].nombre).toBe('revocar_accesos_mcp_usuario');
     // EL ancla del aislamiento: `p_tenant` sale de la sesión, no del formulario.
     expect(rpcs[0].args).toEqual({ p_tenant: TENANT, p_usuario: USUARIO });
     expect(bitacora).toHaveBeenCalledTimes(1);
@@ -246,15 +246,20 @@ describe('revocarSesionesMcp — el primer llamador de la 0265', () => {
     // un id ajeno devuelve 0. Sin mirar el conteo, la pantalla diría "cortado"
     // sobre un acceso que sigue vivo — y sobre credenciales esa es la peor
     // mentira posible (mismo patrón que `revocarLlaveApi`).
-    respuestaRpc = { data: 0, error: null };
+    respuestaRpc = { data: { tokens: 0, codigos: 0 }, error: null };
     await expect(revocarSesionesMcp(TENANT, OTRO)).rejects.toThrow(DatoInvalido);
     // Y no queda una anotación de bitácora que afirme algo que no pasó.
     expect(bitacora).not.toHaveBeenCalled();
   });
 
   it('un bigint devuelto como cadena cuenta igual', async () => {
-    respuestaRpc = { data: '2', error: null };
+    respuestaRpc = { data: { tokens: '2', codigos: 0 }, error: null };
     expect(await revocarSesionesMcp(TENANT, USUARIO)).toBe(2);
+  });
+
+  it('F106: si lo único vivo era un código sin canjear, se cortó un acceso: no dice «no hay nada»', async () => {
+    respuestaRpc = { data: { tokens: 0, codigos: 1 }, error: null };
+    expect(await revocarSesionesMcp(TENANT, USUARIO)).toBe(1);
   });
 
   it('un error de la RPC lanza como fallo del sistema, no como DatoInvalido', async () => {

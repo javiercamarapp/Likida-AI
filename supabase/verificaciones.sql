@@ -3456,10 +3456,10 @@ begin
   insert into tenant (nombre) values ('ZZZ VERIF 0091') returning id into v_t;
 
   insert into factura_proveedor (tenant_id, cfdi_uuid, total, xml_crudo)
-    values (v_t, 'uuid-verif-1', 100, '<x/>');
+    values (v_t, '00000000-0000-4000-8000-0000000f0001', 100, '<x/>');
   begin
     insert into factura_proveedor (tenant_id, cfdi_uuid, total, xml_crudo)
-      values (v_t, 'uuid-verif-1', 200, '<y/>');
+      values (v_t, '00000000-0000-4000-8000-0000000f0001', 200, '<y/>');
   exception when unique_violation then doble_rebota := true;
   end;
 
@@ -4491,46 +4491,46 @@ begin
 
   -- (a) XML con las columnas nuevas, y el dedup contra una FOTO del mismo UUID
   insert into factura_proveedor (tenant_id, cfdi_uuid, total, xml_crudo, origen, estado_sat)
-    values (v_t, 'uuid-verif-0108', 100, '<x/>', 'correo', 'vigente');
+    values (v_t, '00000000-0000-4000-8000-0000000f0108', 100, '<x/>', 'correo', 'vigente');
   begin
     insert into factura_proveedor (tenant_id, cfdi_uuid, total, ocr_confianza, origen)
-      values (v_t, 'uuid-verif-0108', 100, 0.62, 'subida');
+      values (v_t, '00000000-0000-4000-8000-0000000f0108', 100, 0.62, 'subida');
   exception when unique_violation then dedup_vivo := true;
   end;
 
   -- (b) la foto cabe sin XML porque declara su OCR; sin ninguno de los dos, no
   insert into factura_proveedor (tenant_id, cfdi_uuid, total, ocr_confianza, origen, estado_sat)
-    values (v_t, 'uuid-verif-0108-f', 250, 0.62, 'subida', 'pendiente');
+    values (v_t, '00000000-0000-4000-8000-0000000f0109', 250, 0.62, 'subida', 'pendiente');
   select count(*) into n_foto from factura_proveedor
     where tenant_id = v_t and xml_crudo is null and ocr_confianza = 0.62;
   begin
     insert into factura_proveedor (tenant_id, cfdi_uuid, total)
-      values (v_t, 'uuid-verif-0108-n', 300);
+      values (v_t, '00000000-0000-4000-8000-0000000f0110', 300);
   exception when check_violation then sin_respaldo_rebota := true;
   end;
 
   -- (c) los dominios nuevos
   begin
     insert into factura_proveedor (tenant_id, cfdi_uuid, total, xml_crudo, origen)
-      values (v_t, 'uuid-verif-0108-o', 10, '<x/>', 'fax');
+      values (v_t, '00000000-0000-4000-8000-0000000f0111', 10, '<x/>', 'fax');
   exception when check_violation then origen_malo := true;
   end;
   begin
     insert into factura_proveedor (tenant_id, cfdi_uuid, total, xml_crudo, estado_sat)
-      values (v_t, 'uuid-verif-0108-s', 10, '<x/>', 'valido');
+      values (v_t, '00000000-0000-4000-8000-0000000f0112', 10, '<x/>', 'valido');
   exception when check_violation then sat_malo := true;
   end;
 
   -- (d) exportada_en: rebota sobre pendiente, cabe sobre aprobada
   begin
     update factura_proveedor set exportada_en = now()
-      where tenant_id = v_t and cfdi_uuid = 'uuid-verif-0108';
+      where tenant_id = v_t and cfdi_uuid = '00000000-0000-4000-8000-0000000f0108';
   exception when check_violation then export_pendiente_rebota := true;
   end;
   update factura_proveedor set estado = 'aprobada', decidido_por = 'verif', decidido_en = now()
-    where tenant_id = v_t and cfdi_uuid = 'uuid-verif-0108';
+    where tenant_id = v_t and cfdi_uuid = '00000000-0000-4000-8000-0000000f0108';
   update factura_proveedor set exportada_en = now()
-    where tenant_id = v_t and cfdi_uuid = 'uuid-verif-0108';
+    where tenant_id = v_t and cfdi_uuid = '00000000-0000-4000-8000-0000000f0108';
   select count(*) into n_export from factura_proveedor
     where tenant_id = v_t and exportada_en is not null;
 

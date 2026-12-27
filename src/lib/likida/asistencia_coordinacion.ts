@@ -2,7 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from './presupuesto';
 import { strip_accents } from './cuadre/util';
-import { variantesTelefono } from './conv';
+import { variantesRemitente } from './telefono_variantes';
 import { telefonoJefeDe, telefonoDeUsuario } from './contactos';
 import type { RolOficina } from './contactos';
 import { sendText, sendButtons } from '@/lib/meta/client';
@@ -557,7 +557,7 @@ async function activasDeTelefono(from: string): Promise<CoordinacionActiva[]> {
   const { data, error } = await acotada(supabaseAdmin()
     .from('coordinacion_proveedor')
     .select('id, tenant_id, incidencia_id, estado, proveedor_nombre, mensaje_preparado, autorizada_por')
-    .in('proveedor_telefono', variantesTelefono(from))
+    .in('proveedor_telefono', variantesRemitente(from))
     .neq('estado', 'descartada')
     .order('created_at', { ascending: false })
     .limit(3), 'coordinacion.porTelefono');

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // con el alcance del rol, DINERO incluido para dueño y contador. Es la misma clase de credencial que una llave de API, y la llave de API
 // pide el segundo factor reciente (`llave_api`); la pantalla de consentimiento y su server action solo miraban la cookie. Con
 // `LIKIDA_TOTP_ESCALONADO=obligatorio` una cookie AAL1 robada se convertía así en acceso persistente al dinero de la flota.
-// Con la palanca apagada (producción hoy, D8 pendiente) nada de esto cambia.
 class ErrorDeRedirect extends Error {
   constructor(public destino: string) { super(`REDIRECT:${destino}`); }
 }
@@ -169,8 +168,9 @@ describe('/mcp/autorizar: el server action con el segundo factor escalonado ence
   it('EL ATAQUE: un POST a mano al server action con la cookie AAL1 NO emite el código ni deja bitácora', async () => {
     // El server action sale del árbol de la página con la sesión buena (palanca apagada) y se invoca después con la palanca encendida:
     // es el POST que arma el atacante sin pasar por la pantalla.
-    supabaseServer.mockResolvedValue(sbAal1);
+    supabaseServer.mockResolvedValue(sbAal2);
     const autorizar = accionDelForm(await abrirPantalla())!;
+    supabaseServer.mockResolvedValue(sbAal1);
     conPalanca();
     const destino = await destinoDeRedirect(() => autorizar(formulario('autorizar')));
     expect(destino.startsWith('/mcp/autorizar?')).toBe(true);
@@ -198,8 +198,9 @@ describe('/mcp/autorizar: el server action con el segundo factor escalonado ence
   });
 
   it('negarse no cuesta nada: «No autorizar» vuelve al cliente con access_denied aun sin el segundo factor', async () => {
-    supabaseServer.mockResolvedValue(sbAal1);
+    supabaseServer.mockResolvedValue(sbAal2);
     const autorizar = accionDelForm(await abrirPantalla())!;
+    supabaseServer.mockResolvedValue(sbAal1);
     conPalanca();
     const destino = await destinoDeRedirect(() => autorizar(formulario('denegar')));
     expect(new URL(destino).searchParams.get('error')).toBe('access_denied');
@@ -217,27 +218,28 @@ describe('/mcp/autorizar: el server action con el segundo factor escalonado ence
   });
 });
 
-describe('con la palanca APAGADA (producción hoy, D8 pendiente) el consentimiento queda idéntico', () => {
-  it('la cookie de dueño en AAL1 sigue viendo el consentimiento y NO se consulta el segundo factor', async () => {
-    supabaseServer.mockResolvedValue(sbAal1);
-    const el = await abrirPantalla();
-    expect(typeof accionDelForm(el)).toBe('function');
-    expect(consultasAuth).not.toHaveBeenCalled();
-  });
+// F40 (escaneo 24-dic-2026): antes, sin la palanca, a quien ya había inscrito su factor no se le pedía nunca. Ahora se le pide; a quien no lo
+// tiene no se le cambia nada.
+describe('sin la palanca: el consentimiento respeta el factor que la persona ya inscribió', () => {
+  const sbSinFactor = clienteAuth([], 'aal1', [entroConElCorreo]);
 
-  it('y el server action emite el código como siempre', async () => {
-    supabaseServer.mockResolvedValue(sbAal1);
+  it('sin factor inscrito todo sigue igual: ve el consentimiento y el server action emite el código', async () => {
+    supabaseServer.mockResolvedValue(sbSinFactor);
     const autorizar = accionDelForm(await abrirPantalla())!;
     const destino = await destinoDeRedirect(() => autorizar(formulario('autorizar')));
     expect(new URL(destino).searchParams.get('code')).toBe('cod-emitido');
     expect(emitirCodigo).toHaveBeenCalledTimes(1);
-    expect(consultasAuth).not.toHaveBeenCalled();
   });
 
-  it('un valor distinto de «obligatorio» tampoco la enciende', async () => {
-    vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'recomendado');
+  it.each([undefined, 'recomendado'])('con factor inscrito y sin el código (palanca: %s): ni la pantalla ni el POST a mano', async (valor) => {
+    if (valor) vi.stubEnv('LIKIDA_TOTP_ESCALONADO', valor);
     supabaseServer.mockResolvedValue(sbAal1);
-    expect(typeof accionDelForm(await abrirPantalla())).toBe('function');
-    expect(consultasAuth).not.toHaveBeenCalled();
+    expect(accionDelForm(await abrirPantalla())).toBeNull();
+    supabaseServer.mockResolvedValue(sbAal2);
+    const autorizar = accionDelForm(await abrirPantalla())!;
+    supabaseServer.mockResolvedValue(sbAal1);
+    const destino = await destinoDeRedirect(() => autorizar(formulario('autorizar')));
+    expect(destino.startsWith('/mcp/autorizar?')).toBe(true);
+    expect(emitirCodigo).not.toHaveBeenCalled();
   });
 });

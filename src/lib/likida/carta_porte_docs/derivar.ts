@@ -227,7 +227,7 @@ export function campoLeido(clave: string, mercancia: boolean, crudo: unknown, o:
 export function detectarSeparadorMiles(valores: ReadonlyArray<string>): ',' | '.' | undefined {
   let coma = false; let punto = false;
   for (const v of valores) {
-    const t = v.trim().replace(/\s*[a-z]{1,12}\.?$/i, '').replace(/\s+/g, '');
+    const t = v.slice(0, 200).trim().replace(/[a-z]{1,12}\.?$/i, '').replace(/\s+/g, '');
     if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) && (/\.\d/.test(t) || (t.match(/,/g) ?? []).length >= 2)) coma = true;
     if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) && (/,\d/.test(t) || (t.match(/\./g) ?? []).length >= 2)) punto = true;
   }

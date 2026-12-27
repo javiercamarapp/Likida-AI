@@ -14,6 +14,8 @@
 // PURO: sin E/S. Quien llama trae los clientes de la flota (con tope) y decide qué hacer con `null`.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { direccionDeRemitente } from '@/lib/correo/remitente';
+
 export interface ClienteContacto { id: string; correo: string | null }
 
 export type ViaCliente = 'correo' | 'dominio';
@@ -29,12 +31,14 @@ export const DOMINIOS_PUBLICOS: ReadonlySet<string> = new Set([
   'gmx.com', 'prodigy.net.mx', 'telmexmail.com', 'zoho.com', 'mail.com',
 ]);
 
+/** El campo de contacto de un cliente lo captura la flota; aun así se recorre con tope. */
+const MAX_CARACTERES_CONTACTO = 2_000;
 const CORREO = /[a-z0-9._%+\-']+@[a-z0-9.\-]+\.[a-z]{2,}/gi;
 
 /** Todos los correos que aparecen en un texto (`Ana <ana@x.com>; luis@x.com`), en minúsculas y sin repetir. */
 export function correosEn(texto: string | null | undefined): string[] {
   const out = new Set<string>();
-  for (const m of String(texto ?? '').matchAll(CORREO)) out.add(m[0].toLowerCase());
+  for (const m of String(texto ?? '').slice(0, MAX_CARACTERES_CONTACTO).matchAll(CORREO)) out.add(m[0].toLowerCase());
   return [...out];
 }
 
@@ -44,11 +48,16 @@ export const dominioDeCorreo = (correo: string): string => correo.slice(correo.l
 export function remitenteDeEncabezado(texto: string | null | undefined): string | null {
   const m = /^[ \t]*(?:de|from)[ \t]*:[ \t]*(.{3,300})$/im.exec(String(texto ?? '').slice(0, 4000));
   if (!m) return null;
-  return correosEn(m[1])[0] ?? null;
+  // «Ana <ana@x.com>» → la del ángulo. Otras formas de citarla («Ana [mailto:ana@x.com]») solo si traen UNA dirección: el nombre visible no decide.
+  const estricta = direccionDeRemitente(m[1]);
+  if (estricta) return estricta;
+  const todas = correosEn(m[1]);
+  return todas.length === 1 ? todas[0] : null;
 }
 
 export function resolverClientePorRemitente(remitente: string | null | undefined, clientes: readonly ClienteContacto[]): ResolucionCliente {
-  const del = correosEn(remitente)[0];
+  // La dirección real del From, nunca un correo escrito en el nombre visible.
+  const del = direccionDeRemitente(remitente);
   if (!del) return { clienteId: null, motivo: 'sin_remitente' };
 
   const porCorreo = new Set<string>();

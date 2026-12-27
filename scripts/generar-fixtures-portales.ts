@@ -1,5 +1,5 @@
 // Regenera los fixtures HTML SINTÉTICOS de los guiones de portal (uno por guion, derivado de su tabla de selectores).
-//   npx tsx scripts/generar-fixtures-portales.ts
+//   node scripts/correr-ts.mjs scripts/generar-fixtures-portales.ts
 // Un fixture `grabado` (DOM real saneado, escrito por scripts/verificar-portal.mjs) NO se pisa. Ver
 // src/lib/likida/autofactura/fixtures_portal.ts para lo que estos fixtures prueban y lo que no.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

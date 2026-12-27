@@ -59,6 +59,8 @@ export const avisos = {
   'notif.fuente.excepciones-conductor': 'Conductor',
   'notif.fuente.escalados': 'Viajes',
   'notif.fuente.huerfanos': 'Comprobantes',
+  'notif.fuente.peajes-archivo': 'Peajes',
+  'notif.fuente.cfdi': 'Facturas y SAT',
   'notif.fuente.duplicados': 'Comprobantes',
   'notif.fuente.por-revisar': 'Liquidaciones',
   'notif.fuente.otro': 'Otro origen',

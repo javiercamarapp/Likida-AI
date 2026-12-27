@@ -1,4 +1,4 @@
-/* eslint-disable security/detect-non-literal-fs-filename, security/detect-unsafe-regex -- prueba que lee/escribe rutas del propio repo o de un directorio temporal; ninguna ruta ni patrón viene de entrada de usuario. */
+/* eslint-disable security/detect-non-literal-fs-filename -- prueba que lee/escribe rutas del propio repo o de un directorio temporal; ninguna ruta ni patrón viene de entrada de usuario. */
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -166,8 +166,8 @@ describe('guía de operación = migraciones y código', () => {
     for (const l of doc.split('\n').filter((x) => /en vivo/i.test(x))) expect(l, l).toMatch(/\b(no|nunca|ni|sin)\b/i);
     expect(doc).toMatch(/\*\*No contesta solo\.\*\*/);
     expect(doc).toMatch(/\*\*No «des-envía»\.\*\*/);
-    expect(doc).toMatch(/Estado al 15-oct-2026/);
-    expect(doc).toMatch(/no están aplicadas en una base\s+(>\s+)?real/);
+    expect(doc).toMatch(/Estado al 24-dic-2026/);
+    expect(doc).toMatch(/Falta una línea de WhatsApp activa, y el aviso todavía no ha salido a ningún cliente real/);
   });
 });
 

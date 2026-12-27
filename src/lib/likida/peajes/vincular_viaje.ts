@@ -1,5 +1,5 @@
 import { llaveUnidad, normalizarNombre } from './formatos';
-import { resolverCaseta, type CasetaCatalogo } from './casetas';
+import { crearResolutorCasetas, type CasetaCatalogo } from './casetas';
 import type { ViajeFuente, PosicionConViaje } from './viajes_fuente';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -151,12 +151,12 @@ function minutosDePosicion(fh: string): number | null {
 
 function comparadorCaseta(o: OpcionesIcident): (a: string, b: string) => boolean {
   if (o.casetaEquivalente) return o.casetaEquivalente;
-  const cat = o.catalogo;
+  const resolver = o.catalogo && o.catalogo.length > 0 ? crearResolutorCasetas(o.catalogo) : null;
   return (a, b) => {
     const na = normalizarNombre(a), nb = normalizarNombre(b);
     if (na !== '' && na === nb) return true;
-    if (!cat || cat.length === 0) return false;
-    const ra = resolverCaseta(a, cat), rb = resolverCaseta(b, cat);
+    if (!resolver) return false;
+    const ra = resolver(a), rb = resolver(b);
     return ra.tipo === 'unica' && rb.tipo === 'unica' && ra.caseta.id === rb.caseta.id;
   };
 }

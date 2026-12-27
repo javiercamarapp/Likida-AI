@@ -124,6 +124,7 @@ export async function leerLiquidaciones(
   const previas = opciones.previas ?? new Map<string, string>();
   const pag: OpcionesPaginar = {
     paginacion: opciones.paginacion, venceEn: opciones.venceEn, ahora: opciones.ahora, maxPaginas: opciones.maxPaginas,
+    maxBytes: opciones.maxBytes, maxFilas: opciones.maxFilas, presupuesto: { bytes: 0, filas: 0 }, // las tres tablas son UNA lectura
   };
 
   // — catálogos: sin ellos no se puede nombrar ni identificar nada; si fallan o quedan incompletos, no se arma nada —

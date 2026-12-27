@@ -55,6 +55,15 @@ export interface OpcionesLecturaPaginada {
 }
 
 export const MAX_PAGINAS_DEFENSIVO = 1_000;
+/**
+ * Lo que UNA lectura completa (todas sus páginas) puede traer. Cada respuesta ya tiene su tope en el transporte, pero mil páginas de
+ * ese tamaño agotan la memoria del cron que comparten todas las flotas. Muy por encima de una flota real: 5,000 unidades son unos MB.
+ */
+export const MAX_BYTES_LECTURA = 64 * 1024 * 1024;
+export const MAX_POSICIONES_LECTURA = 100_000;
+/** El asentador ya descarta un id más largo; aquí se rechaza antes de retenerlo. */
+export const MAX_LARGO_ID = 200;
+const MAX_LARGO_CURSOR = 4_096;
 const MAX_REINTENTOS_429 = 3;
 const MAX_REINTENTOS_5XX = 3;
 
@@ -82,7 +91,22 @@ export interface Reloj {
   ahora: () => number;
   dormir: (ms: number) => Promise<void>;
   venceEn?: number;
+  /** Bytes de respuesta que lleva la lectura. Presente solo en `relojDeLectura`: `llamar` los suma ANTES de que nadie los interprete. */
+  presupuesto?: { bytes: number };
 }
+
+/** El reloj de una lectura paginada: el de siempre más el presupuesto de bytes que comparten TODAS sus páginas. */
+export function relojDeLectura(o: OpcionesLecturaPaginada): Reloj {
+  return { ...relojDe(o), presupuesto: { bytes: 0 } };
+}
+
+/** La lectura excedió lo que se le permite traer. `null` = dentro del tope. */
+export function excesoDePosiciones(cuantas: number, nombre: string, paginas: number): Extract<ResultadoPosiciones, { ok: false }> | null {
+  if (cuantas <= MAX_POSICIONES_LECTURA) return null;
+  return { ok: false, motivo: `${nombre} entregó más de ${MAX_POSICIONES_LECTURA} posiciones en una lectura; no se declara completa.`, falla: 'formato', paginas };
+}
+
+export const cursorAcotado = (c: string): boolean => c.length <= MAX_LARGO_CURSOR;
 
 export function relojDe(o: OpcionesLecturaPaginada): Reloj {
   return {
@@ -115,6 +139,12 @@ export async function llamar(http: Http, p: PeticionHttp, nombre: string, reloj:
       r = await http(p);
     } catch (e) {
       return { ok: false, motivo: `no se pudo llamar a ${nombre}: ${e instanceof Error ? e.message : String(e)}`, falla: 'proveedor' };
+    }
+    if (reloj.presupuesto) {
+      reloj.presupuesto.bytes += Buffer.byteLength(r.cuerpo);
+      if (reloj.presupuesto.bytes > MAX_BYTES_LECTURA) {
+        return { ok: false, motivo: `${nombre} entregó más de ${MAX_BYTES_LECTURA / 1024 / 1024} MB en una lectura; no se declara completa.`, falla: 'formato' };
+      }
     }
     if (r.estado >= 500 && r.estado <= 599) {
       if (r5 >= MAX_REINTENTOS_5XX) {

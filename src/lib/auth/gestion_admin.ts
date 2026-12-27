@@ -9,6 +9,7 @@ import {
   cambiarRolUsuario, desactivarUsuario, reactivarUsuario, reenviarAcceso, cerrarSesionesUsuario, enviarCorreoDeAcceso,
   type ContextoAcceso, type ResultadoCorreoAcceso,
 } from './usuarios_escritura';
+import type { DecisionIntegraciones } from './revocacion';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GESTIÓN DE PERSONAS DESDE /admin — alta con invitación, cambio de rol, baja, reactivación, reenvío de acceso y cierre de sesiones.
@@ -70,14 +71,14 @@ async function nombreDeFlota(tenantId: string): Promise<string | null> {
 
 const actorDe = (a: ActorAdmin) => ({ id: a.userId, email: a.email ?? null });
 
-export async function cambiarRolDesdeAdmin(usuarioId: string, rolNuevo: string, actor: ActorAdmin) {
+export async function cambiarRolDesdeAdmin(usuarioId: string, rolNuevo: string, actor: ActorAdmin, decision?: DecisionIntegraciones) {
   const o = await objetivoDeGestion(usuarioId);
-  return { ...(await cambiarRolUsuario(o.tenantId, usuarioId, rolNuevo, actorDe(actor))), tenantId: o.tenantId };
+  return { ...(await cambiarRolUsuario(o.tenantId, usuarioId, rolNuevo, actorDe(actor), undefined, decision)), tenantId: o.tenantId };
 }
 
-export async function darDeBajaDesdeAdmin(usuarioId: string, actor: ActorAdmin) {
+export async function darDeBajaDesdeAdmin(usuarioId: string, actor: ActorAdmin, decision?: DecisionIntegraciones) {
   const o = await objetivoDeGestion(usuarioId);
-  return desactivarUsuario(o.tenantId, usuarioId, actorDe(actor));
+  return desactivarUsuario(o.tenantId, usuarioId, actorDe(actor), decision);
 }
 
 export async function reactivarDesdeAdmin(usuarioId: string, actor: ActorAdmin) {

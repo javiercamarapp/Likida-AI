@@ -92,4 +92,8 @@ describe('las tareas del asistente', () => {
     expect(html).toContain('No pude leer las tareas abiertas');
     expect(html).not.toContain('No hay tareas abiertas');
   });
+  it('F124: si hay más tareas de las que se pintan, lo dice', () => {
+    expect(renderToStaticMarkup(<TareasAbiertas tareas={t} hayMas accion={null} ocultos={{}} />)).toContain('Hay más tareas abiertas');
+    expect(renderToStaticMarkup(<TareasAbiertas tareas={t} accion={null} ocultos={{}} />)).not.toContain('Hay más tareas abiertas');
+  });
 });

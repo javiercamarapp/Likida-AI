@@ -1,3 +1,4 @@
+import { celdaCsvSegura } from '@/lib/csv_seguro';
 import type { FacturaSaasFila } from './transferencia';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -18,13 +19,10 @@ export const ENCABEZADOS_CSV_FACTURAS = [
   'Referencia de pago', 'Referencia del banco', 'Pagada en', 'Conciliada en', 'UUID del CFDI', 'Timbrada en', 'CFDI cancelado en', 'Observación',
 ] as const;
 
-const PELIGROSAS = /^[=+\-@\t\r]/;
-
 export function celdaCsv(valor: string | number | null | undefined): string {
   if (valor === null || valor === undefined) return '';
-  let s = typeof valor === 'number' ? (Number.isFinite(valor) ? valor.toFixed(2) : '') : String(valor);
-  if (typeof valor === 'string' && PELIGROSAS.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor.toFixed(2) : '';
+  return celdaCsvSegura(valor);
 }
 
 function observacion(f: FacturaSaasFila): string {

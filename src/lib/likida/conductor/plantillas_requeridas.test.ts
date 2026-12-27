@@ -76,8 +76,8 @@ describe('compararConAprobadas y la lista copiable', () => {
 
   it('cada plantilla del catálogo declara su estado en Meta, y no sobra ninguna', () => {
     expect(Object.keys(ESTADO_PROVEEDOR).sort()).toEqual(CATALOGO_PLANTILLAS.map((p) => p.nombre).sort());
-    expect(APROBADAS).toHaveLength(47);
-    expect(CATALOGO_PLANTILLAS.filter((p) => estadoEnProveedor(p.nombre) !== 'aprobada').map((p) => p.nombre).sort()).toEqual(['conductor_como_descarga_v1', 'conductor_rampa_descarga_v1']);
+    expect(APROBADAS).toHaveLength(49);
+    expect(CATALOGO_PLANTILLAS.filter((p) => estadoEnProveedor(p.nombre) !== 'aprobada').map((p) => p.nombre).sort()).toEqual([]);
     expect(estadoEnProveedor('una_que_no_existe')).toBe('no_enviada');
   });
 

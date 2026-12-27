@@ -65,6 +65,22 @@ describe('lo que sube el proveedor entra por la ingesta común', () => {
     const m = mundo();
     expect(await subir(m, ['x.pdf', pdf('nada útil')])).toEqual(['en_revision']);
   });
+  it('un PDF que no se abrió por peso o por no poder medirse se guarda para una persona; el inseguro no entra', async () => {
+    for (const [motivo, esperado, filas] of [['pesado', 'en_revision', 1], ['sin_medir', 'en_revision', 1], ['inseguro', 'ilegible', 0]] as const) {
+      const m = mundo();
+      m.deps.pdf.leerTexto = (async () => ({ ok: false, motivo })) as never;
+      expect(await subir(m, ['x.pdf', pdf('x')]), motivo).toEqual([esperado]);
+      expect(m.recepciones, motivo).toHaveLength(filas);
+    }
+  });
+  it('un segundo XML suyo con datos distintos no se cuenta como «ya la teníamos»', async () => {
+    const m = mundo([{ uuid: U1, rfc: MIO }]);
+    const leer = m.deps.repo.facturaPorUuid;
+    m.completar.mockResolvedValue('sin_cambio' as never);
+    expect(await subir(m, ['a.xml', xml(U1)])).toEqual(['ya_estaba']);
+    m.deps.repo.facturaPorUuid = async (t, u) => { const f = await leer(t, u); return f && { ...f, xmlConflicto: 'NOTA INTERNA' }; };
+    expect(await subir(m, ['b.xml', xml(U1, MIO, 'TipoDeComprobante="I" Moneda="MXN"')])).toEqual(['datos_distintos']);
+  });
   it('el mismo archivo dos veces en un envío se dice, no se duplica', async () => {
     const m = mundo();
     expect(await subir(m, ['a.xml', xml(U1)], ['b.xml', xml(U1)])).toEqual(['recibida', 'ya_estaba']);

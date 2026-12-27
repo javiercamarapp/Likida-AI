@@ -30,9 +30,11 @@ const db = vi.hoisted(() => ({
 }));
 
 function prospectoBuilder() {
+  let porReserva = false;
   const b = {
+    overlaps: () => { porReserva = true; return b; },
     select: () => b, eq: () => b, is: () => b, limit: () => b,
-    then: (resolve: (v: unknown) => unknown) => resolve({ data: db.prospectos, error: null }),
+    then: (resolve: (v: unknown) => unknown) => resolve({ data: porReserva ? [] : db.prospectos, error: null }),
   };
   return b;
 }

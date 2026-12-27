@@ -389,6 +389,40 @@ describe('cambiarEstadoProspecto', () => {
     expect(up.eq).toContainEqual(['estado', actual]);
   });
 
+  it('F112: pasar a «cita» confirma la reserva anotada y la liga; la revisión queda hecha', async () => {
+    respuestas.set('prospecto', [
+      { data: { id: P1, estado: 'contactado', cita_por_confirmar: { reserva: 'uid:B', aliases: ['uid:B', 'id:2'], inicio: null } }, error: null },
+      { data: [{ id: P1 }], error: null },
+    ]);
+    await cambiarEstadoProspecto(P1, 'appointment');
+    expect(de('prospecto', 'update')[0].payload).toMatchObject({
+      calcom_booking_id: 'uid:B', calcom_booking_aliases: ['uid:B', 'id:2'], cita_por_confirmar: null, por_revisar: null,
+    });
+  });
+
+  it('F112: «contactado» conserva la reserva anotada (un prospecto nuevo pasa por ahí antes de «cita») y no la liga', async () => {
+    respuestas.set('prospecto', [
+      { data: { id: P1, estado: 'nuevo', cita_por_confirmar: { reserva: 'uid:B', aliases: ['uid:B'] } }, error: null },
+      { data: [{ id: P1 }], error: null },
+    ]);
+    await cambiarEstadoProspecto(P1, 'contactado');
+    const fila = de('prospecto', 'update')[0].payload as Record<string, unknown>;
+    expect(fila).not.toHaveProperty('calcom_booking_id');
+    expect(fila).not.toHaveProperty('cita_por_confirmar');
+    expect(fila).toMatchObject({ por_revisar: null });
+  });
+
+  it('F112: darlo por perdido descarta la reserva anotada sin ligarla', async () => {
+    respuestas.set('prospecto', [
+      { data: { id: P1, estado: 'contactado', cita_por_confirmar: { reserva: 'uid:B', aliases: ['uid:B'] } }, error: null },
+      { data: [{ id: P1 }], error: null },
+    ]);
+    await cambiarEstadoProspecto(P1, 'lost');
+    const fila = de('prospecto', 'update')[0].payload as Record<string, unknown>;
+    expect(fila).not.toHaveProperty('calcom_booking_id');
+    expect(fila).toMatchObject({ cita_por_confirmar: null });
+  });
+
   it('a un destino no-cerrado, cerrado_en viaja null — nunca queda fecha falsa', async () => {
     respuestas.set('prospecto', [
       { data: { id: P1, estado: 'nuevo' }, error: null },
@@ -592,15 +626,54 @@ describe('c5-7 — el dedup de crearProspecto: la misma empresa no abre dos hilo
     correo: 'contacto@dup.mx', ciudad: null, vacante: null, notas: null, vendedorId: null,
   };
 
-  it('con un prospecto existente por CORREO, la fila nueva nace marcada duplicado_de', async () => {
+  it('con un prospecto existente por CORREO, la captura del EQUIPO nace marcada duplicado_de', async () => {
     respuestas.set('prospecto', [
-      { data: [{ id: 'pr-original' }], error: null },       // dedup por correo: lo encuentra
+      { data: [{ id: 'pr-original', fuente: 'censo' }], error: null }, // dedup por correo: lo encuentra
       { data: { id: 'pr-nuevo' }, error: null },            // el insert
     ]);
-    const id = await crearProspecto(VALIDO, 'landing');
+    const id = await crearProspecto(VALIDO, 'manual');
     expect(id).toBe('pr-nuevo');
     const insert = llamadas.find((l) => l.tabla === 'prospecto' && l.op === 'insert');
     expect(insert?.payload).toMatchObject({ duplicado_de: 'pr-original' });
+  });
+
+  const insertado = () => llamadas.find((l) => l.tabla === 'prospecto' && l.op === 'insert')?.payload as Record<string, unknown>;
+
+  it('F68: un envío PÚBLICO con el correo de otro prospecto queda visible y por revisar, no oculto', async () => {
+    respuestas.set('prospecto', [
+      { data: [{ id: 'pr-original', fuente: 'censo' }], error: null },
+      { data: { id: 'pr-nuevo' }, error: null },
+    ]);
+    await crearProspecto(VALIDO, 'landing');
+    expect(insertado()).toMatchObject({ duplicado_de: null, por_revisar: 'repetido', coincide_con: 'pr-original' });
+    expect(String(insertado().notas)).toContain('POR REVISAR');
+  });
+
+  it('F68: una fila anónima previa no esconde la captura del equipo', async () => {
+    respuestas.set('prospecto', [
+      { data: [{ id: 'pr-anonima', fuente: 'landing' }], error: null },
+      { data: { id: 'pr-nuevo' }, error: null },
+    ]);
+    await crearProspecto(VALIDO, 'manual');
+    expect(insertado()).toMatchObject({ duplicado_de: null, por_revisar: 'repetido', coincide_con: 'pr-anonima' });
+  });
+
+  it('F68: el mismo nombre de empresa desde el formulario tampoco oculta', async () => {
+    respuestas.set('prospecto', [
+      { data: [], error: null },
+      { data: [{ id: 'pr-anonima', fuente: 'landing' }, { id: 'pr-censo', fuente: 'censo' }], error: null },
+      { data: { id: 'pr-nuevo' }, error: null },
+    ]);
+    await crearProspecto(VALIDO, 'landing');
+    expect(insertado()).toMatchObject({ duplicado_de: null, por_revisar: 'empresa_repetida', coincide_con: 'pr-censo' });
+  });
+
+  it('el motivo que decidió la ruta pública manda, aunque no haya coincidencia', async () => {
+    respuestas.set('prospecto', [
+      { data: [], error: null }, { data: [], error: null }, { data: { id: 'pr-nuevo' }, error: null },
+    ]);
+    await crearProspecto(VALIDO, 'landing', null, 'sobre_cupo');
+    expect(insertado()).toMatchObject({ duplicado_de: null, por_revisar: 'sobre_cupo', coincide_con: null });
   });
 
   it('sin coincidencia por correo NI empresa, entra limpio (duplicado_de null)', async () => {

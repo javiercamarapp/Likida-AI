@@ -110,6 +110,8 @@ export const ui_comun = {
   'vend.vacante': 'Vacante',
   'vend.vendedor': 'Vendedor',
   'vend.sin_asignar': 'Sin asignar',
+  'vend.cita_por_confirmar': 'Cita por confirmar',
+  'vend.cita_por_confirmar_nota': 'Reservó alguien con este correo, sin verificar. Confírmala con la persona y mueve la ficha a cita.',
   'vend.sin_dato': 'sin dato',
   'vend.mover_a': 'Mover a',
   'vend.movido': 'Etapa actualizada.',

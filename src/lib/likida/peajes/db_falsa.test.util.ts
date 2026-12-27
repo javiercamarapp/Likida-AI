@@ -36,6 +36,16 @@ export function crearDbFalsa(
   rpcs: Record<string, (args: Record<string, unknown>) => RpcResultado> = {},
 ): DbFalsa {
   const tablas: Record<string, Fila[]> = Object.fromEntries(Object.entries(inicial).map(([k, v]) => [k, v.map((f) => ({ ...f }))]));
+  // La subida del panel reclama SU archivo (1057). Mismo contrato que la función SQL, para que cada prueba no lo repita.
+  rpcs = {
+    peaje_archivo_reclamar_propio: (args) => (tablas.peaje_ingesta_archivo ?? [])
+      .filter((x) => x.id === args.p_archivo && x.tenant_id === args.p_tenant && x.estado === 'pendiente' && x.contenido != null)
+      .map((x) => {
+        Object.assign(x, { estado: 'procesando', reclamo: `propio-${String(x.id)}-${++secuencia}`, intentos: Number(x.intentos ?? 0) + 1, reclamado_hasta: new Date(Date.now() + 300_000).toISOString() });
+        return { ...x };
+      }),
+    ...rpcs,
+  };
   const llamadas: Llamada[] = [];
   const fallos = new Map<string, string>();
   const codigos = new Map<string, string>();

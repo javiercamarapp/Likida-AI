@@ -43,6 +43,8 @@ export interface FilaAnalisis {
   grupo: GrupoCuadre; extraordinaria: boolean;
   /** 1040: una persona la canceló. No entra en ninguna suma: se cuenta aparte. */
   cancelada?: boolean;
+  /** El ordinal guardado de la corrección (0 = original). Ausente = se mira la clave. */
+  correccionN?: number;
   claveExterna: string; operadorId: string; operador: string | null; tipo: string | null; fecha: string; neto: number; moneda: string;
   conceptos: Array<{ tipo: string; descripcion: string; monto: number }>;
   /** Día de México en que Likida la recibió y el texto de la retención: solo los pide el chat. */
@@ -61,10 +63,10 @@ export interface Analisis {
 const centavos = (x: number) => Math.round(x * 100) / 100;
 
 /** De cada bitácora, solo su última corrección. */
-export function sinReemplazadas<T extends { claveExterna: string }>(filas: readonly T[]): T[] {
+export function sinReemplazadas<T extends { claveExterna: string; correccionN?: number }>(filas: readonly T[]): T[] {
   const ultima = new Map<string, { r: number; f: T }>();
   for (const f of filas) {
-    const m = /^(.*)-R(\d+)$/.exec(f.claveExterna);
+    const m = f.correccionN === 0 ? null : /^(.*)-R(\d+)$/.exec(f.claveExterna);
     const [base, r] = m ? [m[1], Number(m[2])] : [f.claveExterna, 0];
     const previa = ultima.get(base);
     if (!previa || r > previa.r) ultima.set(base, { r, f });

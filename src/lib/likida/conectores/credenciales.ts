@@ -135,6 +135,10 @@ function validarServidorSql(conectorId: string, valores: Record<string, string>)
   if (conectorId !== PROVEEDOR_TABLA_PROPIA || (valores.modo ?? '').trim() !== 'sql_solo_lectura') return;
   const cfg = leerConfigTablaPropia(valores);
   if (!cfg.ok) throw datoInvalido('credenciales.la_configuracion_sql_no_es', { motivo: cfg.motivo });
+  // Una credencial NUEVA sin verificar el certificado debe decir cuál es el del servidor; las ya guardadas sin huella siguen leyendo, con aviso.
+  if (cfg.config.modo === 'sql_solo_lectura' && cfg.config.conexion.ssl === 'sin_verificar' && !cfg.config.conexion.huellas) {
+    throw datoInvalido('credenciales.la_configuracion_sql_no_es', { motivo: '«sin_verificar» necesita la huella SHA-256 del certificado de tu servidor (sql_huella); la otra opción es «verificar» con tu CA en sql_ca' });
+  }
   if (cfg.config.modo === 'sql_solo_lectura' && hostNoPublico(cfg.config.conexion.host)) {
     throw datoInvalido('credenciales.el_campo_sql_host_apunta', { host: cfg.config.conexion.host });
   }

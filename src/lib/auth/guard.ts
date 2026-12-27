@@ -28,6 +28,7 @@ import { leerSeleccionFlota } from './admin-context';
 import { mfaSuperadminObligatorio } from './mfa';
 import { veredictoMfaDeSesion } from './superadmin-mfa';
 import { veredictoStepUp } from './stepup';
+import { areaDeRuta } from './visibilidad';
 import { logger } from '@/lib/logger';
 import { registrarMfaFallido, registrarPaginaNegada } from '@/lib/seguridad/registro_acceso';
 import { getSessionTenant, type SessionTenant } from './session';
@@ -68,12 +69,23 @@ async function exigirMfaSuperadmin(destino: string): Promise<void> {
 
 
 /**
- * F9 (CT-SEG-05): MFA con tope de sesión para dueño y contador. Apagado por omisión (decisión D8): con la palanca apagada no hace
- * ninguna llamada. Mi perfil queda exento (ahí se inscribe y verifica el factor). Mismo rebote y vocabulario que el del superadmin.
+ * F40: ¿esta pantalla enseña dinero o administra accesos? Se declara lo que NO lo es (el área `operacion`), así que una ruta nueva o
+ * dinámica —el detalle de una liquidación— queda del lado sensible. El Resumen es `operacion` en el mapa, pero a quien ve dinero le
+ * pinta dinero, y la guarda solo alcanza a dueño y contador.
  */
-async function exigirMfaTenant(rol: string, destino: string): Promise<void> {
+function alcanceDePantalla(destino: string): 'sensible' | 'panel' {
+  return destino !== '/dashboard' && areaDeRuta(destino) === 'operacion' ? 'panel' : 'sensible';
+}
+
+/**
+ * F9 (CT-SEG-05): MFA con tope de sesión para dueño y contador. Con la palanca D8 lo pide el panel entero; sin ella (F40), solo a quien
+ * ya inscribió su factor y solo en las pantallas sensibles y sus acciones. Mi perfil queda exento (ahí se inscribe y verifica el factor).
+ * Mismo rebote y vocabulario que el del superadmin.
+ */
+async function exigirMfaTenant(s: SessionTenant, destino: string): Promise<void> {
   if (destino.startsWith(RUTA_MFA)) return;
-  const veredicto = await veredictoStepUp(rol);
+  const { rol } = s;
+  const veredicto = await veredictoStepUp(rol, { alcance: alcanceDePantalla(destino), factorInscrito: s.factorInscrito });
   if (veredicto === 'ok') return;
   logger.warn('mfa.escalonado_exigido', { veredicto, destino, rol });
   await esperarRegistro(registrarMfaFallido({ veredicto, destino, via: 'pagina' }));
@@ -115,7 +127,7 @@ export async function requireSessionTenant(
   const destinoCompleto = querystring ? `${destino}${querystring}` : destino;
   if (!s) redirect(`/login?next=${encodeURIComponent(destinoCompleto)}`);
   if (s.rol === 'superadmin') await exigirMfaSuperadmin(destino);
-  else await exigirMfaTenant(s.rol, destino);
+  else await exigirMfaTenant(s, destino);
   if (!s.tenantId) {
     if (s.rol === 'superadmin') {
       // "Ver como" (previsualización auditada): la base sigue siendo la demo

@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { campoDoc, campoMercancia, extraccionVacia, MAX_MERCANCIAS, type CampoDoc, type CampoValor, type Extraccion } from './campos';
 import { ESTADOS_SAT } from './catalogos';
 import { esHojaIgnorada, esLibroPlantillaTms, llaveHoja } from './contenido';
-import { exigirZipAcotado } from './zip_seguro';
+import { leerLibroSeguro } from '@/lib/archivos/libro_seguro';
 import { normalizarIdDestino, normalizarNumero, normalizarValor, limpiarTexto } from './normalizar';
 import { campoDestino, campoOrigen, MAX_DESTINOS } from './plantilla_tms';
 import { LAYOUT_NORMAL, LAYOUT_NUEVA, MAX_DESTINOS_NUEVA, MAX_ORIGENES_NUEVA, type LayoutPlantilla, type TablaLayout } from './plantilla_tms.layout';
@@ -28,6 +28,8 @@ import { LAYOUT_NORMAL, LAYOUT_NUEVA, MAX_DESTINOS_NUEVA, MAX_ORIGENES_NUEVA, ty
 /** Confianza de un valor leído de celda fija (igual que un perfil, `CONF_PERFIL` en perfiles.ts). */
 const CONF_PLANTILLA = 0.97;
 const TOPE_FILAS = 2000;
+/** Ningún campo de la plantilla guarda más de 300 caracteres: el resto de una celda desmedida no se recorre. */
+const MAX_CARACTERES_CELDA = 1_000;
 
 const llave = llaveHoja;
 
@@ -57,7 +59,7 @@ function celda(ws: XLSX.WorkSheet | undefined, coord: string): Crudo | null {
   if (typeof c.v === 'number') return Number.isFinite(c.v) ? c.v : null;
   if (typeof c.v === 'boolean') return c.v ? 'SI' : 'NO';
   if (c.v instanceof Date) return null;
-  const t = String(c.v).trim();
+  const t = String(c.v).slice(0, MAX_CARACTERES_CELDA).trim();
   return t === '' ? null : t;
 }
 
@@ -144,7 +146,7 @@ function leerDestinos(ws: XLSX.WorkSheet, filaDest: number, tDest: TablaLayout, 
  */
 export function leerPlantillaTms(bytes: Uint8Array): LecturaPlantillaTms | null {
   let libro: XLSX.WorkBook;
-  try { exigirZipAcotado(bytes); libro = XLSX.read(bytes, { type: 'array', cellDates: false, cellFormula: false, cellHTML: false, cellStyles: false, sheetRows: TOPE_FILAS + 1 }); }
+  try { libro = leerLibroSeguro(bytes, { cellDates: false, cellStyles: false, sheetRows: TOPE_FILAS + 1, formatos: ['xlsx', 'xls'] }).libro; }
   catch { return null; }
   const nombres = libro.SheetNames;
   if (esLibroPlantillaNueva(nombres)) return leerPlantillaNueva(libro);
@@ -233,7 +235,7 @@ function idFiscalODestino(rd: XLSX.WorkSheet, fila: number, i: number, crudo: Cr
 
 /** «OR000002» / «DE000002» → 2. Cualquier otra cosa → null. */
 function posicionDeId(crudo: Crudo, prefijo: 'OR' | 'DE'): number | null {
-  const m = new RegExp(`^${prefijo}0*(\\d+)$`, 'i').exec(String(crudo).trim());
+  const m = new RegExp(`^${prefijo}(\\d{1,20})$`, 'i').exec(String(crudo).trim());
   return m ? Number(m[1]) : null;
 }
 

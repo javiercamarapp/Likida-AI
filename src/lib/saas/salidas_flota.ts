@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '@/lib/likida/presupuesto';
 import { variantesTelefono } from '@/lib/likida/telefono_variantes';
 import { logger } from '@/lib/logger';
+import { flotaQueEnvia } from './flota_que_envia';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LA PAUSA FRENA TODAS LAS SALIDAS (F20, parte a).
@@ -112,31 +113,35 @@ export async function salidasPermitidas(tenantId: string | null | undefined): Pr
 }
 
 /**
- * El veredicto para un mensaje a un TELÉFONO: se resuelve a qué flota(s) pertenece (operador o usuario de oficina).
+ * El veredicto para un mensaje a un TELÉFONO.
+ *  · Si se sabe qué flota envía (`tenantId`, o la de `conFlotaQueEnvia`), decide SU plan y nada más.
+ *  · Si no, se resuelve a qué flota(s) pertenece hoy: solo registros ACTIVOS de operador o de oficina. Una baja en otra flota no cuenta.
  *  · Teléfono que no es de ninguna flota (equipo de Likida, prospecto): SALE; no pertenece a un plan que frenar.
- *  · Si pertenece a varias flotas, basta que UNA esté frenada para frenar (conservador: es un dato ambiguo).
+ *  · Con varias flotas activas se frena solo si TODAS están frenadas: una pausada no calla a la que sí tiene servicio.
  *  · Si no se puede resolver el dueño, NO sale.
  */
-export async function veredictoSalidasHaciaTelefono(telefono: string): Promise<VeredictoSalidas> {
+export async function veredictoSalidasHaciaTelefono(telefono: string, tenantId?: string | null): Promise<VeredictoSalidas> {
+  const envia = tenantId ?? flotaQueEnvia();
+  if (envia) return veredictoSalidasDeFlota(envia);
   const llave = telefono.replace(/[^\d]/g, '');
   const hit = cacheTelefono.get(llave);
   if (hit && Date.now() - hit.t < TTL_MS) return hit.v;
   try {
     const variantes = variantesTelefono(telefono);
     const [op, us] = await Promise.all([
-      acotada(supabaseAdmin().from('operador').select('tenant_id').in('telefono', variantes).order('id').limit(20), 'salidas_flota.operador'),
-      acotada(supabaseAdmin().from('app_user').select('tenant_id').in('telefono', variantes).order('id').limit(20), 'salidas_flota.app_user'),
+      acotada(supabaseAdmin().from('operador').select('tenant_id, activo').in('telefono', variantes).order('activo', { ascending: false }).order('id').limit(50), 'salidas_flota.operador'),
+      acotada(supabaseAdmin().from('app_user').select('tenant_id, activo').in('telefono', variantes).order('activo', { ascending: false }).order('id').limit(50), 'salidas_flota.app_user'),
     ]);
     if (op.error) throw new Error(op.error.message);
     if (us.error) throw new Error(us.error.message);
     const tenants = new Set<string>();
-    for (const f of [...(op.data ?? []), ...(us.data ?? [])] as Array<{ tenant_id?: string | null }>) {
-      if (f.tenant_id) tenants.add(f.tenant_id);
+    for (const f of [...(op.data ?? []), ...(us.data ?? [])] as Array<{ tenant_id?: string | null; activo?: boolean | null }>) {
+      if (f.tenant_id && f.activo !== false) tenants.add(f.tenant_id);
     }
     let v: VeredictoSalidas = { salen: true, estado: 'libre' };
     for (const t of tenants) {
-      const vt = await veredictoSalidasDeFlota(t);
-      if (!vt.salen) { v = vt; break; }
+      v = await veredictoSalidasDeFlota(t);
+      if (v.salen) break;
     }
     if (v.estado !== 'ilegible') recordar(cacheTelefono, llave, v);
     return v;

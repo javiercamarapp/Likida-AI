@@ -218,3 +218,14 @@ describe('fuera de totales (mig. 1040)', () => {
     expect(log.eventos).toEqual([]);
   });
 });
+
+describe('hayCorreccionSiguiente: solo cuenta lo guardado como corrección', () => {
+  it.each([[1, true], [0, false]])('correccion_n = %i ⇒ %s', async (correccionN, esperado) => {
+    vi.resetModules();
+    vi.doMock('./repo', async (o) => ({ ...(await o<typeof import('./repo')>()), buscarPorClave: async () => ({ id: 'liq-9' }) }));
+    vi.doMock('./repo_correo', async (o) => ({ ...(await o<typeof import('./repo_correo')>()), leerDesglose: async () => ({ ok: true, valor: { correccionN } }) }));
+    const { hayCorreccionSiguiente } = await import('./liberar_envio');
+    expect(await hayCorreccionSiguiente('t', 'BIT-T1-9')).toBe(esperado);
+    vi.doUnmock('./repo'); vi.doUnmock('./repo_correo');
+  });
+});

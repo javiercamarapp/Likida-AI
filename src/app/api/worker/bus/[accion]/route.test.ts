@@ -97,6 +97,13 @@ describe('POST /api/worker/bus/[accion]', () => {
     expect(j.mediaPath).toBe('piezas/reel-1/.._.._etc_passwd');
   });
 
+  it.each(['%2e%2e/%2e%2e/otro', '%2E%2E/x', '../x', 'a/../b', './a', 'a//b', '/a', 'a?b', 'a#b', 'a\\b', 'a\nb'])(
+    'pieza: una carpeta que cambia la ruta (%j) es 400 y no guarda nada', async (carpeta) => {
+      const r = await pedir('pieza', { rutina: 'marketing', carpeta, mediaBase64: Buffer.from('x').toString('base64') });
+      expect(r.status).toBe(400);
+      expect(escrituras).toHaveLength(0);
+    });
+
   it('A37-S12-06: re-subir con otro copy una pieza ya aprobada la devuelve a pendiente y limpia la firma', async () => {
     filasSelect = [{ id: 'p1', estado: 'aprobada', copy_md: 'copy viejo', media_path: null }];
     await pedir('pieza', { rutina: 'marketing', carpeta: 'reel-9', titulo: 'R', tipo: 'copy', copyMd: 'copy NUEVO' });

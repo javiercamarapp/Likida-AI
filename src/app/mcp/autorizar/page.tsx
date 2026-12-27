@@ -290,7 +290,7 @@ export default async function Autorizar({
       </ul>
       {uno(sp.error) === 'falta_confirmacion' ? (
         <p role="alert" className="acceso-nota"><strong>
-          {t('mcp.consent.dominio_no_coincide')}
+          {destino.loopback ? t('mcp.consent.frase_no_coincide') : t('mcp.consent.dominio_no_coincide')}
         </strong></p>
       ) : null}
       <div className="acceso-nota" role="note">
@@ -298,7 +298,7 @@ export default async function Autorizar({
           {rico(t('mcp.consent.entrega', { host: destino.host, propia: destino.loopback ? t('mcp.consent.propia_maquina') : '' }), { strong: (c) => <strong>{c}</strong> })}
         </p>
         <p className="muted sm">
-          {destino.conocido ? t('mcp.consent.conocido') : t('mcp.consent.no_verificado')}
+          {destino.loopback ? t('mcp.consent.loopback') : destino.conocido ? t('mcp.consent.conocido') : t('mcp.consent.no_verificado')}
         </p>
       </div>
       <p className="muted sm">
@@ -313,7 +313,7 @@ export default async function Autorizar({
         {reforzada ? (
           <label className="fld">
             <span>
-              {rico(t('mcp.consent.reforzada', { dominio: destino.hostname }), { strong: (c) => <strong>{c}</strong> })}
+              {rico(destino.loopback ? t('mcp.consent.reforzada_loopback') : t('mcp.consent.reforzada', { dominio: destino.hostname }), { strong: (c) => <strong>{c}</strong> })}
             </span>
             <input
               name="confirmacion" type="text" autoComplete="off" spellCheck={false}

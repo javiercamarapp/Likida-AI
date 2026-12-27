@@ -1,5 +1,6 @@
 import { logger } from '@/lib/logger';
 import type { SenalesWebhookLiq } from '../repo';
+import { esFestivoOficialMx } from '../vigia/turnos';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ALERTAS DEL WEBHOOK DE LIQUIDACIONES DE ENTRADA (POST /v1/liquidaciones-externas/desgloses).
@@ -46,7 +47,7 @@ export function horasHabilesDeSilencio(env: NodeJS.ProcessEnv = process.env): nu
   return Number.isFinite(n) && n >= 1 && n <= 400 ? n : HORAS_HABILES_SILENCIO;
 }
 
-/** PURA. Horas hábiles (lun-vie, 8:00 a 18:00 hora de México) entre dos instantes. No modela feriados. */
+/** PURA. Horas hábiles (lun-vie, 8:00 a 18:00 hora de México) entre dos instantes, sin los descansos obligatorios de ley. */
 export function horasHabilesEntre(desdeMs: number, hastaMs: number): number {
   if (!(hastaMs > desdeMs)) return 0;
   // Se trabaja en «hora de pared de México» desplazando el reloj: los getters UTC del desplazado son la hora local.
@@ -56,7 +57,7 @@ export function horasHabilesEntre(desdeMs: number, hastaMs: number): number {
   const dia = new Date(d0); dia.setUTCHours(0, 0, 0, 0);
   for (let t = dia.getTime(); t < h0; t += 86_400_000) {
     const sem = new Date(t).getUTCDay();
-    if (sem === 0 || sem === 6) continue;
+    if (sem === 0 || sem === 6 || esFestivoOficialMx(new Date(t).toISOString().slice(0, 10))) continue;
     const abre = t + HORA_ABRE * 3_600_000;
     const cierra = t + HORA_CIERRA * 3_600_000;
     const ini = Math.max(abre, d0);

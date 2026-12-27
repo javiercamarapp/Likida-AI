@@ -186,6 +186,8 @@ export default async function SuscripcionPage({
         return { error: tr('suscripcion.page.elPlanTodaviaNo', { nombre: p.nombre }) };
       }
       const s = await getSuscripcion(t);
+      // F111: la pausa la pone Likida y solo Likida la levanta; contratar otro plan no puede ser la puerta de atrás.
+      if (s?.estado === 'pausada') return { error: tr('suscripcion.page.pausadaNoSeContrata') };
       const r2 = await cambiarPlan({
         priceId: p.stripePriceId,
         tenantId: t,

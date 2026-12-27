@@ -139,11 +139,13 @@ PostgreSQL, **solo** desde vistas que él crea. Código: `tabla_propia/sql.ts` (
 1. `afirmarSelectSeguro` sobre el texto y resolución del host: toda dirección debe ser pública (guardián compartido con SFTP,
    `esIpPublica`); el socket va contra la IP ya validada.
 2. TLS siempre. `sql_ssl=verificar` (por omisión) verifica el certificado y el nombre; con `sql_ca` (certificado de la CA del
-   cliente, PEM) se verifica contra ESA CA; `sin_verificar` equivale a `sslmode=require` (cifra, no verifica). Si el servidor no
+   cliente, PEM) se verifica contra ESA CA; `sin_verificar` acepta un certificado propio, pero solo
+   el de la huella SHA-256 capturada en `sql_huella` (obligatoria al guardar; se comprueba antes de mandar la contraseña). Una credencial
+   guardada antes de existir ese campo sigue leyendo, con aviso en la prueba y sin entregar nunca la contraseña en claro. Si el servidor no
    ofrece TLS no se conecta: no hay retroceso a texto claro.
 3. `begin` → `set transaction read only` → `statement_timeout`, `idle_in_transaction_session_timeout` y `TimeZone` locales.
 4. El `SELECT` (con `LIMIT`) se abre como cursor del servidor y se trae en lotes de 1,000 con tope de **200,000 filas** y **32 MB**:
-   se corta mientras trae, no después de cargarlo todo en memoria.
+   se corta mientras trae, contando en el socket (bytes y filas), aunque el servidor conteste más de lo pedido.
 5. `rollback` y cierre del cliente (`finally`).
 
 **Errores** (frases fijas, jamás el texto del driver ni secretos): `credencial` (usuario o contraseña, o sin permiso sobre la vista),

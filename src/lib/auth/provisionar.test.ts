@@ -6,7 +6,9 @@ const generateLink = vi.fn();
 const getUserById = vi.fn();
 const insert = vi.fn();
 const maybeSingle = vi.fn();
-const eq = vi.fn(() => ({ maybeSingle }));
+// La lectura de `operador` (¿el número ya es de un chofer activo de esta flota?) termina en `limit`; la de `app_user`, en `maybeSingle`.
+const limit = vi.fn();
+const eq: ReturnType<typeof vi.fn> = vi.fn(() => ({ maybeSingle, eq, in: () => ({ order: () => ({ limit }) }) }));
 const select = vi.fn(() => ({ eq }));
 const from = vi.fn(() => ({ insert, select }));
 vi.mock('@/lib/supabase/admin', () => ({
@@ -31,6 +33,8 @@ describe('provisionarUsuario', () => {
   beforeEach(() => {
     createUser.mockReset();
     deleteUser.mockReset();
+    limit.mockReset();
+    limit.mockResolvedValue({ data: [], error: null });
     deleteUser.mockResolvedValue({ data: {}, error: null });
     generateLink.mockReset();
     getUserById.mockReset();
@@ -196,6 +200,26 @@ describe('provisionarUsuario', () => {
         adoptado({ id: 'u-x', email_confirmed_at: '2026-10-01T00:00:00Z' });
         await rechaza();
       });
+      // F141: adoptarla no se puede, pero dejarla ahí hacía que la invitación no surtiera efecto nunca.
+      it('una cuenta previa sin acceso y no comprobada se RETIRA y se crea otra; con aviso a nivel de alerta', async () => {
+        adoptado({ id: 'u-x', created_at: '2026-01-01T00:00:00Z', email_confirmed_at: null, identities: [{ provider: 'email' }] });
+        createUser.mockResolvedValueOnce({ data: { user: null }, error: new Error('User already registered') })
+          .mockResolvedValueOnce({ data: { user: { id: 'u-nuevo' } }, error: null });
+        expect(await provisionarUsuario('t-1', 'victima@flotademo.mx', 'V', 'flota_admin')).toEqual({ userId: 'u-nuevo' });
+        expect(deleteUser.mock.calls).toEqual([['u-x']]);
+        expect(insert).toHaveBeenCalledWith(expect.objectContaining({ id: 'u-nuevo' }));
+        expect(logger.error).toHaveBeenCalledWith('provisionar.huerfano_no_adoptado', expect.objectContaining({ userId: 'u-x' }));
+      });
+      it('si es de hace un momento no se toca: puede ser otra invitación a medias', async () => {
+        adoptado({ id: 'u-x', created_at: new Date().toISOString(), email_confirmed_at: '2026-10-01T00:00:00Z', identities: [{ provider: 'email' }] });
+        await rechaza();
+      });
+      it('si no se pudo retirar, conserva el error y no enlaza nada', async () => {
+        adoptado({ id: 'u-x', created_at: '2026-01-01T00:00:00Z', identities: [{ provider: 'email' }] });
+        deleteUser.mockResolvedValueOnce({ data: null, error: { message: 'auth caído' } });
+        await expect(provisionarUsuario('t-1', 'victima@flotademo.mx', 'V', 'flota_admin')).rejects.toThrow('User already registered');
+        expect(insert).not.toHaveBeenCalled();
+      });
       it('rechaza (fail-closed) si no se puede leer el usuario', async () => {
         adoptado(null, { message: 'caído' });
         await rechaza();
@@ -249,12 +273,27 @@ describe('provisionarUsuario', () => {
   it('el teléfono se normaliza como el del operador: 10 dígitos ganan la lada 52', async () => {
     createUser.mockResolvedValue({ data: { user: { id: 'u-5' } }, error: null });
     await provisionarUsuario('t-1', 'duenio@flotademo.mx', 'Pía', 'flota_admin', '477 123 45 67');
-    const fila = insert.mock.calls[0][0] as { telefono: string };
+    // F37 (1049): el número espera a su titular; todavía no identifica a nadie.
+    expect(insert.mock.calls[0][0]).toMatchObject({ telefono: null, telefono_pendiente_en: expect.any(String), telefono_rechazado_en: null });
+    const fila = { telefono: (insert.mock.calls[0][0] as { telefono_pendiente: string }).telefono_pendiente };
     // La forma canónica es la de destinatarioWhatsApp — la que el matcher de
     // oficina sabe volver a encontrar. Lo que se fija: dígitos y lada, sin
     // separadores.
     expect(fila.telefono).toMatch(/^52\d{10}$/);
     expect(fila.telefono).toContain('4771234567');
+  });
+
+  it('F37: solo entra directo si ya es el número de un chofer activo de la MISMA flota; si aun así choca, queda por confirmar sin decirlo', async () => {
+    createUser.mockResolvedValue({ data: { user: { id: 'u-6' } }, error: null });
+    limit.mockResolvedValue({ data: [{ id: 'op-1' }], error: null });
+    await provisionarUsuario('t-1', 'duenio@flotademo.mx', 'Pía', 'flota_admin', '477 123 45 67');
+    expect(eq).toHaveBeenCalledWith('tenant_id', 't-1');
+    expect(insert.mock.calls[0][0]).toMatchObject({ telefono: '524771234567' });
+    insert.mockReset();
+    insert.mockResolvedValueOnce({ error: { message: 'duplicate key value violates unique constraint "app_user_telefono_uniq"' } }).mockResolvedValueOnce({ error: null });
+    await provisionarUsuario('t-1', 'duenio@flotademo.mx', 'Pía', 'flota_admin', '477 123 45 67');
+    expect(insert.mock.calls[1][0]).toMatchObject({ telefono: null, telefono_pendiente: '524771234567' });
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 
   it('un teléfono corto rechaza ANTES de crear el usuario de Auth: nada queda a medias', async () => {

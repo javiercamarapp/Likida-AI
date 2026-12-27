@@ -7,6 +7,7 @@ import { ventanaDelViaje } from './fecha_dudosa';
 import { getViaje, getGastos, getOperador, getAcumuladoCombustible, getPerfilCrudo } from '../repo';
 import { getConfig } from '../config';
 import { reglaTarjetaRigeParaCierre } from './vigencia_tarjeta';
+import { hallazgosFirmados } from './vigencia_cfdi';
 import { calificaEstimuloPeaje, facilidad15Vigente, tarjetasDeLaEmpresa } from '../perfil/preguntas';
 import { logger } from '@/lib/logger';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -60,9 +61,12 @@ export async function cuadrarDesdeDB(
      *  `created_at`). Si es anterior a la vigencia de `tarjeta_no_empresa`, esa
      *  regla no se aplica: el fail-closed no es retroactivo (A2). Ausente = cierre nuevo. */
     cerradaEn?: string | null;
+    /** Las `diferencias` guardadas de esa liquidación, tal cual: lo que se observó al cerrar no se reabre (`vigencia_cfdi.ts`). */
+    diferenciasFirmadas?: unknown;
   } = {},
 ): Promise<Omit<Liquidacion, 'id' | 'creadaEn'>> {
   const cierreEstricto = opciones.modo === 'cierre';
+  const firmado = hallazgosFirmados(opciones.diferenciasFirmadas);
   const [viaje, gastosDb, config, perfilCrudo] = await Promise.all([
     getViaje(viajeId, tenantId),
     gastosOverride ? Promise.resolve(gastosOverride) : getGastos(viajeId, tenantId),
@@ -230,9 +234,10 @@ export async function cuadrarDesdeDB(
     // P0-6 (no retroactivo, A2: ver vigencia_tarjeta.ts): sin declaración positiva de que las tarjetas son de la empresa, el
     // diésel pagado con tarjeta no acredita litros (el motor lo explica).
     tarjetasEmpresa: reglaTarjetaRigeParaCierre(opciones.cerradaEn) ? tarjetasDeLaEmpresa(perfilCrudo) : true,
+    ...(firmado ? { firmado } : {}),
     lineasEcc: cierreEstricto
       ? await lineasEccParaCuadre(tenantId, gastos)
-      : await lineasEccParaCuadre(tenantId, gastos).catch((e) => {
+      : await lineasEccParaCuadre(tenantId, gastos, firmado !== undefined).catch((e) => {
           logger.warn('desde_db.ecc_no_disponible', { tenant: tenantId, err: e instanceof Error ? e.message : String(e) });
           return [] as LineaEccRef[];
         }),
@@ -276,7 +281,7 @@ export async function cuadrarDesdeDB(
  *  páginas), y si no puede demostrar que trajo TODAS las filas, LANZA
  *  `LecturaIncompleta` en vez de devolver una lectura parcial con cara de
  *  completa. */
-async function lineasEccParaCuadre(tenantId: string, gastos: Gasto[]): Promise<LineaEccRef[]> {
+async function lineasEccParaCuadre(tenantId: string, gastos: Gasto[], yaCerrada = false): Promise<LineaEccRef[]> {
   const fechas = gastos.map((g) => g.fecha?.slice(0, 10)).filter((f): f is string => !!f);
   if (fechas.length === 0) return [];
   const ordenadas = [...fechas].sort();
@@ -289,19 +294,17 @@ async function lineasEccParaCuadre(tenantId: string, gastos: Gasto[]): Promise<L
   const hasta = shift(ordenadas[ordenadas.length - 1], 1);
   const data = await traerTodo<Record<string, unknown>>(
     async (d, h) => {
-      const res = await acotada(
-        supabaseAdmin().from('cfdi_consolidado_linea')
-          .select('fecha, monto, estacion_rfc', conteo(d))
-          .eq('tenant_id', tenantId)
-          .eq('fuente', 'ecc12')
-          .not('estacion_rfc', 'is', null)
-          .gte('fecha', desde)
-          .lte('fecha', hasta)
-          .order('fecha')
-          .order('id')
-          .range(d, h),
-        'desde_db.lineas_ecc',
-      );
+      let q = supabaseAdmin().from('cfdi_consolidado_linea')
+        .select('fecha, monto, estacion_rfc, gasto_id', conteo(d))
+        .eq('tenant_id', tenantId)
+        .eq('fuente', 'ecc12')
+        .not('estacion_rfc', 'is', null)
+        .gte('fecha', desde)
+        .lte('fecha', hasta);
+      // Le quita la deducción a un ticket: solo cuentan las líneas que confirmó la oficina o el SAT (1065), y no las que una
+      // persona ya declaró ajenas a los gastos de la flota. En una cerrada ya se decidió: aquí solo se vuelve a citar la línea.
+      if (!yaCerrada) q = q.eq('confiable', true).neq('estatus', 'sin_match');
+      const res = await acotada(q.order('fecha').order('id').range(d, h), 'desde_db.lineas_ecc');
       // `data: null` sin `error` es un PROTOCOLO ROTO (un `.select()` sin
       // `.single()` siempre trae arreglo del lado de PostgREST) — se convierte
       // en error explícito ANTES de que `traerTodo` lo trague como página
@@ -321,9 +324,10 @@ async function lineasEccParaCuadre(tenantId: string, gastos: Gasto[]): Promise<L
   })) {
     throw new Error('lineas ecc: respuesta inválida');
   }
-  return (data as Array<{ fecha: string; monto: unknown; estacion_rfc: string }>).map((r) => ({
+  return (data as Array<{ fecha: string; monto: unknown; estacion_rfc: string; gasto_id?: string | null }>).map((r) => ({
     fecha: r.fecha,
     monto: Number(r.monto),
     estacionRfc: r.estacion_rfc,
+    ...(r.gasto_id && !yaCerrada ? { gastoId: r.gasto_id } : {}),
   }));
 }

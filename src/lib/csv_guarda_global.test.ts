@@ -59,9 +59,11 @@ describe('barrido: todo serializador de CSV neutraliza fórmulas', () => {
 
   it('encuentra los serializadores conocidos (la prueba no está ciega)', () => {
     const rels = archivos.map((a) => a.rel);
-    for (const esperado of ['lib/likida/export.ts', 'lib/likida/export_configurable.ts', 'lib/csv_seguro.ts', 'lib/likida/carta_porte_docs/multiembarque.ts', 'app/dashboard/importador-masivo.tsx']) {
+    for (const esperado of ['lib/likida/export_configurable.ts', 'lib/csv_seguro.ts', 'lib/likida/carta_porte_docs/multiembarque.ts', 'app/dashboard/importador-masivo.tsx']) {
       expect(rels, esperado).toContain(esperado);
     }
+    // `export.ts` ya no escapa por su cuenta: delega en el módulo común.
+    expect(readFileSync(`${RAIZ}/lib/likida/export.ts`, 'utf8')).toContain('return celdaCsvSegura(v)');
   });
 
   it.each(archivos.map((a) => [a.rel, a.codigo] as const))('%s aplica la guarda', (rel, codigo) => {

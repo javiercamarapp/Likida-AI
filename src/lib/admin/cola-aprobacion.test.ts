@@ -23,7 +23,7 @@ function builder(tabla: string) {
   return b;
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => builder(t) }) }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (importar) => ({ ...(await importar<typeof import('@/lib/likida/presupuesto')>()), acotada: (q: unknown) => q }));
 const anotar = vi.fn(async (..._a: unknown[]) => true);
 vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: (...a: unknown[]) => anotar(...a) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));

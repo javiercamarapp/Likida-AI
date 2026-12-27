@@ -21,7 +21,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock('@/lib/ratelimit', () => ({ rateLimit: async () => true, clientIp: () => '1.2.3.4' }));
 let tenantDeSesion = 't-sin-perfil';
 vi.mock('@/lib/auth/session', () => ({
-  getSessionTenant: async () => ({ tenantId: tenantDeSesion, rol: 'flota_admin', userId: 'u-1', nombre: 'Prueba' }),
+  getSessionTenant: async () => ({ tenantId: tenantDeSesion, rol: 'flota_admin', userId: 'u-1', factorInscrito: false, nombre: 'Prueba' }),
 }));
 vi.mock('@/lib/auth/tenant-demo', () => ({ tenantDemo: () => 't-demo' }));
 vi.mock('@/lib/supabase/server', () => ({ supabaseServer: async () => ({}) }));

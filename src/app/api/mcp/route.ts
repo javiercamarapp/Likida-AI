@@ -4,7 +4,10 @@
 // Es la puerta por la que Claude y ChatGPT le preguntan a los datos de UNA
 // flota. El orden del gateo es el de /v1 (`_comun.ts`), calcado a propósito:
 //
-//   1. tasa por IP — antes de gastar un viaje a Supabase averiguando quién es;
+//   1. tasa por IP — antes de gastar un viaje a Supabase averiguando quién es:
+//      60/min sin credencial; con Bearer, un tope alto solo contra inundaciones
+//      (F143: los asistentes hospedados comparten IP entre flotas) y otro chico
+//      que pagan solo las credenciales que no abren;
 //   2. credencial → flota (Bearer: llave de API u OAuth; AQUÍ NO HAY COOKIE);
 //   3. tasa por flota — una credencial válida en bucle también se acota;
 //   4. el ÁREA la exige el despachador POR HERRAMIENTA (`herramientas.ts`),
@@ -23,7 +26,8 @@
 import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { rateLimit, clientIp } from '@/lib/ratelimit';
-import { TASA_ANONIMA, TASA_POR_FLOTA, VENTANA_MS } from '@/app/api/v1/_comun';
+import { llaveDelHeader } from '@/lib/auth/llave-api';
+import { TASA_ANONIMA, TASA_IP_CON_LLAVE, TASA_IP_LLAVE_FALLIDA, TASA_POR_FLOTA, VENTANA_MS } from '@/app/api/v1/_comun';
 import { resolverCredencialMcp, type CredencialMcp } from '@/lib/mcp/credencial';
 import {
   RPC, leerPeticion, respuestaError, respuestaOk, resultadoInitialize, resultadoDiscover,
@@ -46,6 +50,12 @@ export const maxDuration = 60;
 /** Un cuerpo JSON-RPC no tiene por qué pasar de esto: la petición más gorda
  *  legítima (tools/call con argumentos) cabe en unos cientos de bytes. */
 const CUERPO_MAX_BYTES = 64 * 1024;
+
+function demasiadas(mensaje: string): NextResponse {
+  return NextResponse.json({ error: mensaje }, { status: 429, headers: { 'Retry-After': String(VENTANA_MS / 1000) } });
+}
+
+const sinIdentificar = (tope: number) => demasiadas(`Máximo ${tope} peticiones por minuto sin identificar. Espera un momento.`);
 
 function sinAutorizacion(status: 401 | 503, motivo: string): NextResponse {
   const res = NextResponse.json({ error: motivo }, { status });
@@ -139,15 +149,24 @@ async function atenderPeticion(cred: CredencialMcp, metodo: string, id: string |
 
 export async function POST(req: Request) {
   const ip = clientIp(req);
-  if (!(await rateLimit(`mcp:ip:${ip}`, TASA_ANONIMA, VENTANA_MS))) {
-    return NextResponse.json({ error: `Máximo ${TASA_ANONIMA} peticiones por minuto sin identificar. Espera un momento.` }, { status: 429 });
-  }
+  const conBearer = llaveDelHeader(req.headers.get('authorization')) !== null;
+  const topeIp = conBearer ? TASA_IP_CON_LLAVE : TASA_ANONIMA;
+  const dentroIp = conBearer
+    ? await rateLimit(`mcp:ip-bearer:${ip}`, topeIp, VENTANA_MS, { fallaCerrado: false })
+    : await rateLimit(`mcp:ip:${ip}`, topeIp, VENTANA_MS);
+  if (!dentroIp) return sinIdentificar(topeIp);
 
   let cred: CredencialMcp;
   try {
     const r = await resolverCredencialMcp(req.headers.get('authorization'));
     if (!r.ok) {
-      if (r.status === 401) logger.warn('mcp.no_autenticado', { ip });
+      if (r.status === 401) {
+        logger.warn('mcp.no_autenticado', { ip });
+        // El cubo chico lo pagan solo las credenciales que no abren y no detiene a una buena: así nadie deja fuera a otra flota.
+        if (conBearer && !(await rateLimit(`mcp:ip-fallida:${ip}`, TASA_IP_LLAVE_FALLIDA, VENTANA_MS, { fallaCerrado: false }))) {
+          return sinIdentificar(TASA_IP_LLAVE_FALLIDA);
+        }
+      }
       return sinAutorizacion(r.status, r.motivo);
     }
     cred = r.credencial;
@@ -168,8 +187,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: MOTIVO_PERFIL_API }, { status: 403 });
   }
 
-  if (!(await rateLimit(`mcp:flota:${cred.tenantId}`, TASA_POR_FLOTA, VENTANA_MS))) {
-    return NextResponse.json({ error: `Máximo ${TASA_POR_FLOTA} peticiones por minuto por flota. Espera un momento.` }, { status: 429 });
+  if (!(await rateLimit(`mcp:flota:${cred.tenantId}`, TASA_POR_FLOTA, VENTANA_MS, { fallaCerrado: false }))) {
+    return demasiadas(`Máximo ${TASA_POR_FLOTA} peticiones por minuto por flota. Espera un momento.`);
   }
 
   const lecturaCuerpo = await leerTextoAcotado(req, CUERPO_MAX_BYTES);
