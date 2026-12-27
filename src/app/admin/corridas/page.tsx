@@ -77,9 +77,9 @@ export default async function IndiceCorridas({ searchParams }: { searchParams: P
       />
       <PestanasBo grupo="salud" activa="/admin/corridas" t={tb} />
       <FilaKpi columnas={3}>
-        <Kpi etiqueta={tx('f4f.corridas_hoy')} valor={<CifraBo valor={hoy?.total} sinDato={sinDato} />} />
-        <Kpi etiqueta={tx('f4f.fallidas_hoy')} valor={<CifraBo valor={hoy?.fallo} sinDato={sinDato} />} />
-        <Kpi etiqueta={tx('f4f.parciales_hoy')} valor={<CifraBo valor={hoy?.parcial} sinDato={sinDato} />} />
+        <Kpi icono="agent" etiqueta={tx('f4f.corridas_hoy')} valor={<CifraBo valor={hoy?.total} sinDato={sinDato} />} />
+        <Kpi icono="alert" etiqueta={tx('f4f.fallidas_hoy')} valor={<CifraBo valor={hoy?.fallo} sinDato={sinDato} />} />
+        <Kpi icono="layers" etiqueta={tx('f4f.parciales_hoy')} valor={<CifraBo valor={hoy?.parcial} sinDato={sinDato} />} />
       </FilaKpi>
       <FiltrosBo
         base="/admin/corridas" etiqueta={tx('corridas.filtrar_corridas')}

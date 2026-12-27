@@ -101,9 +101,9 @@ export default async function TrazaCorridaPage({
       {c.error ? <Tarjeta variante="soft" titulo={t('corridas_id.por_que_fallo')} clase="mb"><p>{c.error}</p></Tarjeta> : null}
       <FilaKpi columnas={3}>
         {/* NULL no es 0: una corrida que no se mide en tareas dice «sin dato», no 0/0. */}
-        <Kpi etiqueta={t('observabilidad.tareas')} valor={c.tareasHechas !== null && c.tareasTotal !== null ? t('corridas.tareas_de_total', { hechas: c.tareasHechas, total: c.tareasTotal }) : sinDato} sub={c.tareasTotal === null || c.tareasHechas === null ? t('corridas_id.esta_corrida_no_mide_tareas') : undefined} />
-        <Kpi etiqueta={t('observabilidad.duracion')} valor={c.fin === null ? sinDato : duracion(c.duracionMs)} />
-        <Kpi etiqueta={t('corridas_id.costo_de_ia_en_la_ventana')} valor={costo ? usd(costo.costoUsd) : sinDato} sub={costo ? t('corridas_id.correlacion_por_tiempo_no_un_cruce') : (costoNoDisponible ?? t('corridas_id.el_costo_de_esta_corrida_no'))} />
+        <Kpi icono="list" etiqueta={t('observabilidad.tareas')} valor={c.tareasHechas !== null && c.tareasTotal !== null ? t('corridas.tareas_de_total', { hechas: c.tareasHechas, total: c.tareasTotal }) : sinDato} sub={c.tareasTotal === null || c.tareasHechas === null ? t('corridas_id.esta_corrida_no_mide_tareas') : undefined} />
+        <Kpi icono="clock" etiqueta={t('observabilidad.duracion')} valor={c.fin === null ? sinDato : duracion(c.duracionMs)} />
+        <Kpi icono="coins" etiqueta={t('corridas_id.costo_de_ia_en_la_ventana')} valor={costo ? usd(costo.costoUsd) : sinDato} sub={costo ? t('corridas_id.correlacion_por_tiempo_no_un_cruce') : (costoNoDisponible ?? t('corridas_id.el_costo_de_esta_corrida_no'))} />
       </FilaKpi>
       <Rejilla cols="g2">
         <Tarjeta titulo={t('corridas_id.la_corrida')}>

@@ -26,10 +26,10 @@ export function BloqueSeguridad({ eventos, resumen, cobertura, nombres, t, tb, i
   return (
     <>
       <FilaKpi>
-        <Kpi etiqueta={t('trust_safety.severidad_alta_30_dias')} valor={<CifraBo valor={resumen?.d30.alta} sinDato={sinDato} />} />
-        <Kpi etiqueta={t('trust_safety.severidad_media_30_dias')} valor={<CifraBo valor={resumen?.d30.media} sinDato={sinDato} />} />
-        <Kpi etiqueta={t('trust_safety.informativos_30_dias')} valor={<CifraBo valor={resumen?.d30.info} sinDato={sinDato} />} />
-        <Kpi etiqueta={t('trust_safety.total_historico')} valor={<CifraBo valor={resumen?.total} sinDato={sinDato} />} />
+        <Kpi icono="alert" etiqueta={t('trust_safety.severidad_alta_30_dias')} valor={<CifraBo valor={resumen?.d30.alta} sinDato={sinDato} />} />
+        <Kpi icono="flag" etiqueta={t('trust_safety.severidad_media_30_dias')} valor={<CifraBo valor={resumen?.d30.media} sinDato={sinDato} />} />
+        <Kpi icono="eye" etiqueta={t('trust_safety.informativos_30_dias')} valor={<CifraBo valor={resumen?.d30.info} sinDato={sinDato} />} />
+        <Kpi icono="layers" etiqueta={t('trust_safety.total_historico')} valor={<CifraBo valor={resumen?.total} sinDato={sinDato} />} />
       </FilaKpi>
       {resumen === null ? <p className="muted sm mb" role="status">{t('trust_safety.no_se_pudieron_leer_los_conteos')}</p> : null}
       <Tarjeta titulo={t('trust_safety.eventos_registrados')} variante="flush">
