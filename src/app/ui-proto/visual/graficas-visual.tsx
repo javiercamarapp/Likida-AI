@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { numero, porcentaje } from '@/lib/formato';
+import Link from 'next/link';
 import { Icono } from '../iconos';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -29,7 +30,7 @@ export function Franja({ partes, total, formato = nf, aria }: { partes: readonly
       </div>
       <ul className="vz-franja-l">
         {partes.map((p) => (
-          <li key={p.etiqueta}><i className={`vz-t-${p.tono}`} aria-hidden="true" />{p.href ? <a href={p.href}>{p.etiqueta}</a> : <span>{p.etiqueta}</span>}<b>{formato(p.valor)}</b></li>
+          <li key={p.etiqueta}><i className={`vz-t-${p.tono}`} aria-hidden="true" />{p.href ? <Link href={p.href}>{p.etiqueta}</Link> : <span>{p.etiqueta}</span>}<b>{formato(p.valor)}</b></li>
         ))}
       </ul>
     </div>

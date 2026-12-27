@@ -29,13 +29,12 @@ const FORMAS: ReadonlyArray<readonly [Partial<Carga>, readonly string[]]> = [
     '/admin/back-office/contratistas', '/admin/compliance', '/admin/corridas', '/admin/crons',
   ]],
   [{ pestanas: 4, cifras: 0, filtros: false, cuerpo: 'tabla' }, ['/dashboard/agentes/vigia/programa', '/dashboard/notificaciones', '/admin/bitacora', '/admin/notificaciones']],
-  [{ pestanas: 4, cifras: 0, filtros: false, cuerpo: 'formulario' }, ['/dashboard/agentes/conductores/configuracion', '/dashboard/mi-perfil', '/admin/mi-perfil']],
+  [{ pestanas: 4, cifras: 0, filtros: false, cuerpo: 'formulario' }, ['/dashboard/agentes/conductores/configuracion', '/dashboard/agentes/liquidacion/configuracion', '/dashboard/agentes/liquidacion/formato', '/dashboard/mi-perfil', '/admin/mi-perfil']],
   [{ filtros: false, cuerpo: 'tabla' }, ['/dashboard/agentes/liquidacion/analisis', '/dashboard/agentes/liquidacion/atencion', '/dashboard/conexiones', '/dashboard/patios']],
   [{ cifras: 0, filtros: true, cuerpo: 'tabla' }, ['/admin/equipo']],
   [{ cifras: 0, filtros: false, cuerpo: 'tabla' }, ['/dashboard/asistencia', '/dashboard/descarga-sat/bandeja', '/dashboard/huerfanos', '/dashboard/usuarios']],
   [{ cifras: 0, filtros: false, cuerpo: 'formulario' }, [
-    '/dashboard/agentes/carta-porte/catalogo', '/dashboard/agentes/carta-porte/configuracion', '/dashboard/agentes/liquidacion/configuracion', '/dashboard/agentes/liquidacion/formato',
-    '/dashboard/agentes/vigia/importacion', '/dashboard/carta-porte/borrador/*', '/dashboard/carta-porte/documentos/*', '/dashboard/configuracion', '/dashboard/descarga-sat', '/dashboard/onboarding',
+    '/dashboard/agentes/carta-porte/catalogo', '/dashboard/agentes/carta-porte/configuracion',     '/dashboard/agentes/vigia/importacion', '/dashboard/carta-porte/borrador/*', '/dashboard/carta-porte/documentos/*', '/dashboard/configuracion', '/dashboard/descarga-sat', '/dashboard/onboarding',
     '/dashboard/politicas', '/dashboard/puesta-en-marcha', '/dashboard/timbrado/*', '/dashboard/viajes-en-vivo',
   ]],
 ];
