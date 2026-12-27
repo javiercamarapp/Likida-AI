@@ -7,6 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { sanearWinAnsi } from './winansi';
+import { agrupar, altoFranja, cuadraFranja, franjaPdf, cuerpoNombre, renderEncabezado } from './pdf_visual';
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { resumenOmitidos, filasImprimibles } from './omitidos';
 import { filasDeducibilidad } from './deducibilidad';
@@ -232,12 +233,16 @@ export async function generarLiquidacionPDF(
   // es que un nombre NUNCA se inventa, y poner "Tu flota" o el nombre comercial
   // adivinado en un documento archivable sería justo eso.
   const encabezado = razonSocial?.trim() || null;
-  text(encabezado ?? 'Likida', M, y, encabezado ? 17 : 20, bold, INK);
+  const nombre = wa(encabezado ?? 'Likida');
+  const xCamion = 595.28 - M - 150;
+  const cuerpoTitulo = cuerpoNombre(nombre, M, xCamion, bold, encabezado ? 17 : 20);
+  text(nombre, M, y, cuerpoTitulo, bold, INK);
   if (encabezado) {
     // Debajo y en gris: presente, verificable, y sin competirle al nombre del
     // cliente en su propio documento.
     text('Procesado por Likida', M, y - 13, 7.5, font, MUTED);
   }
+  await renderEncabezado(doc, page, xCamion, y - 16, M + bold.widthOfTextAtSize(nombre, cuerpoTitulo));
   right('LIQUIDACIÓN DE VIAJE', 595.28 - M, y + 5, 9, bold, MUTED);
   // El folio en su CHIP: caja de superficie con borde de pelo — el dato que
   // el contralor busca primero, con jerarquía propia.
@@ -326,6 +331,25 @@ export async function generarLiquidacionPDF(
   y -= 4;
   rule(y);
   y -= 22;
+
+  // ─── En qué se fue: el total comprobado, repartido por concepto ─────────────
+  {
+    const porConcepto = new Map<string, number>();
+    for (const g of filas) {
+      const k = etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined);
+      porConcepto.set(k, Math.round(((porConcepto.get(k) ?? 0) + g.monto) * 100) / 100);
+    }
+    const partes = agrupar([...porConcepto].map(([etiqueta, valor]) => ({ etiqueta, valor, texto: mxn(valor) })), mxn);
+    if (cuadraFranja(partes, liq.totalComprobado)) {
+      asegurar(altoFranja(partes.length) + 30);
+      seccionTitulo('EN QUÉ SE FUE');
+      y += 8;
+      franjaPdf(page, { x: M, y, ancho: 595.28 - 2 * M, partes, font, bold, limpiar: (s, a) => cortar(s, a, font, 8) });
+      y -= altoFranja(partes.length) + 6;
+      rule(y);
+      y -= 22;
+    }
+  }
 
   // ─── Totales ────────────────────────────────────────────────────────────────
   // El bloque de totales + desglose no se parte: o cabe entero o se va a la

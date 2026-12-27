@@ -55,6 +55,7 @@ import { leerSerieLiquidada } from '@/lib/likida/inicio_lecturas';
 import { Tarjeta } from '@/app/ui-proto/piezas';
 import { MarcoLiquidaciones, RUTA_LIQ } from './marco-liquidaciones';
 import { CuadreLiquidaciones } from './cuadre';
+import { EsqCifrasLiq, EsqCuadreDia, EsqNeto, EsqReparto } from './esqueletos';
 import { leerCuadre } from './analisis/lectura';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
@@ -481,21 +482,24 @@ export default async function PaginaAgenteLiquidacion({
           </>
         )}
       >
-        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={2} />}>
+        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqCifrasLiq />}>
           <CifrasEsperadas fichas={pFichas} resumen={pResumen} sinCorreo={pSinCorreo} contexto={contexto} tr={tr}
             hrefSinCorreo={puedeVerRuta(rol, '/dashboard/operadores', perfilDes) ? `/dashboard/operadores${sufijo}` : null} />
         </Bloque>
-        <Bloque mensaje={tx('liqp.cuadre.error')} esqueleto={null}>
+        <Bloque mensaje={tx('liqp.cuadre.error')} esqueleto={<EsqCuadreDia />}>
           <CuadreEsperado resumen={pCuadre} enviadas={pEnviadas} tr={tr} />
         </Bloque>
-        <Bloque mensaje={tx('ana.error')} esqueleto={<EsqTabla filas={3} />}>
-          <CuadreTotal tenantId={tenantId} conMonto={veNeto} sufijo={sufijo} contexto={contexto} tr={tr} />
-        </Bloque>
-        {pNeto && (
-          <Bloque mensaje={tx('liqp.neto.error')} esqueleto={<EsqTabla filas={3} />}>
-            <NetoEsperado neto={pNeto} paneles={panelesNeto(tenantId)} tr={tr} />
+        {/* Lado a lado: en una sola columna empujaban la lista de trabajo fuera de la primera pantalla. */}
+        <div className="grid g2 mt liqp-par">
+          <Bloque mensaje={tx('ana.error')} esqueleto={<EsqReparto />}>
+            <CuadreTotal tenantId={tenantId} conMonto={veNeto} sufijo={sufijo} contexto={contexto} tr={tr} />
           </Bloque>
-        )}
+          {pNeto && (
+            <Bloque mensaje={tx('liqp.neto.error')} esqueleto={<EsqNeto />}>
+              <NetoEsperado neto={pNeto} paneles={panelesNeto(tenantId)} tr={tr} />
+            </Bloque>
+          )}
+        </div>
         {nomina && (
           <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
             <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
@@ -812,7 +816,7 @@ async function CuadreTotal({ tenantId, conMonto, sufijo, contexto, tr }: { tenan
   const atencion = `${RUTA_LIQ}/atencion${sufijo}`;
   return (
     <Tarjeta titulo={tr.t('cua.titulo')} clase="mt">
-      <CuadreLiquidaciones datos={datos} conMonto={conMonto} tr={tr} href={{ negativo: atencion, otro: atencion, enviada: `?${new URLSearchParams([...contexto, ['des_estado', 'enviado']]).toString()}#desgloses` }} />
+      <CuadreLiquidaciones conBarra datos={datos} conMonto={conMonto} tr={tr} href={{ negativo: atencion, otro: atencion, enviada: `?${new URLSearchParams([...contexto, ['des_estado', 'enviado']]).toString()}#desgloses` }} />
     </Tarjeta>
   );
 }

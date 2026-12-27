@@ -196,13 +196,13 @@ export default async function FlotasPage({ searchParams }: { searchParams?: Prom
       ) : null}
 
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('flotas.activas')} valor={<CifraBo sinDato={sd} ayuda={t('flotas.activas_ayuda')} valor={legible ? clientes.filter((f) => f.suscripcion?.estado === 'activa').length : null} />}
+        <Kpi icono="building" tono="dark" etiqueta={t('flotas.activas')} valor={<CifraBo sinDato={sd} ayuda={t('flotas.activas_ayuda')} valor={legible ? clientes.filter((f) => f.suscripcion?.estado === 'activa').length : null} />}
           sub={!legible ? noLeido : clientes.length ? t('flotas.de_registradas', { n: numero(clientes.length) }) : t('flotas.sin_flotas_sub')} />
-        <Kpi etiqueta={t('flotas.mrr')} valor={<CifraBo sinDato={sd} formato="money" valor={mrr?.totalMxn} />}
+        <Kpi icono="coins" etiqueta={t('flotas.mrr')} valor={<CifraBo sinDato={sd} formato="money" valor={mrr?.totalMxn} />}
           sub={mrr === null ? noLeido : mrr.totalMxn === null ? t('flotas.mrr_sin_precio') : t('flotas.mrr_sub')} />
-        <Kpi etiqueta={t('flotas.incompleto')} valor={<CifraBo sinDato={sd} valor={incompletas} />}
+        <Kpi icono="list" etiqueta={t('flotas.incompleto')} valor={<CifraBo sinDato={sd} valor={incompletas} />}
           sub={incompletas === null ? noLeido : pasos ? t('flotas.incompleto_sub', { total: pasos }) : t('flotas.sin_flotas_sub')} />
-        <Kpi etiqueta={t('flotas.en_prueba')} valor={<CifraBo sinDato={sd} valor={legible ? clientes.filter((f) => f.suscripcion?.estado === 'prueba').length : null} />}
+        <Kpi icono="clock" etiqueta={t('flotas.en_prueba')} valor={<CifraBo sinDato={sd} valor={legible ? clientes.filter((f) => f.suscripcion?.estado === 'prueba').length : null} />}
           sub={legible ? t('flotas.en_prueba_sub') : noLeido} />
       </FilaKpi>
 

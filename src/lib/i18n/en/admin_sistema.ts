@@ -1328,6 +1328,7 @@ export const admin_sistema: Record<keyof typeof admin_sistemaEs, string> = {
   'cer17.grupo_estilos': 'Map style',
   'cer17.grupo_controles': 'Map controls',
   'cer17.norte': 'Reset north',
+  'cer17.sin_mapa': 'This device cannot draw the map; the list works the same.',
   'cer17.sin_fondo': 'The basemap did not load; the points are still real.',
   'cer17.cerrar_ficha': 'Close record',
   'cer17.por_vendedor_titulo': 'Pipeline by sales rep',

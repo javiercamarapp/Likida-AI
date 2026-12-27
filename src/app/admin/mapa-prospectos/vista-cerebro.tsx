@@ -53,11 +53,11 @@ export function VistaCerebro({ c }: { c: EstadoCartera }) {
   return (
     <>
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tx('mapa_prospectos_cerebro.prospectos')} valor={<CifraBo valor={c.total} sinDato={sd} />}
+        <Kpi icono="users" tono="dark" etiqueta={tx('mapa_prospectos_cerebro.prospectos')} valor={<CifraBo valor={c.total} sinDato={sd} />}
           sub={c.conTelefono === null || c.conDecisor === null ? tr.t('mapa.sinLectura') : tx('ven21.kpi_prospectos_sub', { tel: numero(c.conTelefono, idioma), dec: numero(c.conDecisor, idioma) })} />
-        <Kpi etiqueta={tx('ven21.kpi_altas')} valor={<CifraBo valor={listo ? altas : null} sinDato={sd} ayuda={criterioScoreTr('urgencia', tx)} />} sub={listo ? tx('ven21.kpi_altas_sub', { n: UMBRAL_URGENTE }) : espera} />
-        <Kpi etiqueta={tx('ven21.kpi_demo')} valor={<CifraBo valor={paso(['demo', 'proposal', 'negociacion'])} sinDato={sd} />} sub={tx('ven21.kpi_demo_sub')} />
-        <Kpi etiqueta={tx('ven21.kpi_ganados')} valor={<CifraBo valor={paso(['won', 'cerrado'])} sinDato={sd} />} sub={tx('ven21.kpi_ganados_sub')} />
+        <Kpi icono="flag" etiqueta={tx('ven21.kpi_altas')} valor={<CifraBo valor={listo ? altas : null} sinDato={sd} ayuda={criterioScoreTr('urgencia', tx)} />} sub={listo ? tx('ven21.kpi_altas_sub', { n: UMBRAL_URGENTE }) : espera} />
+        <Kpi icono="eye" etiqueta={tx('ven21.kpi_demo')} valor={<CifraBo valor={paso(['demo', 'proposal', 'negociacion'])} sinDato={sd} />} sub={tx('ven21.kpi_demo_sub')} />
+        <Kpi icono="award" etiqueta={tx('ven21.kpi_ganados')} valor={<CifraBo valor={paso(['won', 'cerrado'])} sinDato={sd} />} sub={tx('ven21.kpi_ganados_sub')} />
       </FilaKpi>
 
       <Rejilla cols="g21" clase="mt">

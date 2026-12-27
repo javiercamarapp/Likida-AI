@@ -201,16 +201,16 @@ function CuerpoCorrida({ corridaInicial, fotosIniciales, pdfsIniciales, medicion
       {/* ── El renglón resumen ────────────────────────────────────────── */}
       <div className="qa-texto">
         <FilaKpi>
-          <Kpi etiqueta={tx('salud_sistema.estado')} valor={<Insignia tono={pill.estado}>{pill.etiqueta}</Insignia>} sub={corrida.motivo ?? undefined} />
-          <Kpi
+          <Kpi icono="pulse" etiqueta={tx('salud_sistema.estado')} valor={<Insignia tono={pill.estado}>{pill.etiqueta}</Insignia>} sub={corrida.motivo ?? undefined} />
+          <Kpi icono="route"
             etiqueta={tx('qa_corrida_viva.carril')}
             valor={corrida.carril === 'completo' ? tx('qa_corrida_viva.completo_en_varias_pasadas') : tx('qa_corrida_viva.rapido_en_un_solo_proceso')}
             sub={corrida.carril === 'completo'
               ? `${tx('qa_corrida_viva.pasada', { pasadas: corrida.pasadas })} ${enPasada ? tx('qa_corrida_viva.trabajando_ahora') : viva ? tx('qa_corrida_viva.pausada_entre_pasadas') : tx('qa_corrida_viva.terminada')}`
               : undefined}
           />
-          <Kpi etiqueta={tx('qa_corrida_viva.costo_hasta_ahora_real')} valor={usdCorto(corrida.costoUsdTotal ?? 0)} sub={tx('qa_corrida_viva.costo_registrado_nunca_estimado')} />
-          <Kpi
+          <Kpi icono="coins" etiqueta={tx('qa_corrida_viva.costo_hasta_ahora_real')} valor={usdCorto(corrida.costoUsdTotal ?? 0)} sub={tx('qa_corrida_viva.costo_registrado_nunca_estimado')} />
+          <Kpi icono="building"
             etiqueta={tx('qa_corrida_viva.flota_de_prueba')} valor={corrida.tenantNombre}
             sub={`${corrida.inicio ? tx('qa_corrida_viva.inicio', { v: fechaHoraMx(corrida.inicio, idioma) }) : tx('qa_corrida_viva.sin_arrancar')}${corrida.fin ? ` · ${tx('qa_corrida_viva.fin', { v: fechaHoraMx(corrida.fin, idioma) })}` : ''}`}
           />

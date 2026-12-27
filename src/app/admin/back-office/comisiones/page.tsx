@@ -85,10 +85,10 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
         acciones={<FormaDevengar accion={accionDevengarPeriodo} periodo={periodo} etiquetaMes={mes} deshabilitadoPor={sinTablas ? t('comis.sin_tabla_detalle') : null} />}
       />
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={t('comis.c_devengado')} valor={kpi(suma((f) => f.devengadoCent))} sub={completo ? (ajustes < 0 ? t('com21.con_ajustes', { monto: dinero(ajustes) }) : t(filas.length === 1 ? 'com21.n_vendedores_uno' : 'com21.n_vendedores', { n: filas.length })) : t('bo.no_disponible')} />
-        <Kpi etiqueta={t('com21.por_pagar')} valor={kpi(suma((f) => f.saldo.autorizadoCent))}
+        <Kpi icono="percent" tono="dark" etiqueta={t('comis.c_devengado')} valor={kpi(suma((f) => f.devengadoCent))} sub={completo ? (ajustes < 0 ? t('com21.con_ajustes', { monto: dinero(ajustes) }) : t(filas.length === 1 ? 'com21.n_vendedores_uno' : 'com21.n_vendedores', { n: filas.length })) : t('bo.no_disponible')} />
+        <Kpi icono="wallet" etiqueta={t('com21.por_pagar')} valor={kpi(suma((f) => f.saldo.autorizadoCent))}
           sub={completo ? [t('com21.por_pagar_sub', { monto: dinero(suma((f) => f.saldo.porPagarCent)) }), arrastre > 0 ? t('comis.c_arrastre', { monto: dinero(arrastre) }) : null].filter(Boolean).join(' ') : t('bo.no_disponible')} />
-        <Kpi etiqueta={t('com21.pagado')} valor={kpi(pagadoMes)} sub={completo ? t('com21.pagado_sub', { mes }) : t('bo.no_disponible')} />
+        <Kpi icono="checkc" etiqueta={t('com21.pagado')} valor={kpi(pagadoMes)} sub={completo ? t('com21.pagado_sub', { mes }) : t('bo.no_disponible')} />
       </FilaKpi>
       <div className="toolbar mt"><SelectMes periodo={periodo} meses={meses.map((m) => ({ valor: m, etiqueta: etiquetaMes(m, idioma) }))} /></div>
       <Tarjeta variante="flush" etiqueta={t('comis.tabla_titulo', { mes })}>

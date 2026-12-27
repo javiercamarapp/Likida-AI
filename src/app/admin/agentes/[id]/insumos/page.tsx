@@ -124,10 +124,10 @@ export default async function PaginaInsumosAgente({ params }: { params: Promise<
       />
       <div className="stack">
         <FilaKpi>
-          <Kpi etiqueta={t('agentes_insumos.kpi_insumos')} valor={cifra(totalInsumos)} />
-          <Kpi etiqueta={t('agentes_insumos.kpi_procesados')} valor={cifra(completa ? procesados : null)} sub={recorte} />
-          <Kpi etiqueta={t('agentes_insumos.kpi_pendientes')} valor={cifra(completa ? insumos.length - procesados : null)} sub={recorte} />
-          <Kpi etiqueta={t('agentes_insumos.kpi_tipos')} valor={cifra(tiposAceptados.length)} />
+          <Kpi icono="box" etiqueta={t('agentes_insumos.kpi_insumos')} valor={cifra(totalInsumos)} />
+          <Kpi icono="checkc" etiqueta={t('agentes_insumos.kpi_procesados')} valor={cifra(completa ? procesados : null)} sub={recorte} />
+          <Kpi icono="clock" etiqueta={t('agentes_insumos.kpi_pendientes')} valor={cifra(completa ? insumos.length - procesados : null)} sub={recorte} />
+          <Kpi icono="layers" etiqueta={t('agentes_insumos.kpi_tipos')} valor={cifra(tiposAceptados.length)} />
         </FilaKpi>
         <Rejilla cols="g21">
           <Tarjeta titulo={t('agentes_insumos.que_le_has_dado', { v: totalInsumos > insumos.length ? t('agentes_insumos.n_de_total', { n: insumos.length, total: totalInsumos }) : insumos.length })}>

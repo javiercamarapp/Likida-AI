@@ -60,10 +60,10 @@ export default async function PaginaTimbrado({
     <div className="cpp">
       <EncabezadoPagina titulo={tr('cp3.comprobantes')} sub={tr('cp3.comprobantes_sub')} />
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tr('cp3.con_comprobante')} valor={dato(cuantos('timbrados'))} />
-        <Kpi etiqueta={tr('timbrado.page.bloqueados')} valor={dato(cuantos('bloqueados'))} />
-        <Kpi etiqueta={tr('cp3.sin_comprobante')} valor={dato(cuantos('sin_timbre'))} />
-        <Kpi etiqueta={tr('cp3.viajes_lista')} valor={dato(cuantos('todos'))} />
+        <Kpi tono="dark" icono="checkc" etiqueta={tr('cp3.con_comprobante')} valor={dato(cuantos('timbrados'))} />
+        <Kpi icono="lock" etiqueta={tr('timbrado.page.bloqueados')} valor={dato(cuantos('bloqueados'))} />
+        <Kpi icono="doc" etiqueta={tr('cp3.sin_comprobante')} valor={dato(cuantos('sin_timbre'))} />
+        <Kpi icono="truck" etiqueta={tr('cp3.viajes_lista')} valor={dato(cuantos('todos'))} />
       </FilaKpi>
       {filas === null ? <div className="mt"><EstadoError reintentar>{tr('timbrado.page.noSePudoLeer')}</EstadoError></div> : (
         <>

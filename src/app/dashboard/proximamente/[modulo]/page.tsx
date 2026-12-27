@@ -39,7 +39,7 @@ export default async function PaginaProximamente({
   if (!proximos.includes(modulo as AgenteCliente)) redirect(`${contenido.rutaReal}${sufijo}`);
 
   const { t } = await getT('dashboard_a');
-  return <Proximamente contenido={textoProximamente(modulo as AgenteCliente, t)} hrefResumen={`/dashboard${sufijo}`} t={t} />;
+  return <Proximamente contenido={textoProximamente(modulo as AgenteCliente, t)} render={contenido.render} hrefResumen={`/dashboard${sufijo}`} t={t} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

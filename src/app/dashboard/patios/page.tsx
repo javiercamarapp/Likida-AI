@@ -160,6 +160,7 @@ export default async function PaginaPatios({
   return (
     <VistaPatios
       tr={tr}
+      vis={await getT('vis_operacion')}
       pestanas={pestanasViajes({ activa: 'patios', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
       patios={patios}
       jefes={jefes}

@@ -21,18 +21,18 @@ export function TablaCobros({ filas, desglose, vacio, decidir }: {
   return (
     <>
       <div className="tbl-w">
-        <table className="tbl" aria-label={tx('pjp.tabla')}>
-          <thead><tr>{columnas.map((c, i) => <th key={c} scope="col" className={i >= 3 && i <= 5 ? 'num' : undefined}>{c}</th>)}</tr></thead>
+        <table className="tbl tbl-m" role="table" aria-label={tx('pjp.tabla')}>
+          <thead role="rowgroup"><tr role="row">{columnas.map((c, i) => <th key={c} scope="col" role="columnheader" className={i >= 3 && i <= 5 ? 'num' : undefined}>{c}</th>)}</tr></thead>
           <tbody>
             {filas.map((f) => (
-              <tr key={f.id} className="pj-fila" onClick={() => setAbierta(f.id)}>
-                <td className="w"><button type="button" className="pj-abrir" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setAbierta(f.id); }}>{f.fecha ?? <SinDato />}{f.hora ? ` ${f.hora}` : ''}</button></td>
-                <td>{f.caseta ?? <SinDato />}</td>
-                <td className="w">{f.unidad ?? <SinDato />}</td>
-                <td className="num">{f.cobrado}</td>
-                <td className="num" title={f.notaEsperado ?? undefined}>{f.esperado ?? <SinDato />}</td>
-                <td className="num">{f.diferencia ?? <SinDato />}</td>
-                <td><Insignia tono={f.tono}>{f.estado}</Insignia></td>
+              <tr key={f.id} role="row" className="pj-fila" onClick={() => setAbierta(f.id)}>
+                <td role="cell" className="w m-c"><button type="button" className="pj-abrir" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setAbierta(f.id); }}>{f.fecha ?? <SinDato />}{f.hora ? ` ${f.hora}` : ''}</button></td>
+                <td role="cell" className="m-a">{f.caseta ?? <SinDato />}</td>
+                <td role="cell" className="w m-no">{f.unidad ?? <SinDato />}</td>
+                <td role="cell" className="num m-b">{f.cobrado}</td>
+                <td role="cell" className="num m-no" title={f.notaEsperado ?? undefined}>{f.esperado ?? <SinDato />}</td>
+                <td role="cell" className="num m-no">{f.diferencia ?? <SinDato />}</td>
+                <td role="cell" className="m-d"><Insignia tono={f.tono}>{f.estado}</Insignia></td>
               </tr>
             ))}
           </tbody>

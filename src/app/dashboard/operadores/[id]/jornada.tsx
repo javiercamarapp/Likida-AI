@@ -188,8 +188,8 @@ export async function SeccionJornada({ sp, tenantId, rol, userId, operadorId, ha
   hasta?: string;
 }) {
   const ventana = ventanaDeSemanas(hasta, hoyMx());
-  const [tr, lectura, alcance] = await Promise.all([
-    getT('operacion'), leerVentana(tenantId, operadorId, ventana.desde, ventana.hasta), alcanceDePatio(tenantId, userId, rol),
+  const [tr, vis, lectura, alcance] = await Promise.all([
+    getT('operacion'), getT('vis_operacion'), leerVentana(tenantId, operadorId, ventana.desde, ventana.hasta), alcanceDePatio(tenantId, userId, rol),
   ]);
   // Solo decide qué se pinta; cada acción lo vuelve a comprobar. Patio ilegible = no se ofrece corregir.
   let editable = alcance?.tipo === 'flota';
@@ -219,7 +219,7 @@ export async function SeccionJornada({ sp, tenantId, rol, userId, operadorId, ha
   const con = (extra: Record<string, string>) => `${sufijo}${sufijo ? '&' : '?'}${new URLSearchParams(extra).toString()}`;
   return (
     <VistaJornadaOperador
-      tr={tr} lectura={lectura} ventana={ventana} acciones={editable ? { anular, capturar, cerrar } : null}
+      tr={tr} vis={vis} lectura={lectura} ventana={ventana} acciones={editable ? { anular, capturar, cerrar } : null}
       otroPatio={alcance?.tipo === 'patio' && !editable}
       hrefVentana={(h) => `${con({ jh: h })}#jornada`}
       hrefCsv={puedeExportar(rol) ? `/api/export/jornada${con({ desde: ventana.desde, hasta: ventana.hasta, operador: operadorId })}` : null}

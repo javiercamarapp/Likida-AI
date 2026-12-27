@@ -25,7 +25,7 @@ export function SeccionCruceViajes({ datos, tr = TR_ES }: { datos: CruceViajesVi
   return (
     <div id="cruce-viajes">
     <Tarjeta titulo={tx('rest.cruce_de_cobros_con_viajes')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.liga_cada_cobro_del_proveedor_con'), { b: (c) => <b>{c}</b> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.liga_cada_cobro_del_proveedor_con'), { b: (c) => <b>{c}</b> })}</p>
       {activo === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_el_estado_2')}</p>
       ) : (
@@ -43,7 +43,7 @@ export function SeccionCruceViajes({ datos, tr = TR_ES }: { datos: CruceViajesVi
           ) : (
             <form action={acciones.guardarCruceViajes} className="flex items-center gap-2 flex-wrap">
               <input type="hidden" name="activo" value={activo ? '0' : '1'} />
-              <Boton type="submit" variante="primary" tamano="sm">{activo ? tx('rest.apagar_el_cruce') : tx('rest.encender_el_cruce')}</Boton>{ricoT(tx('rest.e0_aplica_a_los_archivos_que'), { e0: (c) => <span className="text-[11px] rv-pj-c-faint">{c}</span> })}</form>
+              <Boton type="submit" variante="primary" tamano="sm">{activo ? tx('rest.apagar_el_cruce') : tx('rest.encender_el_cruce')}</Boton>{ricoT(tx('rest.e0_aplica_a_los_archivos_que'), { e0: (c) => <span className="text-[12px] rv-pj-c-faint">{c}</span> })}</form>
           )}
         </div>
       )}

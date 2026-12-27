@@ -11,7 +11,7 @@ import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { exigirStepUpAccion } from '@/lib/auth/stepup';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { estadoDescargaSat } from '@/lib/likida/sat_descarga';
-import { leerDescargaSat, TOPE_SOLICITUDES, type VistaDescargaSat } from '@/lib/likida/sat_descarga/lectura';
+import { leerDescargaSat, TOPE_SOLICITUDES, type ConfigFlotaVista, type ConteosVista, type VistaDescargaSat } from '@/lib/likida/sat_descarga/lectura';
 import {
   guardarConfigDescarga, verificarCredencial, pedirRangoManual,
 } from '@/lib/likida/sat_descarga/escritura';
@@ -23,6 +23,8 @@ import {
   Boton,AvisoCompacto, CampoFecha, CampoSelect, CampoTexto, type ColumnaBase, Disclosure, EstadoVacio, FilaTarjetas, FormaConAviso, Icono, PantallaAgente, type PropsCifra, type ResultadoAccion, StatusChip, TablaBase, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { CajonConfigFiscal } from '../contador/cajon-config';
+import { type Hito, Recorrido } from '@/app/ui-proto/visual/graficas-visual';
+import type { TrDe } from '@/lib/i18n/tr_tipos';
 
 /**
  * DESCARGA DEL SAT (0231) — la pantalla del contralor.
@@ -78,6 +80,7 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
 }) {
   const { t: tr } = await getT('dinero');
   const { t: ta } = await getT('dashboard_a');
+  const { t: v } = await getT('vis_dinero');
   const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/descarga-sat', searchParams);
   const proveedor = estadoDescargaSat();
   const datos: VistaDescargaSat = tenantExiste
@@ -169,10 +172,10 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
   const sufijoBandeja = sufijoTenant(searchParams) ? `&${sufijoTenant(searchParams).slice(1)}` : '';
 
   const cifrasBase: PropsCifra[] = [
-    { etiqueta: tr('descargaSat.vista.cfdiBajadosDelBuzon'), info: 'descarga_sat.bajados', valor: c?.descargados ?? null, nota: tr('descargaSat.vista.foliosFiscalesUnicosEl') },
-    { etiqueta: tr('descargaSat.vista.casaronSolosConUn'), info: 'descarga_sat.casados', valor: c?.casados ?? null, nota: tr('descargaSat.vista.quedaronFacturadosSinQue') },
-    { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), info: 'descarga_sat.ambiguos', valor: c?.ambiguos ?? null, nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
-    { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), info: 'descarga_sat.disponibles', valor: c?.disponibles ?? null, nota: tr('descargaSat.vista.puedeSerUnGasto') },
+    { etiqueta: tr('descargaSat.vista.cfdiBajadosDelBuzon'), placa: 'download', info: 'descarga_sat.bajados', valor: c?.descargados ?? null, nota: tr('descargaSat.vista.foliosFiscalesUnicosEl') },
+    { etiqueta: tr('descargaSat.vista.casaronSolosConUn'), placa: 'checkc', info: 'descarga_sat.casados', valor: c?.casados ?? null, nota: tr('descargaSat.vista.quedaronFacturadosSinQue') },
+    { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), placa: 'alert', info: 'descarga_sat.ambiguos', valor: c?.ambiguos ?? null, nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
+    { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), placa: 'search', info: 'descarga_sat.disponibles', valor: c?.disponibles ?? null, nota: tr('descargaSat.vista.puedeSerUnGasto') },
   ];
   const cifras: PropsCifra[] = cifrasBase.map((x) => (x.valor === null ? { ...x, mensaje: tr('descargaSat.vista.noSePudoLeer') } : x));
 
@@ -304,6 +307,13 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
       cifras={buzonVacio ? undefined : cifras}
       etiquetaCifras={tr('descargaSat.vista.buzonDelSat')}
     >
+      {/* Con alguna lectura caída no se dibuja: un paso «por hacer» que en realidad no se pudo leer mandaría a repetir lo ya hecho.
+          Con facturas bajadas y el buzón sin declarar (llegaron por otra vía) tampoco: el camino no sería cierto. */}
+      {!datos.incompleta && c && (buzonVacio || caminoSat(cfg, c, hoy, v)[1]?.estado === 'hecho') ? (
+        <Tarjeta titulo={v('sat.camino.titulo')}>
+          <Recorrido aria={v('sat.camino.titulo')} hitos={caminoSat(cfg, c, hoy, v)} />
+        </Tarjeta>
+      ) : null}
       {/* ── LA PUERTA A LAS FILAS (0243): los cuatro cubos que SÍ son colas de trabajo llevan a su lista, filtrada — el conteo deja de ser una cifra huérfana. */}
       {!buzonVacio && <div className="row">
         <span className="muted">{tr('descargaSat.vista.verLasFilas')}</span>
@@ -368,4 +378,28 @@ export async function VistaDescargaSat({ searchParams, tenantExiste = true }: {
 
     </PantallaAgente>
   );
+}
+
+/** El camino del buzón con lo ya leído: RFC declarado, e.firma guardada, facturas bajadas y lo que espera a una persona. El primer paso sin hacer es el de ahora. */
+function caminoSat(cfg: ConfigFlotaVista | null, c: ConteosVista, hoy: string, v: TrDe<'vis_dinero'>): Hito[] {
+  const vence = cfg?.certificadoNumero ? cfg.certificadoVenceEn : null;
+  const vencida = vence !== null && vence.slice(0, 10) < hoy;
+  const porDecidir = c.ambiguos + c.disponibles;
+  const pasos: Array<Omit<Hito, 'estado'> & { hecho: boolean; alerta?: boolean }> = [
+    { etiqueta: v('sat.camino.buzon'), detalle: cfg?.rfc, hecho: cfg !== null },
+    {
+      etiqueta: v('sat.camino.firma'), hecho: Boolean(cfg?.certificadoNumero), alerta: vencida,
+      detalle: vence ? v(vencida ? 'sat.camino.firma_vencida' : 'sat.camino.firma_vence', { fecha: fechaMx(vence) }) : undefined,
+    },
+    {
+      etiqueta: v('sat.camino.bajada'), hecho: Boolean(cfg?.ultimaDescargaHasta) || c.descargados > 0,
+      detalle: cfg?.ultimaDescargaHasta ? v('sat.camino.bajada_hasta', { fecha: fechaMx(cfg.ultimaDescargaHasta) }) : undefined,
+    },
+    {
+      etiqueta: v('sat.camino.decidir'), hecho: c.descargados > 0 && porDecidir === 0,
+      detalle: c.descargados === 0 ? undefined : porDecidir > 0 ? v('sat.camino.decidir_n', { n: numero(porDecidir) }) : v('sat.camino.decidir_cero'),
+    },
+  ];
+  const actual = pasos.findIndex((p) => !p.hecho);
+  return pasos.map(({ hecho, alerta, ...p }, i) => ({ ...p, estado: alerta ? 'alerta' : hecho ? 'hecho' : i === actual ? 'ahora' : 'falta' }));
 }

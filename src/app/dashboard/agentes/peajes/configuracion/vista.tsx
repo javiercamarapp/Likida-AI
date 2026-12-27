@@ -148,7 +148,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
       ) : buzon.estado === 'inactivo' ? (
         <div className="flex items-center gap-2 flex-wrap">{ricoT(tx('rest.e0_buzon_desactivado_e0'), { e0: (c) => <span className="text-[12px] rv-pj-c-muted">{c}</span> })}{buzon.puedeAdministrar
             ? <form action={acciones.activarBuzon}><Boton type="submit" variante="primary" tamano="sm"><Icono icono={Inbox} />{' '}{tx('rest.activar_buzon')}</Boton></form>
-            : <span className="text-[11px] rv-pj-c-faint">{tx('rest.solo_quien_administra_la_flota_lo_2')}</span>}
+            : <span className="text-[12px] rv-pj-c-faint">{tx('rest.solo_quien_administra_la_flota_lo_2')}</span>}
         </div>
       ) : (
         <div className="space-y-3">
@@ -188,7 +188,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="truncate font-medium" title={a.nombre}>{a.nombre}</span>
                 <span className={a.estado === 'fallida' ? 'rv-pj-c-bad' : a.estado === 'procesada' ? 'rv-pj-c-ok' : 'rv-pj-c-muted'}>{etiquetaEstado(tx)[a.estado] ?? a.estado}</span>
-                <span className="text-[11px] rv-pj-c-faint">
+                <span className="text-[12px] rv-pj-c-faint">
                   {a.proveedor ? `${a.proveedor} · ` : ''}{numero(Math.round(a.bytes / 1024))}{' '}{tx('rest.kb_utc', { a: a.recibidaEn.slice(0, 16).replace('T', ' ') })}{a.intentos > 0 ? ` · ${a.intentos} intento${a.intentos === 1 ? '' : 's'}` : ''}
                 </span>
                 <span className="ml-auto flex items-center gap-2">
@@ -200,7 +200,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
                       <input type="hidden" name="archivo" value={a.id} />
                       {/* A37-A2-01: los archivos de correo/SFTP llegan sin proveedor y su mapeo se busca por proveedor. */}
                       {!a.proveedor && (
-                        <input name="proveedor" maxLength={60} placeholder={tx('rest.proveedor_p_ej_iave')} aria-label={tx('rest.proveedor_del_archivo')} className="hairline rounded px-1.5 py-0.5 text-[11px] w-36 mr-1" />
+                        <input name="proveedor" maxLength={60} placeholder={tx('rest.proveedor_p_ej_iave')} aria-label={tx('rest.proveedor_del_archivo')} className="hairline rounded px-1.5 py-0.5 text-[12px] w-36 mr-1" />
                       )}
                       <Boton type="submit" variante="secondary" tamano="sm">
                         <Icono icono={RefreshCw} />{a.estado === 'en_revision' ? tx('rest.peajes_aceptar_y_procesar') : tx('rest.reintentar')}</Boton>
@@ -208,7 +208,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
                   )}
                 </span>
               </div>
-              {a.ultimoError && <p className="text-[11px] mt-1 rv-pj-c-bad">{a.ultimoError}</p>}
+              {a.ultimoError && <p className="text-[12px] mt-1 rv-pj-c-bad">{a.ultimoError}</p>}
             </div>
           ))}
         </div>
@@ -220,7 +220,7 @@ function SeccionBuzon({ buzon, archivos, acciones, sufijo, tr = TR_ES }: { buzon
 function Campo({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
     <label className="block">
-      <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{etiqueta}</span>
+      <span className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{etiqueta}</span>
       <input readOnly value={valor} className="w-full rv-ag-num mt-0.5 inp" />
     </label>
   );
@@ -239,7 +239,7 @@ function SeccionMapeo({ mapeos, acciones, tr = TR_ES }: { mapeos: MapeoVista[] |
           {mapeos.map((m) => (
             <div key={m.id} className="hairline rounded-lg px-2.5 py-2 flex items-center gap-2 flex-wrap text-[12px]">
               <span className="font-medium">{m.proveedor}</span>
-              <span className="text-[11px] rv-ag-num rv-pj-c-muted">{tx('rest.fecha_caseta_importe', { fecha: m.columnas.fecha, caseta: m.columnas.caseta, monto: m.columnas.monto })}{m.columnas.hora ? ` · hora=«${m.columnas.hora}»` : ''}{m.columnas.tag ? ` · TAG=«${m.columnas.tag}»` : ''}{m.columnas.unidad ? ` · unidad=«${m.columnas.unidad}»` : ''}{m.columnas.clase ? ` · clase=«${m.columnas.clase}»` : ''}
+              <span className="text-[12px] rv-ag-num rv-pj-c-muted">{tx('rest.fecha_caseta_importe', { fecha: m.columnas.fecha, caseta: m.columnas.caseta, monto: m.columnas.monto })}{m.columnas.hora ? ` · hora=«${m.columnas.hora}»` : ''}{m.columnas.tag ? ` · TAG=«${m.columnas.tag}»` : ''}{m.columnas.unidad ? ` · unidad=«${m.columnas.unidad}»` : ''}{m.columnas.clase ? ` · clase=«${m.columnas.clase}»` : ''}
               </span>
               <form action={acciones.borrarMapeo} className="ml-auto">
                 <input type="hidden" name="mapeo" value={m.id} />
@@ -260,7 +260,7 @@ function SeccionMapeo({ mapeos, acciones, tr = TR_ES }: { mapeos: MapeoVista[] |
         <Entrada nombre="clase" etiqueta={tx('rest.clase_opc')} ph="Clase" ancho="w-[90px]" />
         <Boton type="submit" variante="primary" tamano="sm">{tx('rest.guardar_mapeo')}</Boton>
       </form>
-      <p className="text-[11px] mt-1.5 rv-pj-c-faint">{tx('rest.guardar_el_mismo_proveedor_de_nuevo')}</p>
+      <p className="text-[12px] mt-1.5 rv-pj-c-faint">{tx('rest.guardar_el_mismo_proveedor_de_nuevo')}</p>
     </SeccionConfig>
   );
 }
@@ -268,7 +268,7 @@ function SeccionMapeo({ mapeos, acciones, tr = TR_ES }: { mapeos: MapeoVista[] |
 function Entrada({ nombre, etiqueta, ph, requerido, ancho }: { nombre: string; etiqueta: string; ph: string; requerido?: boolean; ancho?: string }) {
   return (
     <label className="block">
-      <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{etiqueta}</span>
+      <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{etiqueta}</span>
       <input name={nombre} placeholder={ph} required={requerido} maxLength={80} className={`${ancho ?? 'w-[140px]'} mt-0.5 inp`} />
     </label>
   );
@@ -294,7 +294,7 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
       <SubirCsv tr={tr} accion={acciones.importarTags} etiqueta={tx('rest.csv_de_tags')} />
       <form action={acciones.altaTag} className="flex items-end gap-2 flex-wrap mt-3">
         <Entrada nombre="tag" etiqueta="TAG" ph={tx('rest.imdm_12345678')} requerido />
-        <label className="block">{ricoT(tx('rest.e0_unidad_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="unidad" required className="w-[170px] mt-0.5 sel" defaultValue="">
+        <label className="block">{ricoT(tx('rest.e0_unidad_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="unidad" required className="w-[170px] mt-0.5 sel" defaultValue="">
             <option value="" disabled>{tx('rest.elige')}</option>
             {(unidades ?? []).map((u) => <option key={u.id} value={u.id}>{u.numeroEconomico}{u.placas ? ` · ${u.placas}` : ''}</option>)}
           </select>
@@ -306,18 +306,18 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
         <p className="text-[12px] mt-3 rv-pj-c-muted">{tx('rest.aun_no_hay_tags_dados_de')}</p>
       ) : (
         <div className="mt-3 space-y-1 max-h-[320px] overflow-y-auto">
-          <p className="text-[11px] rv-pj-c-faint">{numero(tags.length)} TAGs</p>
+          <p className="text-[12px] rv-pj-c-faint">{numero(tags.length)} TAGs</p>
           {tags.slice(0, 300).map((t) => (
             <div key={t.id} className="hairline rounded-lg px-2.5 py-1.5 flex items-center gap-2 flex-wrap text-[12px]">
               <span className="rv-ag-num">{t.tagOriginal ?? t.tag}</span>
               <span className="rv-pj-c-muted">→ {t.unidadEconomico ?? tx('rest.unidad_borrada')}</span>
-              {t.proveedor && <span className="text-[11px] rv-pj-c-faint">{t.proveedor}</span>}
+              {t.proveedor && <span className="text-[12px] rv-pj-c-faint">{t.proveedor}</span>}
               {t.bajaEn ? (
-                <span className="text-[11px] rv-pj-c-warn">{tx('rest.baja_desde_el')}{' '}{t.bajaEn}{t.bajaMotivo ? ` · ${t.bajaMotivo}` : ''}{tx('rest.un_cruce_posterior_a_esa_fecha')}</span>
+                <span className="text-[12px] rv-pj-c-warn">{tx('rest.baja_desde_el')}{' '}{t.bajaEn}{t.bajaMotivo ? ` · ${t.bajaMotivo}` : ''}{tx('rest.un_cruce_posterior_a_esa_fecha')}</span>
               ) : (
                 <form action={acciones.bajaTag} className="ml-auto flex items-end gap-1.5 flex-wrap">
                   <input type="hidden" name="tag" value={t.id} />
-                  <label className="block">{ricoT(tx('rest.e0_ultimo_dia_en_uso_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="fecha" required className="mt-0.5 inp" />
+                  <label className="block">{ricoT(tx('rest.e0_ultimo_dia_en_uso_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="fecha" required className="mt-0.5 inp" />
                   </label>
                   <Entrada nombre="motivo" etiqueta={tx('rest.motivo')} ph={tx('rest.unidad_siniestrada')} ancho="w-[150px]" />
                   <Boton type="submit" aria-label={tx('rest.eliminar_el_tag_del_uso_se', { tag: t.tag })} variante="secondary" tamano="sm">
@@ -326,7 +326,7 @@ function SeccionTags({ tags, unidades, acciones, tr = TR_ES }: { tags: TagVista[
               )}
             </div>
           ))}
-          {tags.length > 300 && <p className="text-[11px] rv-pj-c-faint">{tx('rest.se_muestran_los_primeros_300')}</p>}
+          {tags.length > 300 && <p className="text-[12px] rv-pj-c-faint">{tx('rest.se_muestran_los_primeros_300')}</p>}
         </div>
       )}
     </SeccionConfig>
@@ -405,7 +405,7 @@ function SeccionGeocercas({ geocercas, tipos, acciones, tr = TR_ES }: { geocerca
         nota={tx('rest.circulos_centro_y_radio_para_patios')}>
       <form action={acciones.guardarGeocerca} className="flex items-end gap-2 flex-wrap">
         <Entrada nombre="nombre" etiqueta={tx('conductores.forma.nombre')} ph={tx('rest.patio_queretaro')} requerido />
-        <label className="block">{ricoT(tx('rest.e0_tipo_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="tipo" className="w-[130px] mt-0.5 sel" defaultValue="punto_interes">
+        <label className="block">{ricoT(tx('rest.e0_tipo_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="tipo" className="w-[130px] mt-0.5 sel" defaultValue="punto_interes">
             {tipos.map((t) => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
           </select>
         </label>
@@ -421,8 +421,8 @@ function SeccionGeocercas({ geocercas, tipos, acciones, tr = TR_ES }: { geocerca
           {geocercas.map((g) => (
             <div key={g.id} className="hairline rounded-lg px-2.5 py-1.5 flex items-center gap-2 flex-wrap text-[12px] rv-pj-fila" data-apagada={g.activa ? undefined : ''}>
               <span className="font-medium">{g.nombre}</span>
-              <span className="text-[11px] rv-pj-c-faint">{g.tipo.replace('_', ' ')}</span>
-              <span className="rv-ag-num text-[11px] rv-pj-c-muted">{g.lat.toFixed(5)}, {g.lng.toFixed(5)} · {g.radioM} m</span>
+              <span className="text-[12px] rv-pj-c-faint">{g.tipo.replace('_', ' ')}</span>
+              <span className="rv-ag-num text-[12px] rv-pj-c-muted">{g.lat.toFixed(5)}, {g.lng.toFixed(5)} · {g.radioM} m</span>
               <form action={acciones.estadoGeocerca} className="ml-auto">
                 <input type="hidden" name="geocerca" value={g.id} />
                 <input type="hidden" name="activa" value={g.activa ? 'false' : 'true'} />
@@ -457,18 +457,18 @@ function SeccionCursos({ cursos, unidades, convenios, acciones, tr = TR_ES }: {
         <p className="text-[12px] mt-3 rv-pj-c-muted">{tx('rest.aun_no_hay_cursos_el_reporte')}</p>
       ) : (
         <div className="mt-3 space-y-1 max-h-[320px] overflow-y-auto">
-          <p className="text-[11px] rv-pj-c-faint">{numero(cursos.filter((c) => c.activo).length)}{' '}{tx('rest.activos_de')}{' '}{numero(cursos.length)}</p>
+          <p className="text-[12px] rv-pj-c-faint">{numero(cursos.filter((c) => c.activo).length)}{' '}{tx('rest.activos_de')}{' '}{numero(cursos.length)}</p>
           {cursos.slice(0, 300).map((c) => (
             <div key={c.id} className="hairline rounded-lg px-2.5 py-1.5 flex items-center gap-2 flex-wrap text-[12px] rv-pj-fila" data-apagada={c.activo ? undefined : ''}>
               <span className="font-medium">{c.nombre}</span>
-              <span className="rv-ag-num text-[11px] rv-pj-c-faint">{c.codigo}</span>
-              <span className="text-[11px] rv-pj-c-muted">
+              <span className="rv-ag-num text-[12px] rv-pj-c-faint">{c.codigo}</span>
+              <span className="text-[12px] rv-pj-c-muted">
                 {[c.unidadId ? `unidad ${eco.get(c.unidadId) ?? '—'}` : null, c.convenioId ? `convenio ${conv.get(c.convenioId) ?? '—'}` : null].filter(Boolean).join(' · ')}
               </span>
-              <span className="text-[11px] rv-pj-c-muted">
+              <span className="text-[12px] rv-pj-c-muted">
                 {c.tipo === 'casetas' ? c.casetas.map((k) => k.nombre || '—').join(' → ') : `corredor de ${numero(c.corredor?.length ?? 0)} puntos · ±${numero(c.bufferM ?? 0)} m`}
               </span>
-              {(c.vigenteDesde || c.vigenteHasta) && <span className="text-[11px] rv-pj-c-faint">{c.vigenteDesde ?? '…'} a {c.vigenteHasta ?? '…'}</span>}
+              {(c.vigenteDesde || c.vigenteHasta) && <span className="text-[12px] rv-pj-c-faint">{c.vigenteDesde ?? '…'} a {c.vigenteHasta ?? '…'}</span>}
               <form action={acciones.estadoCurso} className="ml-auto">
                 <input type="hidden" name="curso" value={c.id} />
                 <input type="hidden" name="activo" value={c.activo ? 'false' : 'true'} />

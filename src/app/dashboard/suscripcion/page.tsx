@@ -30,6 +30,7 @@ import { Campo, CampoOpciones, FormaBo } from '@/app/admin/bo/campos';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Icono } from '@/app/ui-proto/iconos';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Progreso } from '@/app/ui-proto/graficas';
 import '@/app/admin/bo/bo.css';
 import './suscripcion.css';
 export async function generateMetadata(): Promise<Metadata> {
@@ -106,6 +107,7 @@ export default async function SuscripcionPage({
 }) {
   const { t: tr } = await getT('dinero');
   const { t: tb } = await getT('dashboard_b');
+  const { t: tv } = await getT('vis_cuenta');
   const sp = await searchParams;
   const { tenantId, rol } = await resolverTenantEfectivo('/dashboard/suscripcion', sp);
   const puedeContratar = puedeAdministrar(rol);
@@ -300,14 +302,14 @@ export default async function SuscripcionPage({
           <FilaKpi>
             {!suscripcionCaida && suscripcion !== null ? (
               <>
-                <Kpi etiqueta="Plan" valor={suscripcion.planNombre} sub={tb('su.desde', { fecha: fechaMx(suscripcion.inicio) })} />
-                <Kpi etiqueta={tr('suscripcion.page.mensualidad')} valor={planActual === null || planActual.precioMensual === null ? <SinDato texto={tr('suscripcion.page.sinPrecioConfigurado')} /> : mxn(planActual.precioMensual)} />
+                <Kpi icono="layers" etiqueta="Plan" valor={suscripcion.planNombre} sub={tb('su.desde', { fecha: fechaMx(suscripcion.inicio) })} />
+                <Kpi icono="wallet" etiqueta={tr('suscripcion.page.mensualidad')} valor={planActual === null || planActual.precioMensual === null ? <SinDato texto={tr('suscripcion.page.sinPrecioConfigurado')} /> : mxn(planActual.precioMensual)} />
               </>
             ) : null}
             {uso ? (
               <>
-                <Kpi etiqueta={tr('suscripcion.page.viajesCreadosEsteMes')} valor={uso.viajesMes} sub={uso.limiteViajesMes === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteViajesMes })} />
-                <Kpi etiqueta={tr('suscripcion.page.operadoresActivos')} valor={uso.operadores} sub={uso.limiteOperadores === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteOperadores })} />
+                <Kpi icono="truck" grafica={uso.limiteViajesMes ? <Progreso tinta pct={(uso.viajesMes / uso.limiteViajesMes) * 100} etiqueta={tv('suscripcion.uso_viajes')} /> : undefined} etiqueta={tr('suscripcion.page.viajesCreadosEsteMes')} valor={uso.viajesMes} sub={uso.limiteViajesMes === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteViajesMes })} />
+                <Kpi icono="users" grafica={uso.limiteOperadores ? <Progreso tinta pct={(uso.operadores / uso.limiteOperadores) * 100} etiqueta={tv('suscripcion.uso_operadores')} /> : undefined} etiqueta={tr('suscripcion.page.operadoresActivos')} valor={uso.operadores} sub={uso.limiteOperadores === null ? tr('suscripcion.vista.sinLimiteEnEste') : tr('suscripcion.page.deLimiteDelPlan', { limite: uso.limiteOperadores })} />
               </>
             ) : null}
           </FilaKpi>

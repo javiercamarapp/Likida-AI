@@ -1326,6 +1326,7 @@ export const admin_sistema = {
   'cer17.grupo_estilos': 'Estilo del mapa',
   'cer17.grupo_controles': 'Controles del mapa',
   'cer17.norte': 'Volver al norte',
+  'cer17.sin_mapa': 'Este equipo no puede dibujar el mapa; la lista funciona igual.',
   'cer17.sin_fondo': 'No cargó el fondo del mapa; los puntos siguen siendo reales.',
   'cer17.cerrar_ficha': 'Cerrar ficha',
   'cer17.por_vendedor_titulo': 'Cartera por vendedor',

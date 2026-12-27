@@ -4,6 +4,9 @@ import { AccionesEnlace } from './acciones';
 import type { NumeroWhatsApp } from '@/lib/likida/arranque_whatsapp';
 import { Icono } from '@/app/ui-proto/iconos';
 import { EncabezadoPagina, Rejilla, Tarjeta } from '@/app/ui-proto/piezas';
+import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
+import { CuadroVisual } from '@/app/ui-proto/visual/ilustracion';
+import { trVisCuenta } from '@/app/dashboard/agentes/vis-cuenta-tr';
 import './whatsapp.css';
 import type { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
@@ -56,6 +59,21 @@ export function VistaArranqueWhatsApp({ tr = TR_OPERACION_ES, datos, hrefOperado
   const n = datos.numero;
   const cartel = n.estado === 'configurado' && datos.enlace ? { numero: n.visible, enlace: datos.enlace, esPrueba: n.esPrueba } : null;
   const pasos: ReadonlyArray<Paso> = datos.perfil === 'cinco_agentes' ? PASOS_CHOFER_CINCO_AGENTES : PASOS_CHOFER;
+  const o = datos.operadores;
+  const avance = (
+    <p className="muted">
+      {o === null ? t('wa.avance.nocuenta') : o.activos === 0 ? (
+        <>{t('wa.avance.ninguno')} <Link href={hrefOperadores} className="wa-enlace">{t('wa.avance.alta')}</Link>{t('wa.avance.alta.post')}</>
+      ) : (
+        <>
+          {t('wa.avance.tienes')} <strong>{numero(o.activos)}</strong> {t('wa.avance.activos')}
+          {o.pendientesDeInvitar > 0
+            ? <> {t('comun.y')} <strong>{numero(o.pendientesDeInvitar)}</strong> {t('wa.avance.pendientes')} <Link href={hrefOperadores} className="wa-enlace">{t('wa.avance.invita')}</Link>{cartel ? t('wa.avance.invita.post') : t('wa.avance.invita.post.sinenlace')}</>
+            : t('wa.avance.todos')}
+        </>
+      )}
+    </p>
+  );
   return (
     <>
       <EncabezadoPagina titulo={t('wa.titulo')} sub={t('wa.apoyo')} />
@@ -91,20 +109,13 @@ export function VistaArranqueWhatsApp({ tr = TR_OPERACION_ES, datos, hrefOperado
               </div>
             </Tarjeta>
           ) : null}
-          <Tarjeta titulo={t('wa.avance.titulo')}>
-            <p className="muted">
-              {datos.operadores === null ? t('wa.avance.nocuenta') : datos.operadores.activos === 0 ? (
-                <>{t('wa.avance.ninguno')} <Link href={hrefOperadores} className="wa-enlace">{t('wa.avance.alta')}</Link>{t('wa.avance.alta.post')}</>
-              ) : (
-                <>
-                  {t('wa.avance.tienes')} <strong>{numero(datos.operadores.activos)}</strong> {t('wa.avance.activos')}
-                  {datos.operadores.pendientesDeInvitar > 0
-                    ? <> {t('comun.y')} <strong>{numero(datos.operadores.pendientesDeInvitar)}</strong> {t('wa.avance.pendientes')} <Link href={hrefOperadores} className="wa-enlace">{t('wa.avance.invita')}</Link>{cartel ? t('wa.avance.invita.post') : t('wa.avance.invita.post.sinenlace')}</>
-                    : t('wa.avance.todos')}
-                </>
-              )}
-            </p>
-          </Tarjeta>
+          {/* Con cartel va el avance de invitados; sin él, el hueco lo ocupa el recuadro con su imagen. */}
+          {cartel ? (
+            <Tarjeta titulo={t('wa.avance.titulo')}>
+              {o && o.activos > 0 && o.pendientesDeInvitar <= o.activos
+                ? <Anillo hecho={o.activos - o.pendientesDeInvitar} total={o.activos} aria={trVisCuenta(tr.idioma)('whatsapp.anillo')} sub={avance} /> : avance}
+            </Tarjeta>
+          ) : <CuadroVisual render="telefono" titulo={t('wa.avance.titulo')}>{avance}</CuadroVisual>}
         </Rejilla>
         <Tarjeta titulo={t('wa.flujo.titulo')}>
           <ol className="wa-pasos">

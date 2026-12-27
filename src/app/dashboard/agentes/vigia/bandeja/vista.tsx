@@ -13,6 +13,8 @@ import {
   BarraFiltros, BarraPeriodo, BotonEnlace, Chip, EsqBloque, FiltroOpciones, Icono, LineaEstado, PantallaAgente, Tarjeta, TiraCifras, type TonoChip, VacioAgente,
 } from '@/app/dashboard/agentes/piezas';
 import { type TrAgentes, type TAgentes } from '../../i18n-agentes';
+import { trVisCuenta } from '../../vis-cuenta-tr';
+import { Franja, type TonoParte } from '@/app/ui-proto/visual/graficas-visual';
 import { BotonConversacion, FormaBorrador, FormaResponder, type AccionVigia } from '../controles';
 import { SenalesBorrador } from '../vista';
 
@@ -20,6 +22,7 @@ export interface AccionesBandeja { decidir: AccionVigia; conversacion: AccionVig
 
 const RUTA = '/dashboard/agentes/vigia/bandeja';
 const RUTA_AJUSTES = '/dashboard/agentes/vigia';
+const PARTE_PRIORIDAD: Record<PrioridadBandeja, TonoParte> = { urgente: 'critico', alta: 'alerta', normal: 'claro' };
 const TONO_PRIORIDAD: Record<PrioridadBandeja, TonoChip> = { urgente: 'bad', alta: 'warn', normal: 'neutral' };
 
 /** El enlace a una conversación (o a la lista) conservando los filtros y la flota que se está viendo. PURA. */
@@ -73,7 +76,7 @@ export function VistaBandeja({ pestanas, exportados, tr, datos, hilo, chat, filt
           ],
         }} />
       )}>
-      <Bloque mensaje={tx('bj.error')} esqueleto={<EsqBloque />}>
+      <Bloque mensaje={tx('bj.error')} esqueleto={<EsqBloque alto={640} />}>
         {exportados ?? <ContenidoBandeja tr={tr} datos={datos} hilo={hilo} chat={chat} filtros={filtros} ahoraMs={ahoraMs} puedeDecidir={puedeDecidir} acciones={acciones} ocultos={ocultos} standby={standby} demo={demo} />}
       </Bloque>
     </PantallaAgente>
@@ -110,10 +113,10 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
       {!d.config.habilitado && (demo ? <LineaEstado>{tx('bj.demo')}</LineaEstado> : <LineaEstado tono="warn">{tx('bj.apagado')}</LineaEstado>)}
       {todas.length > 0 && <div className="ag-entra">
         <TiraCifras etiqueta={tx('bj.cifras.etiqueta')} items={[
-          { etiqueta: tx('bj.cifra.urgentes'), valor: numero(cifras.porPrioridad.urgente), nota: tx('bj.cifra.urgentes_nota'), tono: cifras.porPrioridad.urgente > 0 ? 'bad' : undefined },
-          { etiqueta: tx('bj.cifra.altas'), valor: numero(cifras.porPrioridad.alta), nota: tx('bj.cifra.altas_nota'), tono: cifras.porPrioridad.alta > 0 ? 'warn' : undefined },
-          { etiqueta: tx('bj.cifra.sin_responder'), valor: numero(cifras.sinResponder), nota: tx('bj.cifra.sin_responder_nota', { n: numero(cifras.fueraDePlazo), sla: numero(sla) }), tono: cifras.fueraDePlazo > 0 ? 'bad' : undefined },
-          { etiqueta: tx('bj.cifra.por_aprobar'), valor: numero(cifras.porAprobar), nota: tx('bj.cifra.por_aprobar_nota'), tono: cifras.porAprobar > 0 ? 'warn' : undefined },
+          { placa: 'alert', etiqueta: tx('bj.cifra.urgentes'), valor: numero(cifras.porPrioridad.urgente), nota: tx('bj.cifra.urgentes_nota'), tono: cifras.porPrioridad.urgente > 0 ? 'bad' : undefined },
+          { placa: 'flag', etiqueta: tx('bj.cifra.altas'), valor: numero(cifras.porPrioridad.alta), nota: tx('bj.cifra.altas_nota'), tono: cifras.porPrioridad.alta > 0 ? 'warn' : undefined },
+          { placa: 'chat', etiqueta: tx('bj.cifra.sin_responder'), valor: numero(cifras.sinResponder), nota: tx('bj.cifra.sin_responder_nota', { n: numero(cifras.fueraDePlazo), sla: numero(sla) }), tono: cifras.fueraDePlazo > 0 ? 'bad' : undefined },
+          { placa: 'check', etiqueta: tx('bj.cifra.por_aprobar'), valor: numero(cifras.porAprobar), nota: tx('bj.cifra.por_aprobar_nota'), tono: cifras.porAprobar > 0 ? 'warn' : undefined },
         ]} />
       </div>}
       {d.conversaciones.length >= TOPE_CONVERSACIONES_TABLERO && <p className="ag-nota" data-tono="warn">{tx('bj.tope', { n: numero(TOPE_CONVERSACIONES_TABLERO) })}</p>}
@@ -133,14 +136,15 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
       <div className="ag-bj" data-detalle={chat ? '1' : '0'}>
         <section className="card ag-bj__lista" aria-label={tx('bj.lista.etiqueta')}>
           {todas.length === 0 ? (
-            <VacioAgente icono={Inbox} titulo={tx('bj.vacio.titulo')}>{tx('bj.vacio.detalle')}</VacioAgente>
+            <VacioAgente icono={Inbox} render="bandeja" titulo={tx('bj.vacio.titulo')}>{tx('bj.vacio.detalle')}</VacioAgente>
           ) : visibles.length === 0 ? (
             <VacioAgente icono={Inbox} titulo={tx('bj.vacio_filtro.titulo')}
               accion={<Link href={hrefBandeja(sinFiltros, { ocultos })} className="ag-enlace">{tx('bj.limpiar')}</Link>}>
               {tx('bj.vacio_filtro.detalle')}
             </VacioAgente>
-          ) : (
-            PRIORIDADES_BANDEJA.map((p) => {
+          ) : (<>
+            {!hayFiltros && PRIORIDADES_BANDEJA.filter((p) => cifras.porPrioridad[p] > 0).length > 1 && <Franja partes={PRIORIDADES_BANDEJA.map((p) => ({ etiqueta: tx(`bj.prio.${p}`), valor: cifras.porPrioridad[p], tono: PARTE_PRIORIDAD[p] }))} total={todas.length} aria={trVisCuenta(tr.idioma)('bandeja.franja')} />}
+            {PRIORIDADES_BANDEJA.map((p) => {
               const grupo = visibles.filter((f) => f.prioridad === p);
               if (grupo.length === 0) return null;
               return (
@@ -151,8 +155,8 @@ export async function ContenidoBandeja({ tr, datos, hilo, chat, filtros, ahoraMs
                   </ul>
                 </div>
               );
-            })
-          )}
+            })}
+          </>)}
         </section>
 
         <section className="ag-bj__detalle" aria-live="polite">

@@ -1,7 +1,9 @@
 import { Inbox, Download, Mail } from 'lucide-react';
 import type { FacturaProveedor } from '@/lib/likida/proveedores';
 import type { BuzonDeFlota } from '@/lib/correo/buzon_escritura';
-import { mxn, numero, fechaCorta } from '@/lib/formato';
+import { mxn, numero, fechaCorta, hoyMx } from '@/lib/formato';
+import { Franja, type ParteFranja } from '@/app/ui-proto/visual/graficas-visual';
+import { trVisual } from '../liquidacion/tr-visual';
 import {
   AvisoCompacto, Boton, type ColumnaTabla, Disclosure, EstadoVacio, FilaTarjetas, Icono, LineaEstado, PantallaAgente, type ParamsURL, type PropsCifra, StatusChip, TablaLista, Tarjeta, type TonoEstado,
 } from '@/app/dashboard/agentes/piezas';
@@ -87,13 +89,13 @@ export function VistaAgenteProveedores({ pestanas,
   const exportadas = aprobadas.length - sinExportar;
 
   const cifras: PropsCifra[] = ([
-    { info: 'proveedores.esperan_decision', etiqueta: tx('proveedores.vista.esperan_tu_decision'), valor: numero(pendientes.length), tono: pendientes.length > 0 ? 'warn' : undefined },
+    { placa: 'clock', info: 'proveedores.esperan_decision', etiqueta: tx('proveedores.vista.esperan_tu_decision'), valor: numero(pendientes.length), tono: pendientes.length > 0 ? 'warn' : undefined },
     {
-      info: 'proveedores.aprobadas', etiqueta: tx('proveedores.vista.aprobadas'), valor: numero(aprobadas.length),
+      placa: 'checkc', info: 'proveedores.aprobadas', etiqueta: tx('proveedores.vista.aprobadas'), valor: numero(aprobadas.length),
       nota: aprobadas.length === 0 ? undefined : tx('proveedores.vista.sin_exportar_ya_exportadas', { sinExportar: numero(sinExportar), exportadas: numero(exportadas) }),
     },
-    { info: 'proveedores.rechazadas', etiqueta: tx('proveedores.vista.rechazadas'), valor: numero(rechazadas.length) },
-    { info: 'proveedores.receptor_ajeno', etiqueta: tx('proveedores.vista.con_receptor_ajeno'), valor: numero(receptorAjeno), nota: tx('proveedores.vista.el_cfdi_no_es_a'), tono: receptorAjeno > 0 ? 'bad' : undefined },
+    { placa: 'ban', info: 'proveedores.rechazadas', etiqueta: tx('proveedores.vista.rechazadas'), valor: numero(rechazadas.length) },
+    { placa: 'alert', info: 'proveedores.receptor_ajeno', etiqueta: tx('proveedores.vista.con_receptor_ajeno'), valor: numero(receptorAjeno), nota: tx('proveedores.vista.el_cfdi_no_es_a'), tono: receptorAjeno > 0 ? 'bad' : undefined },
   ] as PropsCifra[]);
 
   return (
@@ -120,6 +122,7 @@ export function VistaAgenteProveedores({ pestanas,
           </EstadoVacio>
         ) : (
           <>
+            <PorAntiguedad pendientes={pendientes} idioma={tr.idioma} />
             <TablaLista<FacturaProveedor>
               etiqueta={tx('proveedores.vista.bandeja_de_facturas_de_proveedor')}
               columnas={columnasBandeja(acciones, tr, conMotivo)}
@@ -236,6 +239,29 @@ export function SeccionBuzon({ buzon, dominioConfigurado, puedeAdministrarBuzon,
 }
 
 const ORDEN_ESTADO = { pendiente: 0, aprobada: 1, rechazada: 2 } as const;
+
+/** Las que esperan decisión, por los días que lleva la factura (su fecha, no la de llegada). Con un solo tramo no hay reparto que enseñar. */
+function PorAntiguedad({ pendientes, idioma }: { pendientes: readonly FacturaProveedor[]; idioma: TrAgentes['idioma'] }) {
+  const v = trVisual(idioma);
+  const hoy = Date.parse(hoyMx());
+  const n = { semana: 0, mes: 0, vieja: 0, sin_fecha: 0 };
+  for (const f of pendientes) {
+    const dia = f.fecha ? Date.parse(f.fecha.slice(0, 10)) : NaN;
+    const dias = (hoy - dia) / 86_400_000;
+    n[Number.isNaN(dias) ? 'sin_fecha' : dias <= 7 ? 'semana' : dias <= 30 ? 'mes' : 'vieja'] += 1;
+  }
+  const partes = ([
+    { etiqueta: v('prov.edad.vieja'), valor: n.vieja, tono: 'critico' }, { etiqueta: v('prov.edad.mes'), valor: n.mes, tono: 'alerta' },
+    { etiqueta: v('prov.edad.semana'), valor: n.semana, tono: 'tinta' }, { etiqueta: v('prov.edad.sin_fecha'), valor: n.sin_fecha, tono: 'claro' },
+  ] satisfies ParteFranja[]).filter((p) => p.valor > 0);
+  if (partes.length < 2) return null;
+  return (
+    <div className="mb">
+      <p className="ag-nota">{v('prov.edad.titulo')}</p>
+      <Franja partes={partes} total={pendientes.length} aria={v('prov.edad.titulo')} formato={(x) => numero(x, idioma)} />
+    </div>
+  );
+}
 
 /** Las columnas de la bandeja. Por omisión el orden es el de siempre (pendientes arriba, luego aprobadas y rechazadas); cada cabecera
  *  con dato se puede ordenar (`?orden=total&dir=desc`), y la página (`?pag=2`) vive en la URL junto con tenant/vista/rol. */

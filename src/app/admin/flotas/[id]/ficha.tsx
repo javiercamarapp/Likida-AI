@@ -8,6 +8,7 @@ import { NOMBRE_AGENTE, nombreDeRol, type AgenteCliente } from '@/lib/auth/roles
 import {
   BotonEnlace, FilaLista, Insignia, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia,
 } from '@/app/ui-proto/piezas';
+import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
 import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
 import { CampoTexto, FormaConAviso } from '../../bo/formas-compat';
 import { SeccionInterruptores } from '../../observabilidad/interruptores-ui';
@@ -17,6 +18,10 @@ import { AgentesProximamente } from './agentes-proximamente';
 
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { trAdminFlotasEs } from '@/lib/i18n/tr_admin';
+import { crearTraductor } from '@/lib/i18n/traducir';
+import { vis_admin } from '@/lib/i18n/es/vis_admin';
+
+const TV_ES: TrDe<'vis_admin'> = crearTraductor('es', vis_admin, vis_admin).t;
 // ═══════════════════════════════════════════════════════════════════════════
 // LA FICHA 360 — el contenido, exportado (patrón page+contenido para poder mirarlo en preview sin sesión). Seis secciones:
 // Resumen · Equipo · Plan y cobro · Arranque y fiscal · Controles · Baja. Cada sección degrada POR SU LADO a «no se pudo leer»:
@@ -38,7 +43,7 @@ export interface DatosArranque {
 
 export function Ficha360({
   f, seccionInicial = 'resumen', personas, accesoLegible, arranque, interruptoresPipeline, accionInterruptorPipeline,
-  agenteChofer, accionAgenteChofer, agentesProximamente, accionAgenteProximamente, gestionPlan, t = trAdminFlotasEs,
+  agenteChofer, accionAgenteChofer, agentesProximamente, accionAgenteProximamente, gestionPlan, t = trAdminFlotasEs, tv = TV_ES,
 }: {
   f: FichaCliente;
   seccionInicial?: string;
@@ -58,7 +63,7 @@ export function Ficha360({
   accionAgenteChofer?: AccionDeForma;
   /** Los agentes que esta flota ve como «Próximamente» (1038). `undefined` = no se monta (previews); `null` = la lectura falló. */
   agentesProximamente?: readonly AgenteCliente[] | null;
-  accionAgenteProximamente?: AccionDeForma; t?: TrDe<'admin_flotas'>;
+  accionAgenteProximamente?: AccionDeForma; t?: TrDe<'admin_flotas'>; tv?: TrDe<'vis_admin'>;
 }) {
 
   const error = (texto: string) => <Vacio titulo={texto} icono="alert" />;
@@ -161,13 +166,28 @@ export function Ficha360({
     </Rejilla>
   );
 
+  // Las mismas casillas de la tabla. Una que no se pudo leer se dice aparte: ni cuenta como hecha ni como faltante.
+  const casillas = arranque?.casillas ?? [];
+  const hechas = casillas.filter((c) => c.estado === 'ok').length;
+  const faltan = casillas.filter((c) => c.estado === 'pendiente').length;
+  const sinLeer = casillas.length - hechas - faltan;
+
   const arranqueSec = (
     <Tarjeta variante="flush" etiqueta={t('flotas_ficha.arranque_de_la_flota')}>
       {arranque === null ? error(t('flotas_ficha.no_se_pudo_leer_3')) : (
+        <>
+        {casillas.length > 0 ? (
+          <div className="bo-pie">
+            <Anillo
+              hecho={hechas} total={casillas.length} lado={112} aria={t('flotas_ficha.arranque_de_la_flota')}
+              sub={<><b>{tv('ficha.listas', { n: numero(hechas), total: numero(casillas.length) })}</b><p className="muted sm">{faltan === 0 ? (sinLeer > 0 ? '' : tv('ficha.nada_pendiente')) : faltan === 1 ? tv('ficha.pendiente') : tv('ficha.pendientes', { n: numero(faltan) })}{sinLeer > 0 ? ` ${tv('ficha.sin_leer', { n: numero(sinLeer) })}` : ''}</p></>}
+            />
+          </div>
+        ) : null}
         <Tabla
           etiqueta={t('flotas_ficha.casillas_de_arranque')}
           columnas={[{ titulo: t('flotas_ficha.casilla') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.resolver'), num: true }]}
-          filas={(arranque?.casillas ?? []).map((c) => ({
+          filas={casillas.map((c) => ({
             clave: c.clave,
             celdas: [
               <b key="c">{c.texto}</b>, <Insignia key="e" tono={TONO_CASILLA[c.estado]}>{rotuloCasilla(t)[c.estado]}</Insignia>,
@@ -175,6 +195,7 @@ export function Ficha360({
             ],
           }))}
         />
+        </>
       )}
     </Tarjeta>
   );

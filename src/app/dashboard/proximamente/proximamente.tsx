@@ -1,4 +1,5 @@
-import { BotonEnlace, EncabezadoPagina, Insignia, Tarjeta } from '@/app/ui-proto/piezas';
+import { BotonEnlace, EncabezadoPagina, Insignia } from '@/app/ui-proto/piezas';
+import { CuadroVisual, type NombreRender } from '@/app/ui-proto/visual/ilustracion';
 import { Icono } from '@/app/ui-proto/iconos';
 import { trDashboardAEs } from '@/lib/i18n/tr_dashboard_a';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
@@ -22,17 +23,16 @@ export interface ContenidoProximamente {
  * eso no puede filtrar un dato ni disparar un envío (la prueba
  * `proximamente.test.ts` lo exige sobre el fuente).
  */
-export function Proximamente({ contenido, hrefResumen, t = trDashboardAEs }: { contenido: ContenidoProximamente; hrefResumen: string; t?: TrDe<'dashboard_a'> }) {
+export function Proximamente({ contenido, render, hrefResumen, t = trDashboardAEs }: { contenido: ContenidoProximamente; render: NombreRender; hrefResumen: string; t?: TrDe<'dashboard_a'> }) {
   return (
     <>
       <EncabezadoPagina titulo={contenido.nombre} sub={contenido.queHara} acciones={<Insignia><Icono nombre="lock" />{t('prox.area')}</Insignia>} />
-      <Tarjeta titulo={t('prox.titulo')}>
+      <CuadroVisual render={render} titulo={t('prox.titulo')} acciones={<BotonEnlace href={hrefResumen}>{t('prox.volver')}</BotonEnlace>}>
         <ul className="lista-puntos">
           {contenido.puntos.map((p) => <li key={p}>{p}</li>)}
         </ul>
-        <p className="muted sm mb">{t('prox.nota')}</p>
-        <BotonEnlace href={hrefResumen}>{t('prox.volver')}</BotonEnlace>
-      </Tarjeta>
+        <p className="muted sm">{t('prox.nota')}</p>
+      </CuadroVisual>
     </>
   );
 }

@@ -7,6 +7,8 @@ import { BotonReintentar, ConAyuda, TextoAg } from './cliente';
 import { cx } from '@/app/ui-proto/logica/clases';
 import { numero } from '@/lib/formato';
 import { FilaKpi, Kpi, SinDato } from '@/app/ui-proto/piezas';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
+import { Ilustracion, type NombreRender } from '@/app/ui-proto/visual/ilustracion';
 import './piezas.css';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -94,10 +96,11 @@ export function LineaEstado({ tono, children, accion, testId }: { tono?: 'ok' | 
 }
 
 // ── Vacíos y errores ─────────────────────────────────────────────────────
-export function EstadoVacio({ titulo, children, accion, icono }: { titulo: ReactNode; children?: ReactNode; accion?: ReactNode; icono?: LucideIcon; contenido?: boolean; pantalla?: boolean }) {
+/** `render` = el vacío principal de la pantalla (uno); con `icono` solo, la placa. */
+export function EstadoVacio({ titulo, children, accion, icono, render }: { titulo: ReactNode; children?: ReactNode; accion?: ReactNode; icono?: LucideIcon; render?: NombreRender; contenido?: boolean; pantalla?: boolean }) {
   return (
     <div className="vacio-box" role="status">
-      {icono ? <Icono icono={icono} tam={22} className="ic" /> : null}
+      {render ? <Ilustracion nombre={render} lado={96} /> : icono ? <span className="vz-placa vz-placa-l" aria-hidden="true"><Icono icono={icono} tam={22} className="ic" /></span> : null}
       <b>{titulo}</b>
       {children ? <div className="sm">{children}</div> : null}
       {accion}
@@ -110,9 +113,9 @@ export function EstadoError({ titulo, children, reintentar }: { titulo?: string;
 }
 
 // ── Tarjetas y plegables ─────────────────────────────────────────────────
-export function Tarjeta({ titulo, info, acciones, estado = 'ok', mensaje, detalle, accionVacio, children, id, sinRelleno, iconoVacio, reintentar }: {
+export function Tarjeta({ titulo, info, acciones, estado = 'ok', mensaje, detalle, accionVacio, children, id, sinRelleno, iconoVacio, renderVacio, reintentar }: {
   titulo: string; info?: InfoClave; acciones?: ReactNode; estado?: 'ok' | 'vacio' | 'error'; mensaje?: string; detalle?: string;
-  accionVacio?: ReactNode; iconoVacio?: LucideIcon; reintentar?: boolean; children?: ReactNode; id?: string; contenida?: boolean; className?: string;
+  accionVacio?: ReactNode; iconoVacio?: LucideIcon; renderVacio?: NombreRender; reintentar?: boolean; children?: ReactNode; id?: string; contenida?: boolean; className?: string;
   /** El cuerpo llega al borde (tablas y listas): `.card.flush`. */
   sinRelleno?: boolean;
 }) {
@@ -122,7 +125,7 @@ export function Tarjeta({ titulo, info, acciones, estado = 'ok', mensaje, detall
       {/* sin-info: la explicación del catálogo va en el `title` del propio encabezado */}
       <div className="card-h"><h3>{info ? <ConAyuda clave={info}>{titulo}</ConAyuda> : titulo}</h3>{acciones}</div>
       <div className="card-b">
-        {estado === 'vacio' ? <EstadoVacio titulo={mensaje ?? titulo} icono={iconoVacio} accion={accionVacio}>{detalle}</EstadoVacio>
+        {estado === 'vacio' ? <EstadoVacio titulo={mensaje ?? titulo} icono={iconoVacio} render={renderVacio} accion={accionVacio}>{detalle}</EstadoVacio>
           : estado === 'error' ? <EstadoError reintentar={reintentar}>{mensaje}</EstadoError> : children}
       </div>
     </section>
@@ -147,6 +150,10 @@ export function Disclosure({ titulo, resumen, abierto, variante = 'tarjeta', chi
 export interface PropsCifra {
   etiqueta: string; valor: string | number | null | undefined; nota?: string; sello?: string; estado?: 'ok' | 'vacio' | 'error'; mensaje?: string;
   tono?: 'ok' | 'warn' | 'bad'; info?: InfoClave; href?: string;
+  /** La placa del ícono: se pinta solo si TODA la fila la trae. */
+  placa?: NombreIcono;
+  /** Micrográfica de una serie real ya leída, bajo la cifra. */
+  grafica?: ReactNode;
   /** Adornos de la pieza anterior: se aceptan y no se pintan (el prototipo no los lleva). */
   matiz?: number; formato?: string; icono?: ReactNode; segmentos?: ReadonlyArray<{ etiqueta: string; valor: number }>;
 }
@@ -154,13 +161,14 @@ export interface PropsCifra {
 export function TiraCifras({ items, etiqueta }: { items?: readonly PropsCifra[]; etiqueta?: string; sello?: string }) {
   if (!items || items.length === 0) return null;
   const cuatro = items.slice(0, 4);
+  const conPlaca = cuatro.every((c) => c.placa);
   return (
     <div role="group" aria-label={etiqueta}>
       <FilaKpi columnas={cuatro.length === 3 ? 3 : 4}>
         {cuatro.map((c, i) => {
           const sin = c.valor === null || c.valor === undefined || c.valor === '—' || c.estado === 'vacio' || c.estado === 'error';
           const v = sin ? <SinDato /> : typeof c.valor === 'number' ? numero(c.valor) : c.valor;
-          return <Kpi key={c.etiqueta} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} href={c.href}
+          return <Kpi key={c.etiqueta} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} href={c.href} icono={conPlaca ? c.placa : undefined} grafica={sin ? undefined : c.grafica}
             valor={c.info ? <ConAyuda clave={c.info}>{v}</ConAyuda> : v} sub={(sin ? c.mensaje : undefined) ?? c.nota} />;
         })}
       </FilaKpi>
@@ -222,11 +230,11 @@ export function TablaBase<T>({ etiqueta, columnas, filas, idFila, vacio, filaEle
 }
 
 /** Encabezados de tabla con el vacío debajo: se ve qué traerá la lista. */
-export function TablaVacia({ etiqueta, titulos, titulo, children }: { etiqueta: string; titulos: readonly string[]; titulo: string; children?: ReactNode }) {
+export function TablaVacia({ etiqueta, titulos, titulo, children, render }: { etiqueta: string; titulos: readonly string[]; titulo: string; children?: ReactNode; render?: NombreRender }) {
   return (
     <>
       <div className="tbl-w ag-tbl"><table className="tbl"><caption className="sr">{etiqueta}</caption><thead><tr>{titulos.map((t) => <th key={t} scope="col">{t}</th>)}</tr></thead></table></div>
-      <EstadoVacio titulo={titulo}>{children}</EstadoVacio>
+      <EstadoVacio titulo={titulo} render={render}>{children}</EstadoVacio>
     </>
   );
 }

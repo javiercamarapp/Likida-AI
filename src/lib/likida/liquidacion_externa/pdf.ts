@@ -10,6 +10,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
+import { agrupar, altoFranja, cuadraFranja, franjaPdf, cuerpoNombre, renderEncabezado } from '../liquidacion/pdf_visual';
 import { dinero, periodoTexto } from './presentacion';
 import type { LiquidacionExternaNormalizada } from './esquema';
 
@@ -101,7 +102,11 @@ export async function generarPdfLiquidacionExterna(d: DatosPdfExterno): Promise<
   // Encabezado: el papel es de la flota; sin razón social se conserva «Likida»
   // (un nombre nunca se inventa en un documento que se archiva).
   const encabezado = d.razonSocial?.trim() || null;
-  text(encabezado ?? 'Likida', M, y, encabezado ? 17 : 20, bold);
+  const nombre = wa(encabezado ?? 'Likida');
+  const xCamion = A4[0] - M - 150;
+  const cuerpoTitulo = cuerpoNombre(nombre, M, xCamion, bold, encabezado ? 17 : 20);
+  text(nombre, M, y, cuerpoTitulo, bold);
+  await renderEncabezado(doc, page, xCamion, y - 16, M + bold.widthOfTextAtSize(nombre, cuerpoTitulo));
   right('LIQUIDACIÓN', A4[0] - M, y + 5, 9, bold, MUTED);
   right(`Folio ${liq.claveExterna}`, A4[0] - M, y - 9, 9, bold);
   y -= 30;
@@ -143,6 +148,19 @@ export async function generarPdfLiquidacionExterna(d: DatosPdfExterno): Promise<
     const signo = c.tipo === 'deduccion' ? '-' : '';
     right(`${signo}${dinero(c.monto, liq.moneda)}`, A4[0] - M, y, 10, font);
     y -= 18;
+  }
+
+  // De qué está hecho lo que se gana: solo las percepciones, y solo si hay más de una (una barra de un tramo no dice nada).
+  const percepciones = liq.conceptos.filter((c) => c.tipo === 'percepcion' && c.monto > 0);
+  const totalPercepciones = Math.round(percepciones.reduce((a, c) => a + c.monto, 0) * 100) / 100;
+  const partes = agrupar(percepciones.map((c) => ({ etiqueta: c.descripcion, valor: c.monto, texto: wa(dinero(c.monto, liq.moneda)) })), (v) => wa(dinero(v, liq.moneda)));
+  if (cuadraFranja(partes, totalPercepciones)) {
+    asegurar(altoFranja(partes.length) + 30);
+    y -= 6;
+    text('DE QUÉ SE FORMAN TUS PERCEPCIONES', M, y, 8, bold, MUTED);
+    y -= 8;
+    franjaPdf(page, { x: M, y, ancho: A4[0] - 2 * M, partes, font, bold, limpiar: (s, a) => cortar(s, a, font, 8) });
+    y -= altoFranja(partes.length) + 4;
   }
 
   asegurar(60);

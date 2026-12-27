@@ -234,9 +234,9 @@ export default async function SoportePage({
       <PestanasBo grupo="bandeja" activa={BASE} conteos={{ [BASE]: conteos.abiertos }} t={tb} />
 
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={tb('tic.abiertos')} valor={<CifraBo valor={conteos.abiertos} sinDato={sd} />} sub={conteos.abiertos === null ? noLeido : tb('tic.abiertos_sub')} />
-        <Kpi etiqueta={tb('tic.vencidos')} valor={<CifraBo valor={conteos.vencidos} sinDato={sd} />} sub={conteos.vencidos === null ? noLeido : tb('tic.vencidos_sub')} />
-        <Kpi etiqueta={tb('tic.cerrados')} valor={<CifraBo valor={conteos.cerrados} sinDato={sd} />} sub={conteos.cerrados === null ? noLeido : tb('tic.cerrados_sub')} />
+        <Kpi icono="chat" tono="dark" etiqueta={tb('tic.abiertos')} valor={<CifraBo valor={conteos.abiertos} sinDato={sd} />} sub={conteos.abiertos === null ? noLeido : tb('tic.abiertos_sub')} />
+        <Kpi icono="clock" etiqueta={tb('tic.vencidos')} valor={<CifraBo valor={conteos.vencidos} sinDato={sd} />} sub={conteos.vencidos === null ? noLeido : tb('tic.vencidos_sub')} />
+        <Kpi icono="checkc" etiqueta={tb('tic.cerrados')} valor={<CifraBo valor={conteos.cerrados} sinDato={sd} />} sub={conteos.cerrados === null ? noLeido : tb('tic.cerrados_sub')} />
       </FilaKpi>
 
       <div className="toolbar mt">

@@ -1,6 +1,6 @@
 /* Piezas propias de las pantallas del agente de Peajes (cliente). Solo tokens del sistema; sin style= en el JSX. */
 .rv-pj-sub { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
-.rv-pj-nota { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.rv-pj-nota { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
 .rv-pj-apagado { color: var(--muted); }
 .rv-pj-malo { color: var(--bad); }
 .rv-pj-tono[data-tono="ok"] { color: var(--ok); }
@@ -29,7 +29,7 @@
 .rv-pj-que { max-width: 28rem; }
 .rv-pj-total { display: inline-flex; align-items: baseline; gap: 8px; }
 .rv-pj-total__valor { font-size: 26px; font-weight: 600; }
-.rv-pj-rotulo { font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rv-pj-rotulo { font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rv-pj-paginas { display: flex; align-items: center; gap: 12px; font-size: 12px; }
 
 /* Reclamación: cierre mensual, seguimiento y revisión. */
@@ -55,7 +55,7 @@
 .rv-pj-c-marca { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .rv-pj-pill { display: inline-flex; padding: 2px 8px; border-radius: 8px; background: var(--canvas); color: var(--muted); }
 .rv-pj-pill[data-tono="ok"] { color: var(--ok); }
-.rv-pj-codigo { margin: 8px 0 0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 11px; background: var(--canvas); color: var(--ink); }
+.rv-pj-codigo { margin: 8px 0 0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; background: var(--canvas); color: var(--ink); }
 .rv-pj-fila[data-apagada] { opacity: .55; }
 .rv-pj-forma--rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: end; gap: 10px 12px; width: 100%; }
 .rv-pj-forma--rejilla > :last-child { justify-self: start; }
@@ -100,3 +100,6 @@
   .pj-filtro, .pj-filtro > .sel, .pj-filtro > .inp { width: 100%; max-width: none; }
   .toolbar .pj-filtro .sel { max-width: none; }
 }
+/* Capa visual: pocos días no llenan la tarjeta con barras enormes. */
+.pj .chart-caja:has(.chart-dias > span:first-child:nth-last-child(-n+7)) { max-width: 300px; }
+.pj .chart-caja:has(.chart-dias > span:first-child:nth-last-child(-n+3)) { max-width: 150px; }

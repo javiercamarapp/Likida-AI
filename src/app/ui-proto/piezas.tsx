@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Icono, type NombreIcono } from './iconos';
+import { Ilustracion, PlacaIcono, renderDeIcono, type NombreRender } from './visual/ilustracion';
 import { textoUi } from './logica/texto-ui';
 import { PestanasNav } from './pestanas-nav';
 import { FilasQueAbren } from './filas-que-abren';
@@ -68,15 +69,19 @@ export function FilaKpi({ children, columnas = 4 }: { children: ReactNode; colum
   return <div className={une('kpis', columnas === 3 && 'k3', columnas === 5 && 'k5')}>{children}</div>;
 }
 
-/** Una cifra con su etiqueta (`.kpi`). `valor` normalmente es un `<Cifra/>`; con `href` la cifra es enlace. */
-export function Kpi({ etiqueta, valor, sub, tono, href }: {
-  etiqueta: ReactNode; valor: ReactNode; sub?: ReactNode; tono?: 'acc' | 'dark'; href?: string | null;
+/**
+ * Una cifra con su etiqueta (`.kpi`). `valor` normalmente es un `<Cifra/>`; con `href` la cifra es enlace. `icono` pone la placa a la
+ * derecha de la etiqueta y `grafica` una micrográfica (`Spark`, `Progreso`) con datos reales; toda la fila los lleva o ninguna.
+ */
+export function Kpi({ etiqueta, valor, sub, tono, href, icono, grafica }: {
+  etiqueta: ReactNode; valor: ReactNode; sub?: ReactNode; tono?: 'acc' | 'dark'; href?: string | null; icono?: NombreIcono; grafica?: ReactNode;
 }) {
   return (
     <div className={une('kpi', tono)}>
-      <span className="kpi-l">{etiqueta}</span>
-      <b className="kpi-v">{href ? <Enlace href={href}>{valor}</Enlace> : valor}</b>
+      {icono ? <span className="kpi-c"><span className="kpi-l">{etiqueta}</span><PlacaIcono icono={icono} tam="s" /></span> : <span className="kpi-l">{etiqueta}</span>}
+      <b className={une('kpi-v', typeof valor === 'string' && valor.length > 7 && !/\d/.test(valor) && 'kpi-t')}>{href ? <Enlace href={href}>{valor}</Enlace> : valor}</b>
       {sub ? <span className="kpi-s">{sub}</span> : null}
+      {grafica ? <span className="kpi-g">{grafica}</span> : null}
     </div>
   );
 }
@@ -130,11 +135,17 @@ export function BotonEnlace({ href, variante = 's', tam, icono, children, clase,
   );
 }
 
-/** Estado vacío honesto (`.vacio-box`): qué falta y, si aplica, cómo resolverlo. */
-export function Vacio({ titulo, sub, icono = 'box', children }: { titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; children?: ReactNode }) {
+/**
+ * Estado vacío honesto (`.vacio-box`): qué falta y, si aplica, cómo resolverlo. El render sale del ícono (`renderDeIcono`); un error de
+ * lectura (`alert`) y lo ya resuelto (`checkc`) llevan placa: no se adorna un problema. `render={null}` lo quita donde no cabe.
+ */
+export function Vacio({ titulo, sub, icono = 'box', render, children }: {
+  titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; render?: NombreRender | null; children?: ReactNode;
+}) {
+  const imagen = render === undefined ? renderDeIcono(icono) : render;
   return (
     <div className="vacio-box">
-      <Icono nombre={icono} />
+      {imagen ? <Ilustracion nombre={imagen} lado={96} /> : <PlacaIcono icono={icono} tam="l" />}
       <b>{titulo}</b>
       {sub ? <span>{sub}</span> : null}
       {children}
@@ -175,24 +186,30 @@ export function FilaLista({ href, icono, titulo, sub, fin, chevron = false }: {
   return href ? <Enlace href={href} className="li" role="listitem">{cuerpo}</Enlace> : <div className="li" role="listitem">{cuerpo}</div>;
 }
 
-export interface ColumnaTabla { titulo: ReactNode; num?: boolean }
+/** `movil`: dónde cae la celda cuando la fila se vuelve ficha en el celular (`a` arriba a la izquierda, `b` arriba a la derecha, `c` y `d`
+ *  debajo; `no` = solo en la ficha que abre la fila). Sin él, la celda ocupa su propio renglón. */
+export interface ColumnaTabla { titulo: ReactNode; num?: boolean; movil?: 'a' | 'b' | 'c' | 'd' | 'no' }
 export interface FilaTabla { clave: string; href?: string | null; celdas: ReactNode[] }
 
 /** Tabla del prototipo (`.tbl`). Con `href` la primera celda es el enlace a la ficha. Sin filas: el vacío dice qué falta. */
 export function Tabla({ columnas, filas, vacio, etiqueta }: {
   columnas: ColumnaTabla[]; filas: FilaTabla[]; vacio?: { titulo: string; sub?: string; icono?: NombreIcono }; etiqueta?: string;
 }) {
+  // En ficha la tabla cambia de `display` y el navegador le quita su semántica: se declara a mano.
+  const ficha = columnas.some((c) => c.movil);
+  const rol = (r: string) => (ficha ? { role: r } : {});
+  const clase = (c: ColumnaTabla | undefined) => une(c?.num && 'num', c?.movil && `m-${c.movil}`) || undefined;
   return (
     <div className="tbl-w">
-      <table className="tbl" aria-label={etiqueta}>
-        <thead>
-          <tr>{columnas.map((c, i) => <th key={i} scope="col" className={c.num ? 'num' : undefined}>{c.titulo}</th>)}</tr>
+      <table className={une('tbl', ficha && 'tbl-m')} aria-label={etiqueta} {...rol('table')}>
+        <thead {...rol('rowgroup')}>
+          <tr {...rol('row')}>{columnas.map((c, i) => <th key={i} scope="col" className={clase(c)} {...rol('columnheader')}>{c.titulo}</th>)}</tr>
         </thead>
         <FilasQueAbren>
           {filas.length ? filas.map((f) => (
-            <tr key={f.clave} data-href={f.href}>
+            <tr key={f.clave} data-href={f.href} {...rol('row')}>
               {f.celdas.map((c, i) => (
-                <td key={i} className={columnas[i]?.num ? 'num' : undefined}>
+                <td key={i} className={clase(columnas[i])} {...rol('cell')}>
                   {i === 0 && f.href ? <Enlace href={f.href}>{c}</Enlace> : c}
                 </td>
               ))}

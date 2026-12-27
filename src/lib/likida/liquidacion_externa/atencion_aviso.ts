@@ -66,6 +66,17 @@ export function motivoSinImporte(m: MotivoAtencion): string {
 }
 
 /** El correo de resumen. Puro. Sin importes en el asunto ni en el cuerpo. */
+/** Cuántas bitácoras hay por motivo. Una con dos motivos cuenta en los dos: el título lo dice. */
+export function barrasPorMotivo(items: ReadonlyArray<ItemAviso>): Correo['barras'] {
+  const cuenta = new Map<string, number>();
+  for (const i of items) for (const m of new Set(i.motivos.map((x) => motivoSinImporte(x).replace(/\s*\(.*\)$/, '')))) cuenta.set(m, (cuenta.get(m) ?? 0) + 1);
+  if (cuenta.size < 2) return undefined;
+  return {
+    titulo: items.some((i) => i.motivos.length > 1) ? 'Por motivo (una bitácora puede tener más de uno)' : 'Por motivo',
+    filas: [...cuenta].sort((a, b) => b[1] - a[1]).map(([etiqueta, n]) => ({ etiqueta, valor: n, texto: String(n) })),
+  };
+}
+
 export function armarCorreoAtencion(items: ReadonlyArray<ItemAviso>, enlace: string): Correo {
   const n = items.length;
   const listadas = items.slice(0, MAX_LISTADAS_AVISO);
@@ -80,6 +91,8 @@ export function armarCorreoAtencion(items: ReadonlyArray<ItemAviso>, enlace: str
       ...(resto > 0 ? [`Y ${resto} más en la bandeja.`] : []),
       'Desde la bandeja puedes liberar y enviar, dejarla pendiente con una nota o descartarla.',
     ],
+    barras: barrasPorMotivo(items),
+    imagen: 'aviso',
     boton: { texto: 'Abrir «Necesitan atención»', href: enlace },
     porQueLoRecibes: 'Recibes este correo porque administras la flota o eres revisor de los desgloses de pago.',
   };
@@ -256,6 +269,8 @@ export function armarCorreoRecordatorio(items: ReadonlyArray<ItemAviso & { dias:
       ...(resto > 0 ? [`Y ${resto} más en la bandeja.`] : []),
       'Este recordatorio sale una vez por semana mientras quede alguna sin decidir.',
     ],
+    barras: { titulo: 'Días sin decidir', filas: [...items].sort((a, b) => b.dias - a.dias).slice(0, 8).map((i) => ({ etiqueta: `Bitácora ${i.bitacora}`, valor: i.dias, texto: `${i.dias} días` })) },
+    imagen: 'aviso',
     boton: { texto: 'Abrir «Necesitan atención»', href: enlace },
     porQueLoRecibes: 'Recibes este correo porque administras la flota o eres revisor de los desgloses de pago.',
   };

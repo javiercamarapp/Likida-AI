@@ -24,6 +24,8 @@ export interface TextosMapa {
   alejar: string;
   norte: string;
   sinFondo: string;
+  /** El equipo no puede dibujar mapas (sin WebGL2): se dice y se listan las unidades. */
+  sinMapa: string;
 }
 
 export interface PropsMapaSeguimiento {

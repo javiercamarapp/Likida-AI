@@ -11,6 +11,7 @@ import {
 } from '@/app/dashboard/agentes/piezas';
 import { fuenteLegible } from '@/app/dashboard/lenguaje-cliente';
 import { TR_ES, rico, type TrAgentes, type TAgentes } from '../i18n-agentes';
+import { trVisCuenta } from '../vis-cuenta-tr';
 import { getT } from '@/lib/i18n/servidor';
 
 export interface EsperaAceptar {
@@ -128,13 +129,13 @@ export async function BloqueConteos({ kpis: p, sufijo = '' }: { kpis: Promise<Co
   const sinAvisar = kpis.sinAvisar ?? 0;
   return (
     <TiraCifras etiqueta={tx('conductores.vista.viajes_de_la_flota')} items={[
-      { etiqueta: tx('conductores.vista.viajes_en_curso'), info: 'conductores.viajes_en_curso', valor: kpis.vivos === null ? '—' : numero(kpis.vivos),
+      { etiqueta: tx('conductores.vista.viajes_en_curso'), info: 'conductores.viajes_en_curso', placa: 'truck', valor: kpis.vivos === null ? '—' : numero(kpis.vivos),
         nota: kpis.vivos === null ? tx('conductores.vista.no_se_pudo_contar') : sinAvisar > 0 ? tr.tp('ag.cd.sin_avisar', sinAvisar, { n: numero(sinAvisar) }) : tx('conductores.vista.abiertos_o_en_cuadre') },
-      { etiqueta: tx('conductores.vista.aceptados'), info: 'conductores.aceptados', valor: kpis.aceptados === null ? '—' : numero(kpis.aceptados),
+      { etiqueta: tx('conductores.vista.aceptados'), info: 'conductores.aceptados', placa: 'checkc', valor: kpis.aceptados === null ? '—' : numero(kpis.aceptados),
         nota: kpis.aceptados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('conductores.vista.el_chofer_dijo_que_si') },
-      { etiqueta: tx('conductores.vista.esperan_aceptar'), info: 'conductores.esperan', valor: kpis.esperan === null ? '—' : numero(kpis.esperan),
+      { etiqueta: tx('conductores.vista.esperan_aceptar'), info: 'conductores.esperan', placa: 'clock', valor: kpis.esperan === null ? '—' : numero(kpis.esperan),
         nota: kpis.esperan === null ? tx('conductores.vista.no_se_pudo_contar') : undefined, href: `/dashboard/agentes/conductores/conversaciones${sufijo}` },
-      { etiqueta: tx('conductores.vista.escalados'), info: 'conductores.escalados', valor: kpis.escalados === null ? '—' : numero(kpis.escalados),
+      { etiqueta: tx('conductores.vista.escalados'), info: 'conductores.escalados', placa: 'alert', valor: kpis.escalados === null ? '—' : numero(kpis.escalados),
         nota: kpis.escalados === null ? tx('conductores.vista.no_se_pudo_contar') : tx('f4b.cd.esperan_cambio') },
     ]} />
   );
@@ -166,6 +167,7 @@ export async function BloqueCola({ cola, sufijo }: {
 }) {
   const tr = await getT('agentes');
   const { t: tx } = tr;
+  const tv = trVisCuenta(tr.idioma);
   const { esperan, totalEsperan, sinAvisar, error, truncada = false, compuerta } = await cola;
   return (
     /* La cola honesta de aceptación */
@@ -188,7 +190,7 @@ export async function BloqueCola({ cola, sufijo }: {
                 <span className="ag-medio">{v.folio}</span>
                 <span className="ag-recorta">{v.operadorNombre ?? tx('conductores.vista.sin_operador')}</span>
                 <span className="ag-fin ag-num" data-tono={v.horasDesdeAviso >= HORAS_PARA_ESCALAR ? 'warn' : undefined}>
-                  {v.horasDesdeAviso === 0 ? 'hace menos de 1 h' : `hace ${numero(v.horasDesdeAviso)} h`}
+                  {v.horasDesdeAviso === 0 ? tv('hace_menos') : tv('hace_h', { n: numero(v.horasDesdeAviso) })}
                 </span>
                 {v.avisos > 1 && <StatusChip tono="muted">×{v.avisos}</StatusChip>}
               </li>

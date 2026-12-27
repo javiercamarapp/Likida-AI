@@ -174,11 +174,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           ruta. El servidor decide tenant (sesión) y pantalla (catálogo
           cerrado); el superadmin en preview se descarta allá. */}
       <PulsoProducto />
+      {/* La excepción: con el plan en pausa nada sale, y eso no puede quedar al final de la página. */}
+      {sinPuertaMfa ? null : <div className="sk-avisos sk-avisos-alto"><AvisoPlanEnPausa tenantId={tenantDelMenu} /></div>}
       {children}
       {/* Después de la pantalla, no antes: el aviso no bloquea y no debe quedar por encima del título de cada página. */}
       <div className="sk-avisos">
         <AvisoLegalPendiente sesion={sesion} />
-        {sinPuertaMfa ? null : <AvisoPlanEnPausa tenantId={tenantDelMenu} />}
       </div>
     </>
   );
@@ -208,7 +209,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // El motor del recorrido envuelve TODO el chrome (no solo la página): el menú Guía vive en la barra superior y necesita su contexto.
   // Idioma de la interfaz (i18n P0): cookie > preferencia del usuario > es. El layout RAÍZ no lo lee (públicas estáticas).
-  const idiomaDatos = await datosParaProveedor(['shell', 'operacion', 'avisos', 'resto', 'errores', 'graficas', 'dinero', 'agentes', 'mensajes', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'proto']);
+  const idiomaDatos = await datosParaProveedor(['shell', 'operacion', 'avisos', 'resto', 'errores', 'graficas', 'dinero', 'agentes', 'mensajes', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'proto', 'vis_operacion', 'vis_dinero', 'vis_cuenta']);
   const arbol = onb && onb.principal ? (
     <TourProvider
       recorridos={onb.recorridos} ambito={`${tenantDelMenu ?? 'sin'}:${sesion.userId}`}

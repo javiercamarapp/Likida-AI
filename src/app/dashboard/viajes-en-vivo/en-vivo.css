@@ -44,6 +44,7 @@
 .vv .vv-fin{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;white-space:nowrap}
 .vv .vv-vieja{font-weight:650;color:var(--warn)}
 .vv .item-sel[data-mas-vieja]:not(.on){background:var(--warn-bg)}
+.vv .vv-cab{padding:14px 16px;border-bottom:1px solid var(--line)} .vv .vv-cab .vz-franja-l{grid-template-columns:repeat(2,minmax(0,1fr))}
 .vv .vv-det{padding:14px 16px}
 .vv .vv-det .row{margin-bottom:8px}
 .vv .vv-exc{list-style:none;margin:10px 0 0;padding:0}
@@ -59,5 +60,5 @@
 .vv .mleg .vv-con{background:var(--ink)} .vv .mleg .vv-sinp{background:#8A8A90}
 /* En celular el mapa ocupa parte de la pantalla: la lista y las unidades se alcanzan sin recorrer un mapa entero. */
 @media (max-width:700px){.vv .split .vv-mapa{height:60vh;min-height:320px;max-height:520px}}
-@media (max-width:700px){.vv .vv-mapa .rv-mapa__aviso{left:8px;top:54px;max-width:calc(100% - 172px);padding:5px 9px;font-size:11px;line-height:1.25}.vv .vv-mapa .rv-mapa__nota{top:auto;bottom:10px;left:10px}.vv .vv-mapa .rv-mapa__estilos{top:8px;right:8px}.vv .vv-mapa .rv-mapa__controles{top:54px;right:8px}.vv .toolbar .sel{flex:1 1 140px;min-width:0}}
+@media (max-width:700px){.vv .vv-mapa .rv-mapa__aviso{left:8px;top:54px;max-width:calc(100% - 172px);padding:5px 9px;font-size:12px;line-height:1.25}.vv .vv-mapa .rv-mapa__nota{top:auto;bottom:10px;left:10px}.vv .vv-mapa .rv-mapa__estilos{top:8px;right:8px}.vv .vv-mapa .rv-mapa__controles{top:54px;right:8px}.vv .toolbar .sel{flex:1 1 140px;min-width:0}}
 .vv .item-sel .n .ic{width:14px;height:14px}

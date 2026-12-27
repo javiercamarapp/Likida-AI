@@ -75,6 +75,12 @@
   font-size: 13px;
   font-weight: 650;
 }
+.rv-mapa__sin { font-size: 13px; }
+.rv-mapa__sin p { margin: 0 0 8px; color: var(--muted); }
+.rv-mapa__sin ul { margin: 0; padding: 0; list-style: none; }
+.rv-mapa__sin li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rv-mapa__sin span { color: var(--muted); }
+
 .rv-mapa__aviso {
   margin: 8px 0 0;
   font-size: 12px;

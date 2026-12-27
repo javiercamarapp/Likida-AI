@@ -129,3 +129,13 @@ describe('margenDeEncuadre', () => {
     expect(Object.values(textosDeGestos({ windows: 'w', mac: 'm', tactil: 't' }))).toEqual(['w', 'm', 't']);
   });
 });
+
+describe('mapa: un equipo sin WebGL2 no tira la página', () => {
+  // El constructor de MapLibre LANZA sin WebGL2; dentro de un efecto, eso llegaba a la frontera de error y se llevaba todo Inicio.
+  it.each(['mapa-seguimiento-lienzo.tsx', '../../admin/mapa-prospectos/mapa-cartera-lienzo.tsx'])('%s crea el mapa protegido y lo dice', (archivo) => {
+    const fuente = readFileSync(join(__dirname, archivo), 'utf8');
+    expect(fuente).toMatch(/try \{\s*m = new maplibregl\.Map\(/);
+    expect(fuente).toContain('setSinMapa(true)');
+    expect(fuente).toContain('textos.sinMapa');
+  });
+});

@@ -8,7 +8,8 @@ import { getSuscripcion } from '@/lib/saas/suscripcion';
 import { agenteProximamenteDeRuta, moduloProximamenteDeRuta, puedeVerArea, puedeVerRuta, type AgenteCliente, type PerfilTenant } from '@/lib/auth/visibilidad';
 import { getT } from '@/lib/i18n/servidor';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
-import { Barras } from '@/app/ui-proto/graficas';
+import { Ilustracion, type NombreRender } from '@/app/ui-proto/visual/ilustracion';
+import { Barras, Spark } from '@/app/ui-proto/graficas';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { Icono } from '@/app/ui-proto/iconos';
 import { fichasVisiblesInicio } from '../inicio-agentes-estado';
@@ -21,6 +22,10 @@ import { leerActividadPortada, leerComprobantesPortada, leerConductoresPortada, 
 import { leerEncendidos } from '@/lib/likida/agentes/encendido';
 import { QueHara } from './que-hara';
 
+/** El objeto que representa a cada agente en su tarjeta. */
+const RENDER_AGENTE: Readonly<Record<string, NombreRender>> = {
+  liquidacion: 'liquidacion', peajes: 'caseta', carta_porte: 'expediente', vigia: 'diadema', conductor: 'telefono', comprobantes: 'comprobantes',
+};
 const RUTA_ATENCION = '/dashboard/agentes/liquidacion/atencion';
 const RUTA_CONEXIONES = '/dashboard/conexiones';
 
@@ -109,15 +114,15 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
   // Las dos cifras de arriba son de agentes que ESTE rol abre: primero Liquidación; sin ella, lo que sí trabaja. Que el rol no abra un
   // agente no dice nada del agente, así que nunca se pinta como apagado ni como «sin dato».
   const cifras = [
-    opera('liquidacion') ? <Kpi key="enviadas" etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}
+    opera('liquidacion') ? <Kpi key="enviadas" icono="send" grafica={semanas && semanas.length > 3 ? <Spark valores={semanas.map((s) => s.enviadas)} /> : undefined} etiqueta={t('ag.k.enviadas')} valor={<Cifra valor={semana?.enviadas ?? null} info="resumen.desgloses_enviados" />}
       sub={semana ? t('ini.k.enviadas_sub', { n: n(semana.acusadas) }) : t('ini.no_se_leyo')} /> : null,
-    veAtencion ? <Kpi key="decidir" etiqueta={t('ag.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={conSufijo(RUTA_ATENCION, sufijo)}
+    veAtencion ? <Kpi key="decidir" icono="flag" etiqueta={t('ag.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={conSufijo(RUTA_ATENCION, sufijo)}
       sub={porDecidir === null ? t('ini.no_se_leyo') : t('ag.k.decidir_sub')} /> : null,
-    opera('carta_porte') ? <Kpi key="cp" etiqueta={t('ini.k.cp')} valor={<Cifra valor={cp ? cp.total - cp.completas : null} info="resumen.carta_porte_completas" />} href={conSufijo('/dashboard/agentes/carta-porte', sufijo)}
+    opera('carta_porte') ? <Kpi key="cp" icono="doc" etiqueta={t('ini.k.cp')} valor={<Cifra valor={cp ? cp.total - cp.completas : null} info="resumen.carta_porte_completas" />} href={conSufijo('/dashboard/agentes/carta-porte', sufijo)}
       sub={cp ? t('ini.k.cp_sub', { listas: n(cp.completas), total: n(cp.total) }) : t('ini.no_se_leyo')} /> : null,
-    opera('vigia') ? <Kpi key="vigia" etiqueta={t('ag.k.sin_responder')} valor={<Cifra valor={vigia?.sinResponder ?? null} info="agentes.sin_responder" />} href={conSufijo('/dashboard/agentes/vigia', sufijo)}
+    opera('vigia') ? <Kpi key="vigia" icono="chat" etiqueta={t('ag.k.sin_responder')} valor={<Cifra valor={vigia?.sinResponder ?? null} info="agentes.sin_responder" />} href={conSufijo('/dashboard/agentes/vigia', sufijo)}
       sub={vigia ? t(vigia.hayMas ? 'ag.k.sin_responder_tope' : 'ag.k.sin_responder_sub', { n: n(vigia.abiertas) }) : t('ini.no_se_leyo')} /> : null,
-    opera('conductor') ? <Kpi key="conductor" etiqueta={t('ini.k.escalados')} valor={<Cifra valor={conductores?.sinAceptar ?? null} info="resumen.viajes_escalados" />} href={conSufijo('/dashboard/agentes/conductores', sufijo)}
+    opera('conductor') ? <Kpi key="conductor" icono="alert" etiqueta={t('ini.k.escalados')} valor={<Cifra valor={conductores?.sinAceptar ?? null} info="resumen.viajes_escalados" />} href={conSufijo('/dashboard/agentes/conductores', sufijo)}
       sub={conductores?.sinAceptar == null ? t('ini.no_se_leyo') : t('ini.k.escalados_sub')} /> : null,
   ].filter((k) => k !== null).slice(0, 2);
 
@@ -126,7 +131,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
       <EncabezadoPagina titulo={t('ag.titulo')} sub={t(enEspera.length ? 'ag.sub_espera' : 'ag.sub')}
         acciones={puedeVerRuta(rol, RUTA_CONEXIONES, perfil) ? <BotonEnlace href={conSufijo(RUTA_CONEXIONES, sufijo)} icono="plug">{t('ag.conexiones')}</BotonEnlace> : null} />
       <FilaKpi columnas={3}>
-        <Kpi etiqueta={t('ag.k.activos')} valor={<Cifra valor={activas.length - apagados} info="agentes.activos" />}
+        <Kpi icono="agent" etiqueta={t('ag.k.activos')} valor={<Cifra valor={activas.length - apagados} info="agentes.activos" />}
           sub={[apagados ? t('ag.k.apagados', { n: n(apagados) }) : '', enEspera.length ? t('ag.k.activos_sub', { n: n(enEspera.length) }) : '', !apagados && !enEspera.length ? t('ag.k.activos_todos') : '', plan ? t('ag.k.plan', { plan: plan.planNombre }) : ''].filter(Boolean).join(' · ')} />
         {cifras}
       </FilaKpi>
@@ -138,7 +143,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
             return (
               <article key={f.clave} className="card agente">
                 <div className="top">
-                  <span className="ico"><Icono nombre={ICONO_AGENTE[f.clave] ?? 'agent'} /></span>
+                  {RENDER_AGENTE[f.clave] ? <span className="ico ico-r"><Ilustracion nombre={RENDER_AGENTE[f.clave]} lado={64} /></span> : <span className="ico"><Icono nombre={ICONO_AGENTE[f.clave] ?? 'agent'} /></span>}
                   <div className="sp"><h2>{f.nombre}</h2></div>
                   {encendidos[f.clave] === 'apagado' ? <Insignia>{t('ini.ag.apagado')}</Insignia>
                     : encendidos[f.clave] === 'sin_lectura' ? <Insignia tono="alerta">{t('ini.no_se_leyo')}</Insignia>
@@ -149,7 +154,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
                   {m ? m.map(([valor, rotulo]) => <div key={rotulo}><b>{valor ?? <SinDato texto={t('ag.sin_dato')} />}</b><span>{rotulo}</span></div>)
                     : <div><b><SinDato texto={t('ag.sin_dato')} /></b><span>{e.texto}</span></div>}
                 </div>
-                <BotonEnlace href={conSufijo(f.href, sufijo)} variante="p" etiqueta={t('ag.abrir_a', { nombre: f.nombre })}>{t('ag.abrir')}<Icono nombre="arrow" /></BotonEnlace>
+                <BotonEnlace href={conSufijo(f.href, sufijo)} variante={encendidos[f.clave] === 'apagado' ? 's' : 'p'} etiqueta={t('ag.abrir_a', { nombre: f.nombre })}>{t('ag.abrir')}<Icono nombre="arrow" /></BotonEnlace>
               </article>
             );
           })}
@@ -161,7 +166,7 @@ export async function VistaAgentes({ tenantId, rol, perfil, proximos, sufijo }: 
           {actividad === null ? <Vacio titulo={t('ini.no_se_leyo')} icono="chartbar" />
               : <Barras valores={actividad.map((d) => d.corridas)} etiquetas={actividad.map((d) => d.dia.slice(8))} hi={actividad.length - 1} ancho={820}
                 aria={t('ag.act.aria', { n: n(totalActividad) })} formato={n} />}
-          <p className="muted sm">{t('ag.act.nota', { agentes: conCorridas.map((c) => c.nombre).join(', ') })}</p>
+          <p className="muted sm">{t(actividad?.at(-1)?.corridas === 0 ? 'ag.act.nota_sin_hoy' : 'ag.act.nota', { agentes: conCorridas.map((c) => c.nombre).join(', ') })}</p>
         </Tarjeta>
       ) : null}
       {enEspera.length ? (

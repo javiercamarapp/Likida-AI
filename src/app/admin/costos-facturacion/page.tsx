@@ -11,6 +11,7 @@ import { getPlanes, guardarPriceDePlan, listarSuscripcionesVivas, type Plan, typ
 import { stripeConfigurado, modoStripe, webhookConfigurado } from '@/lib/saas/stripe';
 import { datosBancarios } from '@/lib/saas/transferencia';
 import { facturapiConfigurado, modoFacturapi } from '@/lib/saas/facturapi';
+import { Franja, type TonoParte } from '@/app/ui-proto/visual/graficas-visual';
 import { Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { Campo, CampoOpciones, FormaBo } from '../bo/campos';
 import { BotonCapa } from '../bo/capas-bo';
@@ -67,6 +68,8 @@ async function accionPrecio(_previo: ResultadoAccion, fd: FormData): Promise<Res
 
 const ESTADOS_SUSCRIPCION = ['prueba', 'activa', 'morosa', 'pausada'] as const;
 const TONO_SUSCRIPCION: Record<Suscripcion['estado'], TonoInsignia> = { prueba: 'gris', activa: 'ok', morosa: 'critico', pausada: 'alerta', cancelada: 'gris' };
+/** El color de cada estado en la franja; el estado siempre va escrito al lado. */
+const TONO_FRANJA: Record<Suscripcion['estado'], TonoParte> = { activa: 'ok', prueba: 'medio', morosa: 'critico', pausada: 'alerta', cancelada: 'claro' };
 const rotuloSuscripcion = (t: TrDe<'admin_dinero'>): Record<Suscripcion['estado'], string> => ({
   prueba: t('costos_facturacion.en_prueba'), activa: t('neg5.cf_s_activa'), morosa: t('neg5.cf_s_morosa'), pausada: t('neg5.cf_s_pausada'), cancelada: t('neg5.cf_s_cancelada'),
 });
@@ -80,6 +83,7 @@ const rotuloIva = (criterio: boolean | null, t: TrDe<'admin_dinero'>): string =>
 export default async function CostosFacturacionPage({ searchParams }: { searchParams: Promise<ParamsPagina> }) {
   const { t } = await getT('admin_dinero');
   const { t: tb } = await getT('admin_bo');
+  const { t: tv } = await getT('vis_admin');
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
   const sp = (await searchParams) ?? {};
@@ -97,6 +101,10 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
   const filasFlota = (flotas ?? []).map((f) => ({ ...f, suscripcion: porTenant.get(f.id) ?? null }))
     .filter((f) => (filtroEstado === 'sin' ? f.suscripcion === null : filtroEstado ? f.suscripcion?.estado === filtroEstado : true));
   const conSuscripcion = (flotas ?? []).filter((f) => porTenant.has(f.id)).length;
+  // Todas las flotas por estado de su suscripción (sin el filtro de la tabla): las partes suman el total de flotas.
+  const porEstado = (['activa', 'prueba', 'morosa', 'pausada', 'cancelada'] as const)
+    .map((e) => ({ etiqueta: rotuloSuscripcion(t)[e], valor: (flotas ?? []).filter((f) => porTenant.get(f.id)?.estado === e).length, tono: TONO_FRANJA[e] }));
+  const reparto = [...porEstado, { etiqueta: t('costos_facturacion.sin_plan_asignado'), valor: (flotas ?? []).length - conSuscripcion, tono: 'claro' as const }].filter((p) => p.valor > 0);
   const contables = planes ? planes.filter((p) => p.stripePriceId && p.precioIvaIncluido !== null).length : null;
   const legibles = flotas !== null && suscripciones !== null;
   const sd = tb('comun.sin_dato');
@@ -162,10 +170,10 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
       ) : null}
 
       <FilaKpi columnas={3}>
-        <Kpi etiqueta={t('costos_facturacion.flotas_con_plan_asignado')} valor={legibles ? t('neg5.n_de_m', { n: conSuscripcion, m: flotas.length }) : <span className="sd">{sd}</span>} sub={legibles ? t('costos_facturacion.sin_plan_asignado_no') : noLeido} />
-        <Kpi etiqueta={t('costos_facturacion.planes_que_se_pueden')} valor={hayStripe && planes !== null ? t('neg5.n_de_m', { n: contables ?? 0, m: planes.length }) : <span className="sd">{sd}</span>}
+        <Kpi icono="building" etiqueta={t('costos_facturacion.flotas_con_plan_asignado')} valor={legibles ? t('neg5.n_de_m', { n: conSuscripcion, m: flotas.length }) : <span className="sd">{sd}</span>} sub={legibles ? t('costos_facturacion.sin_plan_asignado_no') : noLeido} />
+        <Kpi icono="tag" etiqueta={t('costos_facturacion.planes_que_se_pueden')} valor={hayStripe && planes !== null ? t('neg5.n_de_m', { n: contables ?? 0, m: planes.length }) : <span className="sd">{sd}</span>}
           sub={!hayStripe ? t('costos_facturacion.stripe_sin_conectar') : planes === null ? noLeido : t('costos_facturacion.necesitan_precio_ligado_y')} />
-        <Kpi etiqueta={t('costos_facturacion.timbrado_de_cfdi')} valor={!timbra ? t('costos_facturacion.sin_conectar') : enProduccion ? t('costos_facturacion.produccion') : t('costos_facturacion.en_prueba')}
+        <Kpi icono="invoice" etiqueta={t('costos_facturacion.timbrado_de_cfdi')} valor={!timbra ? t('costos_facturacion.sin_conectar') : enProduccion ? t('costos_facturacion.produccion') : t('costos_facturacion.en_prueba')}
           sub={timbra ? t('costos_facturacion.se_timbra_al_marcar') : t('costos_facturacion.el_pago_queda_valido')} />
       </FilaKpi>
 
@@ -177,6 +185,7 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
         ]} />
       </div>
       <Tarjeta titulo={t('costos_facturacion.plan_de_cada_flota')} variante="flush">
+        {legibles && filtroEstado === '' && reparto.length > 1 ? <div className="bo-pie"><Franja partes={reparto} total={flotas.length} aria={tv('planes.reparto')} /></div> : null}
         <Tabla
           etiqueta={t('costos_facturacion.plan_y_estado_de')}
           columnas={[

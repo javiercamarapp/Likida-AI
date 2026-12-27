@@ -5,6 +5,7 @@ import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { BotonCapa } from '../../bo/capas-bo';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { CifraBo } from '../../bo/cifra-bo';
 import { CampoFecha, CampoSelect, CampoTextarea, CampoTexto, FormaConAviso } from '../../bo/formas-compat';
 import { PestanasBo } from '../../bo/piezas-bo';
@@ -57,7 +58,7 @@ export default async function ContratistasPage() {
 
   const leida = lista.estado === 'ok';
   const noLeida = lista.estado === 'error' ? t('contratistas.no_se_pudo_leer') : t('bo.no_disponible');
-  const kpi = (etiqueta: string, n: number, sub: string) => <Kpi etiqueta={etiqueta} valor={<CifraBo valor={leida ? n : null} sinDato={tb('comun.sin_dato')} />} sub={leida ? sub : noLeida} />;
+  const kpi = (icono: NombreIcono, etiqueta: string, n: number, sub: string) => <Kpi icono={icono} etiqueta={etiqueta} valor={<CifraBo valor={leida ? n : null} sinDato={tb('comun.sin_dato')} />} sub={leida ? sub : noLeida} />;
 
   // La frase de hoy: activos y comisionistas sin CFDI vigente. Sin ninguno: una línea con la acción. Sin lectura: la general.
   const apoyo = lista.estado !== 'ok' ? t('contratistas.apoyo')
@@ -102,10 +103,10 @@ export default async function ContratistasPage() {
       />
       <PestanasBo grupo="gastos" activa="/admin/back-office/contratistas" t={tb} />
       <FilaKpi>
-        {kpi(t('contratistas.c_activos'), activos.length, t('contratistas.c_activos_nota'))}
-        {kpi(t('contratistas.c_comision'), aComision.length, t('contratistas.c_comision_nota'))}
-        {kpi(t('contratistas.c_cfdi'), comisionSinCfdi.length, t('contratistas.c_cfdi_nota'))}
-        {kpi(t('contratistas.c_hallazgos'), conHallazgo.length, t('contratistas.c_hallazgos_nota'))}
+        {kpi('users', t('contratistas.c_activos'), activos.length, t('contratistas.c_activos_nota'))}
+        {kpi('percent', t('contratistas.c_comision'), aComision.length, t('contratistas.c_comision_nota'))}
+        {kpi('invoice', t('contratistas.c_cfdi'), comisionSinCfdi.length, t('contratistas.c_cfdi_nota'))}
+        {kpi('alert', t('contratistas.c_hallazgos'), conHallazgo.length, t('contratistas.c_hallazgos_nota'))}
       </FilaKpi>
 
       <Tarjeta titulo={t('proveedores.titulo')} variante="flush" clase="mt">
@@ -138,7 +139,7 @@ export default async function ContratistasPage() {
               { titulo: t('contratistas.f_nombre') }, { titulo: t('contratistas.f_esquema') }, { titulo: t('contratistas.f_cfdi') }, { titulo: t('contratistas.f_rfc') },
               { titulo: t('contratistas.f_constancia') }, { titulo: t('contratistas.f_estado') }, { titulo: <span className="sr">{t('contratistas.acciones')}</span>, num: true },
             ]}
-            vacio={{ titulo: t('contratistas.sin_contratistas'), sub: t('contratistas.sin_contratistas_detalle'), icono: 'users' }}
+            vacio={{ titulo: t('contratistas.sin_contratistas'), sub: t('contratistas.sin_contratistas_detalle'), icono: 'list' }}
             filas={todos.map((c) => {
               const e = estadoCfdiHonorarios(c);
               return {

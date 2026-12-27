@@ -25,8 +25,10 @@ export interface TextosEnVivo {
  * La pantalla partida del prototipo: a la izquierda la lista de viajes y el detalle del elegido; a la derecha el mapa a toda la altura. Elegir en
  * la lista acerca el mapa a ese camión, y pulsar un camión elige su fila.
  */
-export function EnVivo({ filas, camiones, textos, idioma, inicial }: {
+export function EnVivo({ filas, camiones, textos, idioma, inicial, cabeza }: {
   filas: FilaEnVivo[]; camiones: CamionEnMapa[]; textos: TextosEnVivo; idioma: IdiomaFormato; inicial?: string | null;
+  /** Lo que va arriba de la lista (los puntos con y sin señal). */
+  cabeza?: ReactNode;
 }) {
   const [elegido, setElegido] = useState<string | null>(inicial ?? null);
   const sel = filas.find((f) => f.id === elegido) ?? filas[0];
@@ -34,6 +36,7 @@ export function EnVivo({ filas, camiones, textos, idioma, inicial }: {
   return (
     <div className="split vv-split">
       <div className="lst card flush">
+        {cabeza ? <div className="vv-cab">{cabeza}</div> : null}
         <div role="group" aria-label={textos.lista}>
           {filas.map((f) => (
             <RenglonElegible key={f.id} elegido={f.id === sel?.id} data-mas-vieja={f.masVieja || undefined} onClick={() => setElegido(f.id)}>

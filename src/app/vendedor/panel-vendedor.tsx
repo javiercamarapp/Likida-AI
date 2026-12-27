@@ -13,6 +13,8 @@ import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { anotarAccionVendedor, type AccionRegistrada } from '@/lib/likida/vendedores_registro';
 import { numero, porcentaje } from '@/lib/formato';
 import { EncabezadoPagina, FilaKpi, Kpi, Pila, Rejilla, Tarjeta, Vacio } from '../ui-proto/piezas';
+import { Embudo } from '../ui-proto/graficas';
+import { estadoProspectoTr } from '@/lib/i18n/rotulos_tr';
 import { CifraBo } from '../admin/bo/cifra-bo';
 import { TableroProspectos, type ColumnaTablero, type ResultadoAccion } from './tablero';
 
@@ -28,6 +30,9 @@ const RUTA = '/vendedor';
  * columna, de `TOPE_COLUMNA` en `TOPE_COLUMNA`, con su link de vuelta.
  */
 const TOPE_COLUMNA = 30;
+
+/** Etapas que no son avance hacia el cierre: se ven en el tablero, no en el embudo. */
+const FUERA_DEL_EMBUDO: ReadonlySet<string> = new Set(['cancelled', 'no-show', 'lost']);
 
 async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
   try { return await fn(); } catch { return null; }
@@ -178,6 +183,11 @@ export async function PanelVendedor({
   }
   const vivos = ESTADOS_VIVOS.reduce((sum, e) => sum + totales[e], 0);
   const { t: tv } = await getT('resto');
+  const { t: tVis } = await getT('vis_admin');
+  const { t: tSis } = await getT('admin_sistema');
+  // El embudo con los mismos conteos del tablero: solo las etapas con prospectos; las que salieron (canceladas, no se presentó, perdidas) no son avance.
+  const etapas = ESTADOS_PROSPECTO.filter((e) => !FUERA_DEL_EMBUDO.has(e.valor) && totales[e.valor] > 0)
+    .map((e) => ({ etiqueta: estadoProspectoTr(e.valor, tSis, e.rotulo), valor: totales[e.valor] }));
   const sinDato = tu('vend.sin_dato');
   const cifra = (valor: number, ayuda: string) => <CifraBo valor={prospectos === null ? null : valor} ayuda={ayuda} sinDato={sinDato} />;
 
@@ -186,9 +196,9 @@ export async function PanelVendedor({
       <EncabezadoPagina titulo={esVendedor ? tu('vend.mis_prospectos') : tu('vend.prospectos_soporte')} sub={esVendedor ? tu('vend.sub') : tu('vend.sub_soporte')} />
       <Pila>
         <FilaKpi columnas={3}>
-          <Kpi etiqueta={esVendedor ? tu('vend.vivos') : tu('vend.vivos_todos')} valor={cifra(vivos, tv('e26b.vend_vivos_nota'))} sub={tv('e26b.vend_vivos_nota')} />
-          <Kpi etiqueta={tu('vend.propuesta')} valor={cifra(totales.proposal + totales.pilot, tv('e26b.vend_propuesta_nota'))} sub={tv('e26b.vend_propuesta_nota')} />
-          <Kpi etiqueta={esVendedor ? tu('vend.ganados') : tu('vend.ganados_todos')} valor={cifra(totales.won, tv('e26b.vend_ganados_nota'))} sub={tv('e26b.vend_ganados_nota')} />
+          <Kpi icono="target" etiqueta={esVendedor ? tu('vend.vivos') : tu('vend.vivos_todos')} valor={cifra(vivos, tv('e26b.vend_vivos_nota'))} sub={tv('e26b.vend_vivos_nota')} />
+          <Kpi icono="doc" etiqueta={tu('vend.propuesta')} valor={cifra(totales.proposal + totales.pilot, tv('e26b.vend_propuesta_nota'))} sub={tv('e26b.vend_propuesta_nota')} />
+          <Kpi icono="award" etiqueta={esVendedor ? tu('vend.ganados') : tu('vend.ganados_todos')} valor={cifra(totales.won, tv('e26b.vend_ganados_nota'))} sub={tv('e26b.vend_ganados_nota')} />
         </FilaKpi>
         <Rejilla cols="g21">
           <div>
@@ -207,6 +217,8 @@ export async function PanelVendedor({
               />
             )}
           </div>
+          <Pila>
+          {etapas.length > 1 ? <Tarjeta titulo={esVendedor ? tVis('vend.embudo') : tVis('vend.embudo_todos')}><Embudo filas={etapas} /></Tarjeta> : null}
           <Tarjeta titulo={tu('vend.tu_comision')}>
             <p className="vnd-regla">
               <span>{tu('vend.regla_primer', { pct: porcentaje(COMISION_PRIMER_MES * 100, 0, idioma) })}</span>
@@ -214,6 +226,7 @@ export async function PanelVendedor({
             </p>
             <p className="muted sm mt">{tu('vend.falta_calculo')}</p>
           </Tarjeta>
+          </Pila>
         </Rejilla>
       </Pila>
     </>

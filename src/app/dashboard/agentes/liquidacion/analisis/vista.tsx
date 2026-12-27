@@ -4,7 +4,9 @@ import { BarrasH } from '@/app/ui-proto/graficas';
 import { Periodos, type PanelPeriodo } from '@/app/ui-proto/graficas-cliente';
 import { fechaMx, mxn, numero, porcentaje } from '@/lib/formato';
 import { RANGOS, type Analisis, type RangoAnalisis } from '@/lib/likida/liquidacion_externa/analisis';
+import { Cascada, suman } from '@/app/ui-proto/visual/graficas-visual';
 import { CuadreLiquidaciones } from '../cuadre';
+import { trVisual } from '../tr-visual';
 import { TR_ES, type TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
 
 export const RUTA_ANALISIS = '/dashboard/agentes/liquidacion/analisis';
@@ -67,17 +69,28 @@ export function VistaAnalisis({ datos, filtros, rango, contexto, paneles, hrefOp
   const pagina = (i: number) => `${url(...fechas, ...deTipo, ...deQ, ['p', String(i)])}#operadores`;
   // Pesos completos también arriba del millón: aquí se vienen a leer los importes, no una abreviatura.
   const pesos = (v: number) => mxn(Math.round(v), idioma).replace('.00', '');
+  const v = trVisual(idioma);
+  // El neto guardado y los conceptos vienen de renglones distintos: si la cuenta no da, no se dibuja.
+  const cuentaDa = datos.percepciones > 0 && suman([datos.percepciones, -datos.deducciones], datos.neto);
   return (
     <div className="liqp-ana">
       {barra}
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('ana.neto')} valor={mxn(datos.neto, idioma)} sub={t('ana.neto_sub', { n: n(datos.n), e: n(datos.enviadas) })} />
-        <Kpi etiqueta={t('ana.prom')} valor={enPesos > 0 ? mxn(datos.neto / enPesos, idioma) : '—'} sub={t('ana.prom_sub', { n: n(datos.operadores.length) })} />
-        <Kpi etiqueta={t('ana.per')} valor={mxn(datos.percepciones, idioma)} />
-        <Kpi etiqueta={t('ana.ded')} valor={mxn(datos.deducciones, idioma)} sub={datos.percepciones > 0 ? t('ana.ded_sub', { pct: porcentaje((datos.deducciones / datos.percepciones) * 100, 0, idioma) }) : undefined} />
+        <Kpi tono="dark" icono="wallet" etiqueta={t('ana.neto')} valor={mxn(datos.neto, idioma)} sub={t('ana.neto_sub', { n: n(datos.n), e: n(datos.enviadas) })} />
+        <Kpi icono="chartbar" etiqueta={t('ana.prom')} valor={enPesos > 0 ? mxn(datos.neto / enPesos, idioma) : '—'} sub={t('ana.prom_sub', { n: n(datos.operadores.length) })} />
+        <Kpi icono="plus" etiqueta={t('ana.per')} valor={mxn(datos.percepciones, idioma)} />
+        <Kpi icono="percent" etiqueta={t('ana.ded')} valor={mxn(datos.deducciones, idioma)} sub={datos.percepciones > 0 ? t('ana.ded_sub', { pct: porcentaje((datos.deducciones / datos.percepciones) * 100, 0, idioma) }) : undefined} />
       </FilaKpi>
       {datos.otraMoneda > 0 ? <p className="muted sm mt-s">{t('ana.otra', { n: n(datos.otraMoneda) })}</p> : null}
-      <Tarjeta titulo={t('cua.titulo')} clase="mt"><CuadreLiquidaciones datos={datos} conMonto tr={tr} /></Tarjeta>
+      <div className="grid g2 mt liqp-par">
+        {cuentaDa ? (
+          <Tarjeta titulo={v('liq.cascada.titulo')}>
+            <Cascada aria={v('liq.cascada.titulo')} formato={(x) => mxn(x, idioma)} inicio={{ etiqueta: t('ana.per'), valor: datos.percepciones }}
+              pasos={[{ etiqueta: t('ana.ded'), valor: -datos.deducciones }]} fin={{ etiqueta: v('liq.cascada.fin'), valor: datos.neto }} />
+          </Tarjeta>
+        ) : null}
+        <Tarjeta titulo={t('cua.titulo')}><CuadreLiquidaciones conBarra datos={datos} conMonto tr={tr} /></Tarjeta>
+      </div>
       {paneles.length > 0 ? (
         <Tarjeta titulo={t('ana.hist')} clase="mt"><Periodos paneles={paneles} inicial={paneles.some((x) => x.clave === 'semana') ? 'semana' : paneles[0].clave} etiqueta={t('ana.hist')} /></Tarjeta>
       ) : null}
@@ -96,7 +109,7 @@ export function VistaAnalisis({ datos, filtros, rango, contexto, paneles, hrefOp
         </form>
         <Tarjeta variante="flush">
           <Tabla etiqueta={t('ana.ops')} vacio={{ titulo: t('ana.sin') }}
-            columnas={[{ titulo: t('ana.c.op') }, { titulo: t('ana.c.tipo') }, { titulo: t('ana.c.n'), num: true }, { titulo: t('ana.c.neto'), num: true }, { titulo: t('ana.c.prom'), num: true }, { titulo: t('ana.c.ult') }]}
+            columnas={[{ titulo: t('ana.c.op'), movil: 'a' }, { titulo: t('ana.c.tipo'), movil: 'c' }, { titulo: t('ana.c.n'), num: true, movil: 'no' }, { titulo: t('ana.c.neto'), num: true, movil: 'b' }, { titulo: t('ana.c.prom'), num: true, movil: 'no' }, { titulo: t('ana.c.ult') }]}
             filas={encontrados.slice((p - 1) * POR_PAGINA, p * POR_PAGINA).map((o) => ({
               clave: o.operadorId, href: hrefOperador?.(o.operadorId),
               celdas: [o.operador ?? '—', rotuloTipo(o.tipo), n(o.n), mxn(o.neto, idioma), mxn(o.neto / o.n, idioma), fechaMx(o.ultima, idioma)],

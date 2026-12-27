@@ -148,10 +148,10 @@ export default async function PaginaMesaControl({
   const sel = seleccion >= 0 ? incidencias[seleccion] : null;
 
   const cifras: PropsCifra[] | undefined = leyoOk ? [
-    { etiqueta: t('asist.cifra.abiertas'), valor: numero(incidencias.length, idioma), info: 'asistencia.abiertas' },
-    { etiqueta: t('asist.cifra.criticas'), valor: numero(criticas ?? 0, idioma), tono: criticas ? 'bad' : undefined, info: 'asistencia.criticas' },
+    { etiqueta: t('asist.cifra.abiertas'), valor: numero(incidencias.length, idioma), info: 'asistencia.abiertas', placa: 'bell' },
+    { etiqueta: t('asist.cifra.criticas'), valor: numero(criticas ?? 0, idioma), tono: criticas ? 'bad' : undefined, info: 'asistencia.criticas', placa: 'alert' },
     { etiqueta: t('asist.cifra.sintomar'), valor: numero(incidencias.filter((i) => !i.reconocidaEn).length, idioma),
-      tono: incidencias.some((i) => !i.reconocidaEn) ? 'warn' : undefined, info: 'asistencia.sin_tomar' },
+      tono: incidencias.some((i) => !i.reconocidaEn) ? 'warn' : undefined, info: 'asistencia.sin_tomar', placa: 'clock' },
   ] : undefined;
 
   // Filtro de la mesa en memoria sobre las incidencias que la lectura del tenant YA trajo: todas · críticas · sin tomar.
@@ -307,7 +307,7 @@ export default async function PaginaMesaControl({
             {t('asist.error')}
           </EstadoVacio>
         ) : visibles.length === 0 ? (
-          <EstadoVacio contenido icono={ShieldCheck} titulo={filtro === 'todas' ? t('asist.vacio.titulo') : t('asist.filtro.vacio')}>
+          <EstadoVacio contenido icono={ShieldCheck} render={filtro === 'todas' ? 'diadema' : undefined} titulo={filtro === 'todas' ? t('asist.vacio.titulo') : t('asist.filtro.vacio')}>
             {filtro === 'todas' ? t('asist.vacio') : t('asist.filtro.vacio.nota')}
           </EstadoVacio>
         ) : (

@@ -9,6 +9,7 @@ import { puedeVerRuta, puedeVerArea } from '@/lib/auth/visibilidad';
 import { getBorradorViaje, type ViajeCcp } from '@/lib/likida/carta_porte_datos';
 import { numero } from '@/lib/formato';
 import { FilaKpi, Kpi } from '@/app/ui-proto/piezas';
+import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
 import { Aviso, AvisoCompacto, BotonEnlace, EstadoVacio, Icono, StatusChip, TablaBase, Tarjeta } from '../../../agentes/piezas';
 import { FichaCartaPorte } from '../../../agentes/carta-porte/ficha';
 import { sufijoTenant } from '../../../sufijo';
@@ -41,7 +42,7 @@ export default async function PaginaBorradorCcp({
   params: Promise<{ viajeId: string }>;
   searchParams: Promise<{ tenant?: string; rol?: string; vista?: string }>;
 }) {
-  const { t: tr } = await getT('dinero');
+  const [{ t: tr }, { t: v2 }] = await Promise.all([getT('dinero'), getT('vis_dinero')]);
   const [{ viajeId }, sp] = await Promise.all([params, searchParams]);
   const { tenantId, rol } = await resolverTenantEfectivo(RUTA_PADRE, sp);
   if (!puedeVerRuta(rol, RUTA_PADRE)) redirect('/dashboard');
@@ -57,6 +58,9 @@ export default async function PaginaBorradorCcp({
   const campos = v.checklist.campos;
   const delResp = (r: 'cliente' | 'transportista') => campos.filter((c) => c.responsable === r);
   const capturados = (r: 'cliente' | 'transportista') => delResp(r).filter((c) => c.presente === true).length;
+  const listos = campos.filter((c) => c.presente === true).length;
+  const faltan = campos.filter((c) => c.presente === false).length;
+  const sinCasilla = campos.length - listos - faltan;
   const validacion = b.borrador === null ? tr('cartaPorte.borrador.viajeId.page.cifraSinArmar') : b.fallas.length === 0 ? tr('cartaPorte.borrador.viajeId.page.cifraPasa') : tr('cartaPorte.borrador.viajeId.page.cifraFallas', { n: numero(b.fallas.length) });
   const veredicto = v.decision.necesita === 'si' ? tr('cartaPorte.borrador.viajeId.page.necesitaComplemento') : v.decision.necesita === 'no' ? tr('cartaPorte.borrador.viajeId.page.sinComplementoSegunLo') : tr('cartaPorte.borrador.viajeId.page.faltaDeclararParaDecidir');
 
@@ -75,12 +79,21 @@ export default async function PaginaBorradorCcp({
       avisos={<AvisoCompacto tono="warn" resumen={tr('cartaPorte.borrador.viajeId.page.documentoDeTrabajoNo')} />}
     >
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraValidacion')} valor={validacion} />
-        <Kpi etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraMercancias')} valor={numero(v.mercancias.length)} />
-        <Kpi etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraCliente')} valor={`${numero(capturados('cliente'))} / ${numero(delResp('cliente').length)}`} />
-        <Kpi etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraTransportista')} valor={`${numero(capturados('transportista'))} / ${numero(delResp('transportista').length)}`} />
+        <Kpi tono="dark" icono="shield" etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraValidacion')} valor={validacion} />
+        <Kpi icono="box" etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraMercancias')} valor={numero(v.mercancias.length)} />
+        <Kpi icono="users" etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraCliente')} valor={`${numero(capturados('cliente'))} / ${numero(delResp('cliente').length)}`} />
+        <Kpi icono="truck" etiqueta={tr('cartaPorte.borrador.viajeId.page.cifraTransportista')} valor={`${numero(capturados('transportista'))} / ${numero(delResp('transportista').length)}`} />
       </FilaKpi>
-      <div className="grid g2">
+      <div className="grid g3">
+        <Tarjeta titulo={v2('cp.datos.titulo')}>
+          <Anillo hecho={listos} total={campos.length} lado={108} aria={v2('cp.datos.aria')} sub={(
+            <>
+              <b>{v2('cp.datos.de', { n: numero(listos), total: numero(campos.length) })}</b>
+              {faltan > 0 ? <p className="muted sm">{v2('cp.datos.faltan', { n: numero(faltan) })}</p> : null}
+              {sinCasilla > 0 ? <p className="muted sm">{v2('cp.datos.sin_casilla', { n: numero(sinCasilla) })}</p> : null}
+            </>
+          )} />
+        </Tarjeta>
         <Tarjeta titulo={tr('cartaPorte.borrador.viajeId.page.veredicto')}>
           <p className="text-[13px]">
             {veredicto}{' '}
@@ -115,7 +128,7 @@ export default async function PaginaBorradorCcp({
                 >
                   {tr('cartaPorte.borrador.viajeId.page.descargarXmlParaTimbrar')}
                 </BotonEnlace>
-                <span className="block text-[11px] mt-1 text-[var(--faint)]">{tr('cartaPorte.borrador.viajeId.page.esteXmlSeTimbra')}</span>
+                <span className="block text-[12px] mt-1 text-[var(--faint)]">{tr('cartaPorte.borrador.viajeId.page.esteXmlSeTimbra')}</span>
               </p>
             </div>
           ) : (

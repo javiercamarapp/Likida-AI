@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { requireVendedor } from '@/lib/auth/guard';
+import { getT } from '@/lib/i18n/servidor';
 import { PanelVendedor } from './panel-vendedor';
 
 export const dynamic = 'force-dynamic';
@@ -28,4 +29,7 @@ export default async function VendedorPage({
   return <PanelVendedor userId={s.userId} nombre={s.nombre} rol={s.rol} col={sp.col} pag={sp.pag} />;
 }
 
-export const metadata: Metadata = { title: 'Mis prospectos' };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT('ui_comun');
+  return { title: t('vend.mis_prospectos') };
+}

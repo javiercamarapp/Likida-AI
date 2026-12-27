@@ -8,7 +8,7 @@ import { armarEstadoDunning, type SelloToque } from '@/lib/likida/cobranza_estad
 import { toquesDeHoy, tituloToque } from '@/lib/likida/agentes/exito';
 import type { FacturaPorCobrar } from '@/lib/saas/transferencia';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Insignia, Kpi, Rejilla, Tabla, Tarjeta, type TonoInsignia } from '@/app/ui-proto/piezas';
-import { BarrasH } from '@/app/ui-proto/graficas';
+import { Franja, type ParteFranja } from '@/app/ui-proto/visual/graficas-visual';
 import { CajonUrl } from '../bo/capas-bo';
 import { CifraBo } from '../bo/cifra-bo';
 import { estadoDeFactura, insigniaDeFactura } from '../bo/factura-estado';
@@ -86,12 +86,12 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
   const textoToque = (k: SelloToque) => (piezas.error ? t('cobranza.estado_de_la_propuesta') : textoSello(k, t));
 
   // Antigüedad: monto por tramo de días desde el corte, sobre las facturas leídas (nunca un tramo sin facturas inventado: 0 es 0 pesos reales).
-  const tramos = estado ? [
-    { etiqueta: t('cobranza.ant_por_vencer'), cumple: (d: number) => d <= 0 },
-    { etiqueta: t('cobranza.ant_0_7'), cumple: (d: number) => d > 0 && d <= 7 },
-    { etiqueta: t('cobranza.ant_8_30'), cumple: (d: number) => d > 7 && d <= 30 },
-    { etiqueta: t('cobranza.ant_31'), cumple: (d: number) => d > 30 },
-  ].map((b) => ({ etiqueta: b.etiqueta, valor: estado.facturas.filter((f) => b.cumple(f.dias)).reduce((s, f) => s + f.factura.monto, 0) })) : [];
+  const tramos: ParteFranja[] = estado ? [
+    { etiqueta: t('cobranza.ant_por_vencer'), tono: 'claro' as const, cumple: (d: number) => d <= 0 },
+    { etiqueta: t('cobranza.ant_0_7'), tono: 'medio' as const, cumple: (d: number) => d > 0 && d <= 7 },
+    { etiqueta: t('cobranza.ant_8_30'), tono: 'alerta' as const, cumple: (d: number) => d > 7 && d <= 30 },
+    { etiqueta: t('cobranza.ant_31'), tono: 'critico' as const, cumple: (d: number) => d > 30 },
+  ].map((b) => ({ etiqueta: b.etiqueta, tono: b.tono, valor: estado.facturas.filter((f) => b.cumple(f.dias)).reduce((s, f) => s + f.factura.monto, 0) })) : [];
 
   // La frase de hoy: lo que se debe y cuánto ya venció. Sin lectura completa, la frase general (el aviso dice qué no cargó).
   const apoyo = !estado || truncada ? t('cobranza.seguimiento_de_lo_que')
@@ -116,13 +116,13 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
       ) : null}
 
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('cobranza.por_cobrar')} valor={<CifraBo valor={estado && !truncada ? estado.montoPorCobrar : null} formato="money" sinDato={sd} />}
+        <Kpi icono="wallet" tono="dark" etiqueta={t('cobranza.por_cobrar')} valor={<CifraBo valor={estado && !truncada ? estado.montoPorCobrar : null} formato="money" sinDato={sd} />}
           sub={!estado ? noLeido : truncada ? t('cobranza.incompleto_hay_mas_facturas') : tb(totalBase === 1 ? 'fac.n_uno' : 'fac.n_otros', { n: numero(totalBase) })} />
-        <Kpi etiqueta={t('cobranza.vencidas')} valor={<CifraBo valor={estado && !truncada ? estado.montoVencido : null} formato="money" sinDato={sd} />}
+        <Kpi icono="alert" etiqueta={t('cobranza.vencidas')} valor={<CifraBo valor={estado && !truncada ? estado.montoVencido : null} formato="money" sinDato={sd} />}
           sub={!estado ? noLeido : tb(estado.vencidas === 1 ? 'fac.n_uno' : 'fac.n_otros', { n: numero(estado.vencidas) })} />
-        <Kpi etiqueta={t('cobranza.toques_sin_propuesta')} valor={<CifraBo valor={estado && !piezas.error ? estado.toquesSinPropuesta : null} sinDato={sd} />}
+        <Kpi icono="bell" etiqueta={t('cobranza.toques_sin_propuesta')} valor={<CifraBo valor={estado && !piezas.error ? estado.toquesSinPropuesta : null} sinDato={sd} />}
           sub={!estado || piezas.error ? noLeido : estado.toquesSinPropuesta > 0 ? t('cobranza.el_agente_no_ha') : undefined} />
-        <Kpi etiqueta={tb('cob.propuestas')} valor={<CifraBo valor={estado && !piezas.error ? estado.propuestasPendientes : null} sinDato={sd} />}
+        <Kpi icono="send" etiqueta={tb('cob.propuestas')} valor={<CifraBo valor={estado && !piezas.error ? estado.propuestasPendientes : null} sinDato={sd} />}
           sub={!estado || piezas.error ? noLeido : tb('cob.enviadas', { n: numero(estado.propuestasEnviadas) })} href="/admin/aprobaciones" />
       </FilaKpi>
 
@@ -142,7 +142,7 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
         </Tarjeta>
         {/* Sin facturas por cobrar no hay antigüedad que dibujar: la frase y las cifras ya lo dicen (nunca una gráfica vacía). */}
         {estado && !truncada && estado.facturas.length > 0 ? (
-          <Tarjeta titulo={t('cobranza.antiguedad_titulo')}><BarrasH filas={tramos} formato={mxnEntero} /></Tarjeta>
+          <Tarjeta titulo={t('cobranza.antiguedad_titulo')}><Franja partes={tramos} formato={(v) => mxnEntero(v)} aria={t('cobranza.antiguedad_titulo')} /></Tarjeta>
         ) : null}
       </Rejilla>
 
