@@ -196,6 +196,8 @@ export interface LoteOperadoresCreado {
   /** Cuántos de los creados traen el aviso de privacidad por entregar. Se
    *  entrega en su primer mensaje al bot; aquí solo se dice cuántos son. */
   avisoPendiente: number;
+  /** De los creados, cuántos esperan que su titular confirme el número (1049). */
+  porConfirmar: number;
   /** Cuántas filas traía el cuerpo. `creados + duplicados + errores` da esto
    *  siempre: si no diera, alguna fila se habría perdido en silencio. */
   recibidas: number;
@@ -387,6 +389,7 @@ export async function POST(req: Request) {
         // importa es qué filas no quedaron.
         errores: [...errores, ...r.errores].sort((a, b) => a.fila - b.fila),
         avisoPendiente: r.avisoPendiente,
+        porConfirmar: r.porConfirmar ?? 0,
         recibidas,
       };
     },

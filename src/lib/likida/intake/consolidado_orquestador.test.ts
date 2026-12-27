@@ -24,6 +24,7 @@ let respLineasUpsert: Resp;
 
 /** Los `update` que llegaron a `gasto`: [vals, filtros...] por llamada. */
 let xmlUpserts = 0;
+let veredictos: Array<Record<string, unknown>> = [];
 let gastoUpdates: Array<Record<string, unknown>>;
 /** El payload del upsert de `cfdi_consolidado_linea` (las filas de línea). */
 let lineasUpsertPayload: Array<Record<string, unknown>> | null;
@@ -31,7 +32,7 @@ let lineasUpsertPayload: Array<Record<string, unknown>> | null;
 function thenable(resp: () => Resp) {
   const nodo: Record<string, unknown> = {};
   let cursorGt: { fecha: string; id: string } | undefined;
-  for (const m of ['eq', 'is', 'gte', 'lte', 'select', 'order']) nodo[m] = () => nodo;
+  for (const m of ['eq', 'is', 'not', 'gte', 'lte', 'select', 'order']) nodo[m] = () => nodo;
   nodo.single = () => Promise.resolve(resp());
   // `traerTodo` pagina con `.range(d, h)`: el mock rebana como lo haría el
   // servidor — la página que empieza más allá del final llega vacía y con eso
@@ -67,6 +68,8 @@ function thenable(resp: () => Resp) {
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
+    // El veredicto del SAT sobre los gastos ya sellados va por RPC (1065): no es un UPDATE que liga.
+    rpc: (_n: string, a: Record<string, unknown>) => { veredictos.push(a); return Promise.resolve({ data: { gastos: 0, liquidados: 0 }, error: null }); },
     from: (tabla: string) => ({
       upsert: (payload: unknown) => {
         if (tabla === 'cfdi_xml') { xmlUpserts += 1; return thenable(() => respXmlUpsert); }
@@ -102,13 +105,14 @@ const xmlConsolidado = (lineas: CfdiLineaXml[]): CfdiXmlData => ({
 });
 
 beforeEach(() => {
-  respXmlUpsert = { data: { id: 'xml-1' }, error: null };
+  respXmlUpsert = { data: [{ id: 'xml-1' }], error: null };
   respLineasExistentes = { data: [], error: null };
   respSellados = { data: [], error: null };
   respCandidatos = { data: [], error: null };
   respGastoUpdate = { data: [{ id: 'g' }], error: null };
   respLineasUpsert = { data: null, error: null };
   gastoUpdates = [];
+  veredictos = [];
   xmlUpserts = 0;
   lineasUpsertPayload = null;
   logger.error.mockClear();
@@ -120,7 +124,7 @@ describe('guardarYConciliarConsolidado — la segunda escritura NO se traga', ()
     const r = await guardarYConciliarConsolidado('t1', xmlConsolidado([
       linea(1, 500, '2026-04-03T08:00:00'),
       linea(2, 900, '2026-04-05T10:00:00'),
-    ]), '<xml/>');
+    ]), '<xml/>', 'sat');
     expect(r).toEqual({ cfdiXmlId: 'xml-1', totalLineas: 2, conciliadas: 1, porConciliar: 1 });
     expect(gastoUpdates).toHaveLength(1);
     expect(gastoUpdates[0]).toEqual({ cfdi_uuid: 'UUID-CONSOLIDADO-1', cfdi_orden: 1, xml_verificado: true });
@@ -133,7 +137,7 @@ describe('guardarYConciliarConsolidado — la segunda escritura NO se traga', ()
     await expect(guardarYConciliarConsolidado('t1', xmlConsolidado([
       linea(1, 500, '2026-04-03T08:00:00'),
       linea(2, 900, '2026-04-05T10:00:00'),
-    ]), '<xml/>')).rejects.toThrow(/no se pudieron guardar las líneas/);
+    ]), '<xml/>', 'sat')).rejects.toThrow(/no se pudieron guardar las líneas/);
     expect(logger.error).toHaveBeenCalledWith('consolidado.guardar_lineas_error', expect.objectContaining({ cfdiXmlId: 'xml-1' }));
   });
 
@@ -147,7 +151,7 @@ describe('guardarYConciliarConsolidado — la segunda escritura NO se traga', ()
     const r = await guardarYConciliarConsolidado('t1', xmlConsolidado([
       linea(1, 500, '2026-04-03T08:00:00'),
       linea(2, 900, '2026-04-05T10:00:00'),
-    ]), '<xml/>');
+    ]), '<xml/>', 'sat');
     expect(r).toEqual({ cfdiXmlId: 'xml-1', totalLineas: 2, conciliadas: 2, porConciliar: 0 });
 
     // La línea 1 se reconstruye desde el sello, sin re-ligar el gasto (ya
@@ -163,19 +167,21 @@ describe('guardarYConciliarConsolidado — la segunda escritura NO se traga', ()
     respSellados = { data: null, error: { message: 'fetch failed' } };
     await expect(guardarYConciliarConsolidado('t1', xmlConsolidado([
       linea(1, 500, '2026-04-03T08:00:00'),
-    ]), '<xml/>')).rejects.toThrow(/fetch failed/);
+    ]), '<xml/>', 'sat')).rejects.toThrow(/fetch failed/);
     expect(gastoUpdates).toHaveLength(0);
     expect(lineasUpsertPayload).toBeNull();
   });
 
-  it('reenvío con las líneas YA escritas: devuelve lo registrado sin re-correr el JOIN ni tocar gastos', async () => {
+  it('reenvío con las líneas YA escritas: devuelve lo registrado sin re-correr el JOIN ni volver a ligar gastos', async () => {
     respLineasExistentes = { data: [{ estatus: 'conciliada' }, { estatus: 'por_conciliar' }], error: null };
     const r = await guardarYConciliarConsolidado('t1', xmlConsolidado([
       linea(1, 500, '2026-04-03T08:00:00'),
       linea(2, 900, '2026-04-05T10:00:00'),
-    ]), '<xml/>');
+    ]), '<xml/>', 'sat');
     expect(r).toEqual({ cfdiXmlId: 'xml-1', totalLineas: 2, conciliadas: 1, porConciliar: 1 });
-    expect(gastoUpdates).toHaveLength(0);
+    // Ningún gasto se liga de nuevo: lo único que se escribe es el veredicto de los que ya llevan este CFDI (1065).
+    expect(gastoUpdates).toEqual([]);
+    expect(veredictos).toEqual([expect.objectContaining({ p_tenant: 't1', p_estado: 'vigente', p_xml_verificado: true })]);
     expect(lineasUpsertPayload).toBeNull();
   });
 });
@@ -184,7 +190,7 @@ describe('guardarYConciliarConsolidado — la segunda escritura NO se traga', ()
 it('rechaza una nota de crédito antes de persistir líneas o tocar gastos, incluso si llaman directo al escritor', async () => {
   respCandidatos = { data: [{ id: 'g1', concepto: 'diesel', monto: 500, fecha: '2026-04-03' }], error: null };
   const credito = { ...xmlConsolidado([linea(1,500,'2026-04-03T08:00:00'),linea(2,900,'2026-04-05T10:00:00')]), tipoComprobante: 'E' };
-  await expect(guardarYConciliarConsolidado('t1', credito, '<xml/>')).rejects.toThrow(/nota de crédito/i);
+  await expect(guardarYConciliarConsolidado('t1', credito, '<xml/>', 'sat')).rejects.toThrow(/nota de crédito/i);
   expect(xmlUpserts).toBe(0);
   expect(gastoUpdates).toHaveLength(0);
   expect(lineasUpsertPayload).toBeNull();
@@ -208,6 +214,7 @@ describe('guardarYConciliarConsolidado — el reloj de la invocación (REN-30-C2
       't1',
       xmlConsolidado([linea(0, 100, '2026-01-10'), linea(1, 200, '2026-01-11')]),
       '<xml/>',
+      'sat',
       Date.now() - 1,
     )).rejects.toThrow(/el reloj de la invocación se agotó/);
 
@@ -219,12 +226,12 @@ describe('guardarYConciliarConsolidado — el reloj de la invocación (REN-30-C2
 
   it('con reloj de sobra concilia exactamente igual que sin reloj', async () => {
     const sinReloj = await guardarYConciliarConsolidado(
-      't1', xmlConsolidado([linea(0, 100, '2026-01-10')]), '<xml/>',
+      't1', xmlConsolidado([linea(0, 100, '2026-01-10')]), '<xml/>', 'sat',
     );
     gastoUpdates = [];
     lineasUpsertPayload = null;
     const conReloj = await guardarYConciliarConsolidado(
-      't1', xmlConsolidado([linea(0, 100, '2026-01-10')]), '<xml/>', Date.now() + 60_000,
+      't1', xmlConsolidado([linea(0, 100, '2026-01-10')]), '<xml/>', 'sat', Date.now() + 60_000,
     );
     expect(conReloj).toEqual(sinReloj);
   });

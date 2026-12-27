@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // a dueño y contador, pero /api/v1 por COOKIE se lo saltaba: una cookie AAL1 robada leía márgenes, liquidaciones y exportaciones, y
 // escribía viajes, sin el código. El paso vive ahora en la puerta común por cookie (`resolverTenantApi`), que es la REAL en este
 // archivo: así se prueba el camino completo `abrir()` → puerta → respuesta, y que la LLAVE de API (el TMS de la flota piloto empuja y
-// jala con Bearer) no pasa nunca por ahí. Con la palanca apagada (producción hoy, D8 pendiente) nada cambia.
+// jala con Bearer) no pasa nunca por ahí. Sin la palanca se le pide solo a quien ya inscribió su factor (F40).
 const resolverLlave = vi.fn();
 vi.mock('@/lib/auth/llave-api', async (orig) => ({ ...(await orig<Record<string, unknown>>()), resolverLlave: (...a: unknown[]) => resolverLlave(...a) }));
 vi.mock('@/lib/auth/perfil_tenant', () => ({ apiDenegadaPorPerfil: async () => false, MOTIVO_PERFIL_API: 'plan' }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) }));
-type Sesion = { tenantId: string | null; rol: string; userId: string; nombre: string | null };
+type Sesion = { tenantId: string | null; rol: string; userId: string; nombre: string | null; factorInscrito?: boolean };
 const getSessionTenant = vi.fn(async (): Promise<Sesion> => ({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-1', nombre: 'Dueña' }));
 vi.mock('@/lib/auth/session', () => ({ getSessionTenant: () => getSessionTenant() }));
 vi.mock('@/lib/auth/tenant-demo', () => ({ tenantDemo: () => 't-demo' }));
@@ -213,24 +213,36 @@ describe('LA LLAVE DE API NO CAMBIA (el TMS de la flota piloto empuja y jala con
   });
 });
 
-describe('con la palanca APAGADA (producción hoy, D8 pendiente) todo queda idéntico', () => {
-  it('la cookie de dueño en AAL1 sigue abriendo /api/v1 y ni siquiera se consulta a Supabase Auth', async () => {
-    supabaseServer.mockResolvedValue(sbAal1);
-    for (const [metodo, ruta, area] of [
-      ['GET', '/api/v1/viajes', 'operacion'], ['GET', '/api/v1/liquidaciones', 'dinero'], ['GET', '/api/v1/liquidaciones-externas/exportacion', 'dinero'],
-      ['GET', '/api/v1/clientes', 'dinero'], ['POST', '/api/v1/viajes', 'operacion'],
-    ] as const) {
-      const r = await abrir(delPanel(ruta, metodo), area);
-      expect(r.ok, `${metodo} ${ruta}`).toBe(true);
+// F40 (escaneo 24-dic-2026): estas dos pruebas afirmaban que, sin la palanca, a quien ya tiene factor no se le pide. Ese era el hallazgo.
+describe('sin la palanca «obligatorio»: se respeta el factor que la persona ya inscribió', () => {
+  const casos = [
+    ['GET', '/api/v1/viajes', 'operacion'], ['GET', '/api/v1/liquidaciones', 'dinero'], ['GET', '/api/v1/liquidaciones-externas/exportacion', 'dinero'],
+    ['GET', '/api/v1/clientes', 'dinero'], ['POST', '/api/v1/viajes', 'operacion'],
+  ] as const;
+
+  it('a quien NO tiene factor no se le cambia nada, y ni se consulta a Supabase Auth', async () => {
+    getSessionTenant.mockResolvedValue({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-1', nombre: 'Dueña', factorInscrito: false });
+    for (const [metodo, ruta, area] of casos) {
+      expect((await abrir(delPanel(ruta, metodo), area)).ok, `${metodo} ${ruta}`).toBe(true);
     }
     expect(supabaseServer).not.toHaveBeenCalled();
   });
 
-  it('un valor distinto de «obligatorio» tampoco la enciende (misma semántica de siempre)', async () => {
-    vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'recomendado');
-    supabaseServer.mockResolvedValue(sbAal1);
-    expect((await abrir(delPanel('/api/v1/viajes'), 'operacion')).ok).toBe(true);
-    expect(supabaseServer).not.toHaveBeenCalled();
+  it.each([undefined, 'recomendado'])('con factor inscrito (palanca: %s): sin el código 403 con motivo y dónde verificar; con el código abre', async (valor) => {
+    if (valor) vi.stubEnv('LIKIDA_TOTP_ESCALONADO', valor);
+    getSessionTenant.mockResolvedValue({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-1', nombre: 'Dueña', factorInscrito: true });
+    for (const [metodo, ruta, area] of casos) {
+      supabaseServer.mockResolvedValue(sbAal1);
+      const r = await abrir(delPanel(ruta, metodo), area);
+      expect(r.ok, `${metodo} ${ruta}`).toBe(false);
+      if (r.ok) continue;
+      expect(r.respuesta.status).toBe(403);
+      expect((await r.respuesta.json()).error).toMatchObject({
+        codigo: 'sin_permiso', motivo: 'segundo_factor_requerido', verificar: expect.stringMatching(/^\/dashboard\/mi-perfil/),
+      });
+      supabaseServer.mockResolvedValue(sbAal2);
+      expect((await abrir(delPanel(ruta, metodo), area)).ok, `${metodo} ${ruta}`).toBe(true);
+    }
   });
 
   it('la llave de API se comporta igual apagada que encendida', async () => {
@@ -238,5 +250,29 @@ describe('con la palanca APAGADA (producción hoy, D8 pendiente) todo queda idé
     const r = await abrir(delTms('/api/v1/liquidaciones-externas/desgloses'), 'administracion');
     expect(r.ok).toBe(true);
     if (r.ok) expect(r).toMatchObject({ tenantId: 't-1', rol: 'llave:administracion', llaveId: 'k-adm' });
+  });
+});
+
+// F139: el «ver como» de solo lectura también vale para la API por cookie.
+describe('/api/v1 por cookie de superadmin con «ver como» de solo lectura', () => {
+  const soporte = { tenantId: 't-1', rol: 'superadmin', userId: 'u-s', nombre: 'Soporte' };
+
+  it('lee, pero no escribe, en la flota de un cliente; en la demo escribe', async () => {
+    vi.stubEnv('LIKIDA_VER_COMO_SOLO_LECTURA', 'activo');
+    getSessionTenant.mockResolvedValue(soporte);
+    expect((await abrir(delPanel('/api/v1/viajes'), 'operacion')).ok).toBe(true);
+    const r = await abrir(delPanel('/api/v1/viajes', 'POST'), 'operacion');
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.respuesta.status).toBe(403);
+      expect((await r.respuesta.json()).error.mensaje).toMatch(/solo lectura/);
+    }
+    getSessionTenant.mockResolvedValue({ ...soporte, tenantId: 't-demo' });
+    expect((await abrir(delPanel('/api/v1/viajes', 'POST'), 'operacion')).ok).toBe(true);
+  });
+
+  it('sin la palanca el soporte sigue escribiendo', async () => {
+    getSessionTenant.mockResolvedValue(soporte);
+    expect((await abrir(delPanel('/api/v1/viajes', 'POST'), 'operacion')).ok).toBe(true);
   });
 });

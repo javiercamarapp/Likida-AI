@@ -23,7 +23,7 @@ vi.mock('./ingesta', () => ({
 process.env.RESEND_API_KEY = 'x';
 const { atenderCorreoPeajes } = await import('./correo_entrante');
 
-const correo = (adj: Array<[string, string]>) => ({ emailId: 'e1', from: 'a@b.test', attachments: adj.map(([filename, id]) => ({ id, filename })) }) as never;
+const correo = (adj: Array<[string, string]>) => ({ emailId: 'e1', from: 'a@b.test', authentication: { dmarc: 'pass' }, attachments: adj.map(([filename, id]) => ({ id, filename })) }) as never;
 const TOKEN = 'a'.repeat(24);
 
 beforeEach(() => { corridas.length = 0; finalizados.length = 0; recibidos.length = 0; finalizarOk = true; });

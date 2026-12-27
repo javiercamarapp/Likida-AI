@@ -16,7 +16,7 @@ function builder(tabla: string) {
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => builder(t) }) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-type Sesion = { tenantId: string | null; rol: string; userId: string; nombre: string | null };
+type Sesion = { tenantId: string | null; rol: string; userId: string; factorInscrito?: boolean; nombre: string | null };
 const getSessionTenant = vi.fn(async (): Promise<Sesion> => ({
   tenantId: 't-sesion', rol: 'superadmin', userId: 'u-1', nombre: 'Javier',
 }));
@@ -143,7 +143,7 @@ describe('resolverTenantApi — A37-S24-03: la flota elegida por cookie manda so
   });
 
   it('un usuario NO superadmin jamás usa la cookie de selección', async () => {
-    getSessionTenant.mockResolvedValueOnce({ tenantId: null, rol: 'contador', userId: 'u-2', nombre: null });
+    getSessionTenant.mockResolvedValueOnce({ tenantId: null, rol: 'contador', userId: 'u-2', factorInscrito: false, nombre: null });
     leerSeleccionFlota.mockResolvedValue('t-elegida');
     const r = await resolverTenantApi('https://x/api/export/poliza');
     expect(r.ok).toBe(false);
@@ -178,7 +178,7 @@ describe('resolverTenantApi — SEG-3 también gatea /api (auditoría 25, línea
 
   it('un rol que NO es superadmin nunca pasa por esta exigencia', async () => {
     vi.stubEnv('LIKIDA_SUPERADMIN_MFA', 'obligatorio');
-    getSessionTenant.mockResolvedValueOnce({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-2', nombre: 'Ana' });
+    getSessionTenant.mockResolvedValueOnce({ tenantId: 't-1', rol: 'flota_admin', userId: 'u-2', factorInscrito: false, nombre: 'Ana' });
     veredictoMfa.mockResolvedValue('inscribir');
     const r = await resolverTenantApi('https://x/api');
     expect(r).toEqual({ ok: true, tenantId: 't-1', rol: 'flota_admin' });
@@ -194,7 +194,7 @@ describe('resolverTenantApi — el rol nomina (0949) no tiene ninguna API de ses
   ];
 
   it('responde 403 en TODAS (export, v1 por cookie, dashboard), sin siquiera consultar la flota pedida', async () => {
-    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'nomina', userId: 'u-n', nombre: 'RH' });
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'nomina', userId: 'u-n', factorInscrito: false, nombre: 'RH' });
     respuestas.set('tenant', { data: { id: 't-otra' }, error: null });
     for (const url of URLS) {
       const r = await resolverTenantApi(url);
@@ -204,7 +204,7 @@ describe('resolverTenantApi — el rol nomina (0949) no tiene ninguna API de ses
   });
 
   it('un rol de agente solo pasa a las descargas de SU agente, con la flota de su sesión', async () => {
-    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'finanzas', userId: 'u-f', nombre: 'Peajes' });
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'finanzas', userId: 'u-f', factorInscrito: false, nombre: 'Peajes' });
     expect(await resolverTenantApi('https://x/api/export/peajes-reclamacion?tenant=t-otra')).toEqual({ ok: true, tenantId: 't-sesion', rol: 'finanzas' });
     for (const url of [...URLS, 'https://x/api/export/carta-porte-docs']) {
       const r = await resolverTenantApi(url);
@@ -214,7 +214,7 @@ describe('resolverTenantApi — el rol nomina (0949) no tiene ninguna API de ses
 
   it('los demás roles de oficina siguen resolviendo igual', async () => {
     for (const rol of ['flota_admin', 'contador', 'encargado']) {
-      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol, userId: 'u-1', nombre: 'X' });
+      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol, userId: 'u-1', factorInscrito: false, nombre: 'X' });
       const r = await resolverTenantApi('https://x/api/export/liquidaciones');
       expect(r).toEqual({ ok: true, tenantId: 't-sesion', rol });
     }
@@ -228,7 +228,7 @@ describe('resolverTenantApi: segundo factor escalonado en exportes de dinero', (
     getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1' }, error: null }),
   } } };
   it('apagado: dueño sin factor descarga como siempre', async () => {
-    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'flota_admin', userId: 'u-1', nombre: 'X' });
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'flota_admin', userId: 'u-1', factorInscrito: false, nombre: 'X' });
     const r = await resolverTenantApi('https://x/api/export/liquidaciones');
     expect(r.ok).toBe(true);
   });
@@ -237,7 +237,7 @@ describe('resolverTenantApi: segundo factor escalonado en exportes de dinero', (
     const srv = await import('@/lib/supabase/server');
     vi.spyOn(srv, 'supabaseServer').mockResolvedValue(sbSinFactor as never);
     try {
-      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'flota_admin', userId: 'u-1', nombre: 'X' });
+      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'flota_admin', userId: 'u-1', factorInscrito: false, nombre: 'X' });
       const r = await resolverTenantApi('https://x/api/export/liquidaciones');
       expect(r.ok).toBe(false);
       if (!r.ok) { expect(r.status).toBe(403); expect(r.motivo).toMatch(/exportes de dinero/); }
@@ -263,7 +263,7 @@ describe('resolverTenantApi: segundo factor en PDF de liquidación y convenios c
     vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'obligatorio');
     const srv = await import('@/lib/supabase/server');
     vi.spyOn(srv, 'supabaseServer').mockResolvedValue(sbSinFactor as never);
-    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'contador', userId: 'u-1', nombre: 'X' });
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'contador', userId: 'u-1', factorInscrito: false, nombre: 'X' });
     try { return await f(); } finally { vi.unstubAllEnvs(); vi.restoreAllMocks(); }
   }
   it.each([PDF, 'https://x/api/export/convenios?tipo=completo'])('encendido y sin factor: 403 en %s', async (u) => {
@@ -282,7 +282,7 @@ describe('resolverTenantApi: segundo factor en PDF de liquidación y convenios c
     if (!r.ok) { expect(r.status).toBe(403); expect(r.motivo).toMatch(/segundo factor/); expect(r.motivo).not.toMatch(/exportes de dinero/); }
   });
   it('apagado (por omisión) el PDF se descarga como siempre', async () => {
-    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'contador', userId: 'u-1', nombre: 'X' });
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'contador', userId: 'u-1', factorInscrito: false, nombre: 'X' });
     expect((await resolverTenantApi(PDF)).ok).toBe(true);
   });
 });
@@ -316,7 +316,7 @@ describe('resolverTenantApi: el segundo factor cubre TODA la puerta por cookie (
     if (palanca) vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'obligatorio');
     const srv = await import('@/lib/supabase/server');
     const espia = vi.spyOn(srv, 'supabaseServer').mockResolvedValue(sb as never);
-    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol, userId: 'u-1', nombre: 'X' });
+    getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol, userId: 'u-1', factorInscrito: false, nombre: 'X' });
     try { return await f(); } finally { vi.unstubAllEnvs(); espia.mockRestore(); vi.restoreAllMocks(); }
   }
 
@@ -359,7 +359,7 @@ describe('resolverTenantApi: el segundo factor cubre TODA la puerta por cookie (
     const srv = await import('@/lib/supabase/server');
     const espia = vi.spyOn(srv, 'supabaseServer').mockResolvedValue(sbAal1 as never);
     try {
-      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'flota_admin', userId: 'u-1', nombre: 'X' });
+      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'flota_admin', userId: 'u-1', factorInscrito: false, nombre: 'X' });
       for (const u of URLS_COOKIE) expect(await resolverTenantApi(u), u).toEqual({ ok: true, tenantId: 't-sesion', rol: 'flota_admin' });
       expect(espia).not.toHaveBeenCalled();
     } finally { espia.mockRestore(); vi.restoreAllMocks(); }
@@ -370,7 +370,7 @@ describe('resolverTenantApi: el segundo factor cubre TODA la puerta por cookie (
     vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'obligatorio');
     const espia = vi.spyOn(srv, 'supabaseServer').mockResolvedValue(sbAal1 as never);
     try {
-      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'encargado', userId: 'u-2', nombre: 'E' });
+      getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'encargado', userId: 'u-2', factorInscrito: false, nombre: 'E' });
       expect(await resolverTenantApi('https://x/api/v1/viajes')).toEqual({ ok: true, tenantId: 't-sesion', rol: 'encargado' });
       getSessionTenant.mockResolvedValue({ tenantId: 't-sesion', rol: 'superadmin', userId: 'u-1', nombre: 'Javier' });
       expect((await resolverTenantApi('https://x/api/v1/viajes')).ok).toBe(true);

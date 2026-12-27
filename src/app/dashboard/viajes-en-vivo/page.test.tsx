@@ -121,3 +121,22 @@ it('la caja «Pregúntale al asistente» se monta con chat y NO se monta cuando 
   const sinChat = await Pagina({ searchParams: Promise.resolve({}) });
   expect(buscar(sinChat, VistaViajesEnVivo)[0].props.pregunta).toBeNull();
 });
+
+// F124: una emergencia abierta no sale de la pantalla porque haya muchas tareas más nuevas, y si no caben todas se dice.
+it('F124: muchas tareas nuevas (propias o de dinero) no sacan una posible emergencia vieja, y la tarjeta dice que hay más', async () => {
+  const base = { viajeFolio: null, resumen: 'x', pedidaPorRol: 'contador', tenantId: 't-1', usuarioId: null };
+  const VIEJA = '66666666-6666-4666-8666-666666666666';
+  m.tareas.set('t-1', [
+    { ...base, id: VIEJA, creadaEn: '2026-10-01T00:00:00.000Z', destino: 'mesa_de_control', motivo: 'posible_emergencia', dedupe: 'e' },
+    ...Array.from({ length: 300 }, (_, i) => ({ ...base, id: `d${i}`, creadaEn: '2026-10-02T18:00:00.000Z', destino: 'contador', motivo: 'duda_fiscal', dedupe: `d${i}` })),
+    ...Array.from({ length: 300 }, (_, i) => ({ ...base, id: `o${i}`, creadaEn: '2026-10-02T17:00:00.000Z', destino: 'jefe_de_trafico', motivo: 'otro', dedupe: `o${i}` })),
+  ] as never);
+  const pagina = await Pagina({ searchParams: Promise.resolve({}) });
+  const el = buscar(pagina, VistaViajesEnVivo)[0].props.tareas as Elemento;
+  const tareas = el.props.tareas as Array<{ id: string }>;
+  expect(tareas[0].id).toBe(VIEJA);
+  expect(tareas).toHaveLength(20);
+  expect(tareas.some((t) => t.id.startsWith('d'))).toBe(false);
+  expect(el.props.hayMas).toBe(true);
+  expect(await pulsar(VIEJA)).toBe('ok');
+});

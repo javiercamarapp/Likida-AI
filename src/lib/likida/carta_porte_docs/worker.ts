@@ -184,7 +184,11 @@ async function procesarPendientes(deps: DepsWorker, opts: OpcionesWorker, r: Res
     const limite = opts.limite ?? TOPE_DOCS_POR_PASADA;
     // Se pide de más y se reparte por flota: el orden de la base es «el más viejo primero» y una flota con muchos
     // recibidos (o con el techo de IA agotado) llenaría el lote y dejaría sin turno a las demás.
-    lista = intercalarPorFlota(await deps.pendientes(limite * 4), limite);
+    // Los que se quedaron a medias (lease vencido: su lectura murió) van al FINAL de todas las flotas: si el archivo vuelve a tumbar el
+    // proceso, lo de los demás ya se leyó.
+    const candidatos = await deps.pendientes(limite * 4);
+    const sanos = candidatos.filter((d) => d.estado !== 'procesando');
+    lista = [...intercalarPorFlota(sanos, limite), ...intercalarPorFlota(candidatos.filter((d) => d.estado === 'procesando'), limite)].slice(0, limite);
   } catch (e) {
     r.errores++;
     r.fallos.push(`pendientes: ${msg(e)}`);

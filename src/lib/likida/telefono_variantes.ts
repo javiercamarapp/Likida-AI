@@ -59,3 +59,29 @@ export function variantesTelefono(telefono: string): string[] {
   for (const n of nums) { vistas.add(n); vistas.add(`+${n}`); }
   return [...vistas];
 }
+
+/**
+ * El REMITENTE de un mensaje entrante. Meta lo manda siempre con lada de país, así que diez dígitos sueltos son el número COMPLETO
+ * de otro país, no un nacional mexicano sin lada: la regla de «10 dígitos = México» es solo para lo que teclea una persona.
+ */
+function esRemitenteDeDiezDigitos(from: string): boolean {
+  return from.replace(/[^\d]/g, '').length === 10;
+}
+
+/**
+ * Las formas en que la base puede tener guardado a ESTE remitente. Un `52…`/`521…` da las mismas de siempre (incluida la nacional
+ * con que se capturaron registros viejos). Uno extranjero de diez dígitos solo casa con su forma internacional explícita: un
+ * valor de diez dígitos en la base es un número mexicano capturado sin lada, o sea de otra persona.
+ */
+export function variantesRemitente(from: string): string[] {
+  if (esRemitenteDeDiezDigitos(from)) return [`+${from.replace(/[^\d]/g, '')}`];
+  return variantesTelefono(from);
+}
+
+/** El remitente en la forma en que se guarda un número (`52` + 10), o `null` si no se puede comparar sin confundirlo con otro. */
+export function canonicoDeRemitente(from: string): string | null {
+  const d = from.replace(/[^\d]/g, '');
+  if (d.length < 11 || d.length > 15) return null;
+  const mx = /^521(\d{10})$/.exec(d);
+  return mx ? `52${mx[1]}` : d;
+}

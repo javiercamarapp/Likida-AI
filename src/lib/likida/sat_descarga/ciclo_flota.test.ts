@@ -37,8 +37,8 @@ vi.mock('../intake/cfdi_xml', () => ({
 const { guardarYConciliarConsolidado, decidirCruce } = vi.hoisted(() => ({
   // La firma se declara completa —incluido el 4.º argumento, el `venceEn` de
   // REN-30-C2— porque un doble sin parámetros deja el cableado sin tipo y
-  // `mock.calls[0][3]` no compila.
-  guardarYConciliarConsolidado: vi.fn(async (_tenantId: string, _xml: unknown, _xmlText: string, _venceEn?: number) => {}),
+  // `mock.calls[0][4]` no compila.
+  guardarYConciliarConsolidado: vi.fn(async (_tenantId: string, _xml: unknown, _xmlText: string, _origen: string, _venceEn?: number) => {}),
   decidirCruce: vi.fn((_cfdi: { uuid?: string }): DestinoCfdi => ({ destino: 'disponible', motivo: 'ningún gasto le corresponde' })),
 }));
 vi.mock('../intake/consolidado', () => ({ guardarYConciliarConsolidado }));
@@ -47,7 +47,8 @@ const { saveCfdiXmlRaw, rpcRespuesta, gastosFondo } = vi.hoisted(() => ({
   rpcRespuesta: { actual: { data: null, error: null } as { data: unknown; error: unknown } },
   gastosFondo: { filas: [] as Array<Record<string, unknown>> },
 }));
-vi.mock('../repo', () => ({ saveCfdiXmlRaw }));
+const { updateGastoCfdiXml, conUuid } = vi.hoisted(() => ({ updateGastoCfdiXml: vi.fn(async (..._a: unknown[]) => {}), conUuid: { filas: [] as Array<{ id: string }> } }));
+vi.mock('../repo', () => ({ saveCfdiXmlRaw, updateGastoCfdiXml }));
 vi.mock('./cruce', () => ({
   decidirCruce,
 }));
@@ -164,6 +165,8 @@ function base(solicitudes: FilaSolicitud[]) {
         return { data: { id: fila.id }, error: null };
       }
     }
+    // ¿Algún gasto ya trae este CFDI? Es otra lectura que la del fondo sin comprobante.
+    if (op.tabla === 'gasto' && typeof op.filtros.cfdi_uuid === 'string') return { data: conUuid.filas, error: null };
     if (op.tabla === 'gasto') return { data: gastosFondo.filas, error: null, count: gastosFondo.filas.length };
     if (op.tabla === 'sat_cfdi_descargado') {
       if (op.verbo === 'upsert') {
@@ -787,7 +790,7 @@ describe('REN-30-C2 · el reloj de la invocación llega hasta la conciliación d
 
     expect(guardarYConciliarConsolidado).toHaveBeenCalled();
     expect(
-      guardarYConciliarConsolidado.mock.calls[0][3],
+      guardarYConciliarConsolidado.mock.calls[0][4],
       'la unidad atómica corre sin reloj: dentro puede paginar 100 veces `gasto` sin volver a mirar la hora',
     ).toBe(VENCE_EN);
   });
@@ -803,7 +806,7 @@ describe('REN-30-C2 · el reloj de la invocación llega hasta la conciliación d
 
     await correrFlota(CFG(), prov, '2026-08-27', AHORA);
 
-    expect(guardarYConciliarConsolidado.mock.calls[0][3]).toBeUndefined();
+    expect(guardarYConciliarConsolidado.mock.calls[0][4]).toBeUndefined();
   });
 });
 
@@ -839,7 +842,8 @@ describe('REN-32C3-C1 · el reloj llega al prólogo de `ingerir`, no solo a su b
     const original = manejar;
     const cuenta = { gasto: 0 };
     manejar = (op) => {
-      if (op.tabla === 'gasto' && op.verbo === 'select') cuenta.gasto += 1;
+      // Solo el fondo (gastos SIN comprobante): es la lectura paginada que estas pruebas vigilan.
+      if (op.tabla === 'gasto' && op.verbo === 'select' && op.filtros.cfdi_uuid === null) cuenta.gasto += 1;
       return original(op);
     };
     restaurarManejar = () => { manejar = original; };
@@ -989,7 +993,7 @@ describe('A36-R03-02 · un fallo transitorio al ligar no se disfraza de «ya ten
     expect(cand.motivo).not.toMatch(/ya tenía comprobante/);
     expect(cand.candidatos).toEqual([{ gastoId: 'g-1', monto: 1160.5, fecha: '2026-07-15', concepto: 'caseta' }]);
     // El XML crudo se conserva: sin él, ligar a mano no podría copiar campos.
-    expect(saveCfdiXmlRaw).toHaveBeenCalledWith(TENANT, 'p1-cfdi-1', null, 'p1-cfdi-1');
+    expect(saveCfdiXmlRaw).toHaveBeenCalledWith(TENANT, 'p1-cfdi-1', null, 'p1-cfdi-1', expect.objectContaining({ origen: 'sat' }));
     expect(r.errores.some((e) => e.includes('p1-cfdi-1') && e.includes('fallo temporal'))).toBe(true);
   });
 
@@ -1129,5 +1133,26 @@ describe('A37-S57-04 · fallar al guardar NO da el paquete por bajado ni avanza 
     db.cfdis.push({ cfdi_uuid: 'p1-cfdi-1', solicitud_id: 'sol-1', estatus: 'casado' });
     await correrFlota(CFG(), prov, '2026-08-27', AHORA);
     expect(saveCfdiXmlRaw.mock.calls.map((c) => c[1])).not.toContain('p1-cfdi-1');
+  });
+});
+
+describe('F54 · el XML del SAT corrige al que un gasto ya traía', () => {
+  afterEach(() => { conUuid.filas = []; updateGastoCfdiXml.mockReset().mockResolvedValue(undefined); });
+
+  it('vuelve a copiar los campos con la procedencia del SAT y cierra el CFDI como casado', async () => {
+    const db = base([solicitudViva({ paquetes_bajados: null })]);
+    conUuid.filas = [{ id: 'g-7' }];
+    await correrFlota(CFG(), proveedor(['p1']).prov, '2026-08-27', AHORA);
+    expect(updateGastoCfdiXml).toHaveBeenCalledWith(TENANT, 'g-7', expect.objectContaining({ rfcEmisor: 'AAA010101AAA' }), expect.objectContaining({ origen: 'sat', confianza: 4 }));
+    expect(db.cfdis[0]).toMatchObject({ estatus: 'casado', gasto_id: 'g-7' });
+  });
+
+  it('si el viaje ya se liquidó no lo cambia: guarda el XML y lo dice', async () => {
+    base([solicitudViva({ paquetes_bajados: null })]);
+    conUuid.filas = [{ id: 'g-7' }];
+    updateGastoCfdiXml.mockRejectedValue(Object.assign(new Error('tarde'), { code: 'CU001' }));
+    const r = await correrFlota(CFG(), proveedor(['p1']).prov, '2026-08-27', AHORA);
+    expect(r.errores.join(' ')).toContain('ya se liquidó');
+    expect(saveCfdiXmlRaw).toHaveBeenCalledWith(TENANT, expect.any(String), 'g-7', expect.any(String), expect.objectContaining({ origen: 'sat' }));
   });
 });

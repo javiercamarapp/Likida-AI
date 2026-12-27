@@ -23,6 +23,28 @@ function ultimaMigracionDelRepo(): string {
   return prefijos[prefijos.length - 1];
 }
 
+/**
+ * Lo que necesita el proceso que abre los PDF (`src/lib/archivos/pdf_trabajador.mjs`). Corre fuera del empaquetado, así que el rastreo no ve sus
+ * imports: sin esto el despliegue sale «bien» y ninguna función puede leer un PDF. ~27 MB, casi todo el binario del lienzo de la plataforma.
+ */
+const ARCHIVOS_LECTOR_PDF = [
+  './src/lib/archivos/pdf_trabajador.mjs',
+  './node_modules/pdf-parse/package.json',
+  './node_modules/pdf-parse/dist/pdf-parse/esm/**/*.js',
+  './node_modules/pdfjs-dist/package.json',
+  './node_modules/pdfjs-dist/legacy/build/pdf.mjs',
+  './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+  './node_modules/@napi-rs/canvas/**/*.{js,json}',
+  './node_modules/@napi-rs/canvas-*/**/*.{node,js,json,dat}',
+];
+/** Toda ruta cuyo código alcanza `pdf_seguro.ts`; `scripts/ci/lector_pdf_rastreo.test.ts` falla si falta una. */
+const RUTAS_CON_LECTOR_PDF = [
+  '/dashboard/**', '/api/admin/qa/**', '/api/correo/entrante', '/api/cron/buzon-entrega', '/api/cron/carta-porte-docs', '/api/cron/peajes',
+  '/api/cron/purgar', '/api/cron/tms', '/api/cron/wa-pendientes', '/api/cron/wa-pendientes/cola', '/api/dashboard/archivo',
+  '/api/export/bitacora-peaje', '/api/export/carta-porte-docs', '/api/peajes/ingesta', '/api/proveedor/subir', '/api/v1/ccp-timbrado',
+  '/api/v1/peajes/desgloses', '/api/webhook/whatsapp',
+];
+
 const nextConfig: NextConfig = {
   env: { LIKIDA_MIGRACION_CODIGO: ultimaMigracionDelRepo() },
   // SEG-8 (auditoría 24): `x-powered-by: Next.js` no aporta nada al cliente y
@@ -94,7 +116,8 @@ const nextConfig: NextConfig = {
   // Va SOLO en la función del cron: es la única que abre un navegador, y meter
   // 66 MB en todas las demás las acercaría al límite de 250 MB sin motivo.
   outputFileTracingIncludes: {
-    '/api/webhook/whatsapp': ['./node_modules/zxing-wasm/dist/reader/*.wasm'],
+    ...Object.fromEntries(RUTAS_CON_LECTOR_PDF.map((ruta) => [ruta, ARCHIVOS_LECTOR_PDF])),
+    '/api/webhook/whatsapp': ['./node_modules/zxing-wasm/dist/reader/*.wasm', ...ARCHIVOS_LECTOR_PDF],
     '/api/cron/facturar': [
       './node_modules/@sparticuz/chromium/bin/**',
       './node_modules/playwright-core/browsers.json',

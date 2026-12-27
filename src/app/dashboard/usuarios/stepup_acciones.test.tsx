@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 const m = vi.hoisted(() => ({
   aal: 'aal1' as string,
+  factores: [] as unknown[],
   provisionar: vi.fn(async (..._a: unknown[]) => {}),
   correo: vi.fn(async (..._a: unknown[]) => ({ enviado: true })),
   reactivar: vi.fn(async (..._a: unknown[]) => ({ accesoRestaurado: true })),
@@ -26,13 +27,17 @@ vi.mock('@/lib/auth/tenant-atado', () => ({
 vi.mock('@/lib/supabase/server', () => ({
   supabaseServer: async () => ({
     auth: { mfa: {
-      listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
+      listFactors: async () => ({ data: { totp: m.factores }, error: null }),
       getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: m.aal, currentAuthenticationMethods: [] }, error: null }),
     } },
   }),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ order: () => ({ order: async () => ({ data: [], error: null }) }) }) }) }) }),
+}));
+vi.mock('@/lib/auth/invitaciones', async (original) => ({
+  ...(await original<Record<string, unknown>>()), // las puras son las reales
+  leerInvitaciones: async () => [], cuentaPropia: async () => null, anotarInvitacion: async () => 'inv-1', cerrarInvitacion: async () => {}, marcarAceptadas: async () => {},
 }));
 vi.mock('@/lib/auth/provisionar', () => ({ provisionarUsuario: (...a: unknown[]) => m.provisionar(...a) }));
 vi.mock('@/lib/auth/usuarios_escritura', () => ({
@@ -57,7 +62,7 @@ const UUID = '11111111-1111-4111-8111-111111111111';
 const forma = (rol: string) => { const f = new FormData(); f.set('email', 'nuevo@sintetica.test'); f.set('nombre', 'Persona'); f.set('rol', rol); f.set('telefono', ''); f.set('id', UUID); return f; };
 const cargar = async () => accionesDe(await UsuariosPage({ searchParams: Promise.resolve({}) }) as ReactNode)!;
 
-beforeEach(() => { vi.clearAllMocks(); m.aal = 'aal1'; vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'obligatorio'); });
+beforeEach(() => { vi.clearAllMocks(); m.aal = 'aal1'; m.factores = [{ id: 'f1', status: 'verified' }]; vi.stubEnv('LIKIDA_TOTP_ESCALONADO', 'obligatorio'); });
 
 describe('R7-A1 step-up en invitar y reactivar', () => {
   it.each(['flota_admin', 'contador'])('invitar con rol %s sin AAL2 vigente falla cerrado y no crea nada', async (rol) => {
@@ -91,9 +96,14 @@ describe('R7-A1 step-up en invitar y reactivar', () => {
     expect(m.cambiarRol).not.toHaveBeenCalled();
   });
 
-  it('con palanca apagada nada cambia: invitar contador y reactivar pasan', async () => {
+  // F40: antes esta prueba afirmaba que, sin la palanca, tampoco se le pedía a quien ya tiene su factor inscrito.
+  it('sin la palanca: con factor inscrito se pide igual; sin factor, invitar contador y reactivar pasan', async () => {
     vi.stubEnv('LIKIDA_TOTP_ESCALONADO', '');
     const a = await cargar();
+    expect((await a.invitar(null, forma('contador'))).ok).toBe(false);
+    expect((await a.reactivar(null, forma('contador'))).ok).toBe(false);
+    expect(m.provisionar).not.toHaveBeenCalled();
+    m.factores = [];
     expect((await a.invitar(null, forma('contador'))).ok).toBe(true);
     expect((await a.reactivar(null, forma('contador'))).ok).toBe(true);
   });

@@ -177,9 +177,9 @@ export async function BloqueContactos({ datos: p, puedeAdministrar, acciones }: 
               <li key={c.id} className="row ag-nota">
                 <strong>{c.clienteNombre ?? tx('vigia.vista.cliente')}</strong>
                 <span>{c.nombre ?? tx('vigia.vista.sin_nombre')} · …{c.telefonoTerminacion}</span>
-                <Chip tono={c.estado === 'activo' ? 'ok' : 'warn'}>{c.estado === 'activo' ? tx('vigia.vista.activo') : tx('vigia.vista.dado_de_baja')}</Chip>
+                <Chip tono={c.estado === 'activo' ? 'ok' : 'warn'}>{c.estado === 'activo' ? tx('vigia.vista.activo') : c.estado === 'pendiente' ? tx('vigia.vista.por_confirmar') : tx('vigia.vista.dado_de_baja')}</Chip>
                 {c.consentimientoEn && <span className="ag-micro">{tx('vigia.vista.consentimiento', { consentimientoEn: fechaHoraMx(c.consentimientoEn, tr.idioma) })}</span>}
-                {puedeAdministrar && <span className="ag-fin"><AccionesContacto accion={acciones.contacto} id={c.id} activo={c.estado === 'activo'} /></span>}
+                {puedeAdministrar && <span className="ag-fin"><AccionesContacto accion={acciones.contacto} id={c.id} activo={c.estado === 'activo' || c.estado === 'pendiente'} /></span>}
               </li>
             ))}
           </ul>

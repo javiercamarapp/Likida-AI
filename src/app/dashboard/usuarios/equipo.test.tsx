@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Equipo, type PersonaEquipo } from './equipo';
+import { DecidirIntegraciones, Equipo, type PersonaEquipo } from './equipo';
 import { ROLES_INVITABLES, OPCION_NOMINA } from '@/lib/auth/invitar';
 
 // EQUIPO Y USUARIOS, PROBADA SOBRE EL RENDER. Lo que se fija: administrar es CONTROL y solo se ofrece a quien puede; lo que no se pudo
@@ -109,5 +109,24 @@ describe('lectura caída no es equipo vacío', () => {
     const html = pintar({ personas: [] });
     expect(html).toContain('Sin personas con acceso');
     expect(html).toContain('Invitar persona');
+  });
+});
+
+describe('F41/F91: decidir sobre lo que sigue en uso', () => {
+  it('enseña cada integración con su último uso, nada viene marcado y la forma manda qué lista se vio', () => {
+    const html = renderToStaticMarkup(
+      <DecidirIntegraciones accion={() => {}} campos={null} etiqueta="Confirmar la baja" pendiente={false}
+        t={((k: string, v?: Record<string, unknown>) => `${k} ${Object.values(v ?? {}).join(' ')}`) as never}
+        lista={[
+          { id: 'llave:k1', tipo: 'llave', tenantId: 't', nombre: 'TMS', flota: null, ultimoUsoEn: '2026-12-20T18:00:00Z' },
+          { id: 'gps:t', tipo: 'gps', tenantId: 't', nombre: null, flota: 'Flota sintética', ultimoUsoEn: null },
+        ]} />,
+    );
+    expect(html).toContain('cta.eq.int_llave TMS');
+    expect(html).toMatch(/cta\.eq\.int_uso [^<]*2026/);
+    expect(html).toContain('Flota sintética');
+    expect(html).toContain('cta.eq.int_sin_uso');
+    expect(html).not.toContain('checked');
+    for (const id of ['llave:k1', 'gps:t']) expect(html.match(new RegExp(`value="${id}"`, 'g'))).toHaveLength(2);
   });
 });

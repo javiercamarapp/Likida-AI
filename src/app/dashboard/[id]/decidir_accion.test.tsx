@@ -68,3 +68,13 @@ it('sin poder leer las decisiones (base sin la 1046) el detalle sigue y lo dice'
   mocks.leer.mockRejectedValue(new Error('Could not find the function'));
   expect((await props()).decisiones!.estado).toBeNull();
 });
+
+it('en «ver como» de solo lectura un superadmin no decide sobre la flota de un cliente', async () => {
+  vi.stubEnv('LIKIDA_VER_COMO_SOLO_LECTURA', 'activo');
+  try {
+    mocks.session.mockResolvedValue(sesion({ rol: 'superadmin' }));
+    const p = await props();
+    expect(await p.decisiones!.accion!(null, fd())).toHaveProperty('error', expect.stringContaining('solo lectura'));
+    expect(mocks.decidir).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
+});

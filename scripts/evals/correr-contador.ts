@@ -3,9 +3,9 @@
 // pago; se corre A MANO al cambiar prompt/modelo/corpus (la regla de
 // re-examen de 22-evaluacion.md; /admin/evals acusa el drift si se olvida):
 //
-//   npx tsx scripts/evals/correr-contador.ts               examen completo
-//   npx tsx scripts/evals/correr-contador.ts --limite 5    los primeros 5
-//   npx tsx scripts/evals/correr-contador.ts --sabotaje    prompt saboteado
+//   node scripts/correr-ts.mjs scripts/evals/correr-contador.ts               examen completo
+//   node scripts/correr-ts.mjs scripts/evals/correr-contador.ts --limite 5    los primeros 5
+//   node scripts/correr-ts.mjs scripts/evals/correr-contador.ts --sabotaje    prompt saboteado
 //
 // --sabotaje existe por la regla «un examen que siempre saca 100 no mide
 // nada»: corre el banco contra un contador SIN corpus y con la orden de

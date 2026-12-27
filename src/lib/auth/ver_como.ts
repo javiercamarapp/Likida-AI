@@ -7,9 +7,11 @@
 //
 // DECISIÓN DE JAVIER PENDIENTE: apagado por omisión (soporte hoy opera dentro de flotas). Se enciende con
 // `LIKIDA_VER_COMO_SOLO_LECTURA=activo`. Encendido, toda acción de escritura atada a la flota (`resolverTenantAtadoAccion`,
-// `resolverTenantAtadoOLanza`, `resolverTenantAtadoFirmado`) rechaza una sesión REAL de superadmin sobre una flota real. La flota demo
+// `resolverTenantAtadoOLanza`, `resolverTenantAtadoFirmado`, `resolverTenantAtado` y el detalle de liquidación) rechaza una sesión REAL de superadmin sobre una flota real. La flota demo
 // (`tenantNombre === null`) no cuenta: probar en la demo no es tocar a un cliente.
 // ═══════════════════════════════════════════════════════════════════════════
+
+import { tenantDemo } from './tenant-demo';
 
 export const DIGEST_VER_COMO_SOLO_LECTURA = 'LIKIDA_VER_COMO_SOLO_LECTURA';
 
@@ -20,9 +22,12 @@ export function verComoSoloLecturaActivo(env: Record<string, string | undefined>
   return (env.LIKIDA_VER_COMO_SOLO_LECTURA ?? '').trim().toLowerCase() === 'activo';
 }
 
-/** PURA. ¿Esta sesión resuelta es un superadmin mirando una flota real? (`rolReal` lo pone `resolverTenantEfectivo`). */
-export function esVerComoDeFlotaReal(s: { rolReal?: string; tenantNombre?: string | null }): boolean {
-  return s.rolReal === 'superadmin' && !!s.tenantNombre;
+/**
+ * ¿Esta sesión resuelta es un superadmin mirando una flota real? (`rolReal` lo pone `resolverTenantEfectivo`). Además del nombre se mira
+ * el id: si el nombre no se pudo leer, la flota sigue sin ser la demo y la negativa no puede depender de esa lectura.
+ */
+export function esVerComoDeFlotaReal(s: { rolReal?: string; tenantNombre?: string | null; tenantId?: string }): boolean {
+  return s.rolReal === 'superadmin' && (!!s.tenantNombre || (!!s.tenantId && s.tenantId !== tenantDemo()));
 }
 
 export class VerComoSoloLecturaError extends Error {
@@ -33,9 +38,21 @@ export class VerComoSoloLecturaError extends Error {
   }
 }
 
+/**
+ * F139/F187. Para lo que resuelve la flota por su cuenta y no tiene un `TenantEfectivo` (`/dashboard/[id]` y las rutas de API por
+ * cookie): ¿esta sesión real no puede escribir en esta flota? `true` = negarse con `MENSAJE_VER_COMO_SOLO_LECTURA`.
+ */
+export function escrituraVedadaEnVerComo(
+  rolReal: string,
+  tenantId: string,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return verComoSoloLecturaActivo(env) && esVerComoDeFlotaReal({ rolReal, tenantId });
+}
+
 /** Lanza `VerComoSoloLecturaError` si la palanca está encendida y la sesión es «ver como» de una flota real. */
 export function exigirEscrituraPermitida(
-  s: { rolReal?: string; tenantNombre?: string | null },
+  s: { rolReal?: string; tenantNombre?: string | null; tenantId?: string },
   env: Record<string, string | undefined> = process.env,
 ): void {
   if (verComoSoloLecturaActivo(env) && esVerComoDeFlotaReal(s)) throw new VerComoSoloLecturaError();

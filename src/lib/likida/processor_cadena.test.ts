@@ -176,7 +176,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       // devuelve la config de prueba; para lo demás, vacío con error null.
       const b: Record<string, unknown> = {};
       const self = () => b;
-      for (const m of ['select', 'eq', 'gte', 'lte', 'or', 'order', 'in', 'is', 'not', 'limit']) b[m] = self;
+      for (const m of ['select', 'eq', 'neq', 'gte', 'lte', 'or', 'order', 'in', 'is', 'not', 'limit']) b[m] = self;
       b.range = async () => ({ data: [], error: null, count: 0 });
       b.maybeSingle = async () => (tabla === 'tenant'
         ? { data: { rfc: 'CCO8605231N4', config: null }, error: null }

@@ -89,6 +89,18 @@ describe('procesar lo pendiente', () => {
     expect(r).toMatchObject({ pendientes: 2, procesados: 2, divididos: 1, fallidos: 0, errores: 0 });
   });
 
+  it('lo que quedó a medias en una pasada anterior va al final: no retiene a las demás flotas', async () => {
+    const m = mundo({});
+    m.deps.pendientes = async () => [
+      { tenantId: 'x', id: 'medias', estado: 'procesando' as const, intentos: 1 },
+      { tenantId: T, id: 'a', estado: 'recibido' as const, intentos: 0 },
+      { tenantId: 'x', id: 'b', estado: 'recibido' as const, intentos: 0 },
+    ];
+    await correrWorkerCartaPorte(m.deps, opts(m));
+    expect(m.procesados.at(-1)).toBe('medias');
+    expect(m.procesados).toHaveLength(3);
+  });
+
   it('un documento que otra invocación ya tenía no es un error ni un fallo', async () => {
     const m = mundo({ pendientes: ['a', 'b'], proceso: (id) => (id === 'a' ? { ok: false, motivo: 'no_reclamable', mensaje: 'ya', permanente: false } : OK) });
     const r = await correrWorkerCartaPorte(m.deps, opts(m));

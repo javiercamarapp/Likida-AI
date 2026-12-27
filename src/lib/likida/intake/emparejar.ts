@@ -94,13 +94,22 @@ export function emparejarCorreccionDeFecha(
  * Un acercamiento que llegó ANTES que su ticket y quedó esperando en la bandeja.
  * Solo lleva lo que sacó del código: nada de esto pasó por visión.
  */
-export interface CodigoPendiente {
+/** El UUID de un código y lo que contestó el SAT sobre él: viajan juntos. Un UUID a secas se leería como «con factura». */
+export interface VeredictoDeCodigo {
+  cfdiUuid?: string;
+  estadoSat?: Gasto['estadoSat'];
+  efos?: boolean | null;
+  efosRevisar?: boolean;
+  rfcEmisor?: string;
+  rfcReceptor?: string;
+}
+
+export interface CodigoPendiente extends VeredictoDeCodigo {
   id: string;
   monto: number;
   folioPortal?: string;
   codigoBarras?: string;
   urlFacturacion?: string;
-  cfdiUuid?: string;
 }
 
 /**

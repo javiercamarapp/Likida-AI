@@ -72,7 +72,7 @@ const TODAS_LAS_LINEAS = Array.from({ length: TOTAL_LINEAS_ECC }, (_, i) => ({
 // real de `conteo(d)` en pg.ts.
 let ultimoRango: { desde: number; hasta: number } | null = null;
 const eccCadena: Record<string, unknown> = {};
-for (const metodo of ['select', 'eq', 'not', 'gte', 'lte', 'order']) {
+for (const metodo of ['select', 'eq', 'neq', 'not', 'gte', 'lte', 'order']) {
   eccCadena[metodo] = () => eccCadena;
 }
 eccCadena.range = (desde: number, hasta: number) => {

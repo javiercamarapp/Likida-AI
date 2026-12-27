@@ -47,6 +47,12 @@ describe('POST /api/demo — el cuerpo se mide también sin content-length', () 
     expect(json.totalComprobado).toBe(100);
   });
 
+  it('F130: muchos comprobantes diminutos caben en 64 KB pero no entran al motor (413)', async () => {
+    const r = await POST(peticion({ crudo: JSON.stringify({ comprobantes: Array.from({ length: 4000 }, () => ({})), anticipo: 0 }) }));
+    expect(r.status).toBe(413);
+    expect((await r.json()).error).toMatch(/hasta 60 comprobantes/);
+  });
+
   it('JSON inválido dentro del tope es 400, no un 500', async () => {
     const r = await POST(peticion({ crudo: 'esto no es json' }));
     expect(r.status).toBe(400);

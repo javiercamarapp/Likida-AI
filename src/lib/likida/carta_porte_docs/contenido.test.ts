@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as XLSX from 'xlsx';
+import { deflateSync } from 'node:zlib';
 import { detectarFormato, prepararContenido, MAX_BYTES_DOC, MAX_BYTES_LIBRO_INFLADO, MAX_COLUMNAS, MAX_FILAS_HOJA, MAX_HOJAS } from './contenido';
 import { libroXlsxMinimoConHoja, celdaTexto } from '../importacion/zip_artesanal.test.util';
 import { extraerCartaPorteXml } from './xml_ccp';
@@ -177,6 +178,40 @@ describe('prepararContenido', () => {
       await expect(prepararContenido(bytes, 'excel')).rejects.toThrow(/dañado|incompleto/);
       expect(espia).not.toHaveBeenCalled();
     } finally { espia.mockRestore(); }
+  });
+
+  it.each([
+    ['un hipervínculo sobre toda la hoja', () => libroXlsxMinimoConHoja('<sheetData/><hyperlinks><hyperlink ref="A1:XFD1048576"/></hyperlinks>'), 'excel'],
+    ['un .csv que en realidad es SYLK', () => Buffer.from('ID;PWXL;N;E\r\nC;Y1;X1;K"a"\r\nE\r\n'), 'csv'],
+  ] as const)('%s se rechaza en seguida, con una frase', async (_, bytes, clase) => {
+    const t0 = Date.now();
+    await expect(prepararContenido(bytes(), clase)).rejects.toThrow(/^El (archivo|libro|CSV)/);
+    expect(Date.now() - t0).toBeLessThan(5_000);
+  });
+
+  it('PDF: una página que se infla sin fin se rechaza antes de abrirla', async () => {
+    const flujo = deflateSync(Buffer.alloc(200 * 1024 * 1024, 32));
+    const pdf = Buffer.concat([
+      Buffer.from('%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R>>\nendobj\n'),
+      Buffer.from(`4 0 obj\n<</Filter/FlateDecode/Length ${flujo.length}>>\nstream\n`), flujo, Buffer.from('\nendstream\nendobj\ntrailer\n<</Root 1 0 R>>\n%%EOF'),
+    ]);
+    const t0 = Date.now();
+    await expect(prepararContenido(pdf, 'pdf')).rejects.toThrow(/^(El PDF|Una página)/);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  });
+
+  it('Excel: una celda kilométrica se guarda cortada, igual que siempre', async () => {
+    const largo = Array.from({ length: 30_000 }, (_, i) => String.fromCharCode(97 + ((i * i * 31 + (i % 97) * 17) % 26))).join('');
+    const { c } = await leer(libroXlsxMinimoConHoja(`<sheetData>${Array.from({ length: 5 }, (_, i) => `<row r="${i + 1}">${celdaTexto(`A${i + 1}`, `F${i} ${largo}`)}</row>`).join('')}</sheetData>`));
+    expect(c.tabla![0].filas[0][0]).toHaveLength(300);
+    expect(c.texto!.length).toBeLessThanOrEqual(60_000);
+  });
+
+  it('correo: cientos de miles de espacios antes de un salto no detienen la lectura', async () => {
+    const t0 = Date.now();
+    const c = await prepararContenido(Buffer.from(`From: a@b.example\nTo: c@d.example\nSubject: x\n\nFolio 5${' '.repeat(300_000)}x${' \t'.repeat(150_000)}\nfin`), 'correo');
+    expect(c.texto).toContain('Folio 5');
+    expect(Date.now() - t0).toBeLessThan(4_000);
   });
 
   it('CSV: una línea de 1 MB de comas (un millón de columnas declaradas) se pide acotada (T1)', async () => {

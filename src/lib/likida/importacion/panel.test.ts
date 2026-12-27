@@ -242,3 +242,9 @@ describe('operadores — flota con el desglose por correo (0932): altas sin tel�
     expect(base.tabla('operador')).toHaveLength(0);
   });
 });
+
+it('un .xls que en realidad es una página web pide guardarlo como .xlsx, no culpa a la contraseña', async () => {
+  const html = new File(['<html><body><table><tr><td>nombre</td></tr></table></body></html>'], 'operadores.xls');
+  const r = await cargarOperadoresDesdeArchivo(entrada(datos(html)));
+  expect(r).toMatchObject({ error: expect.stringMatching(/no es un Excel.*\.xlsx/), nuevas: 0 });
+});

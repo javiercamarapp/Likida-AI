@@ -14,6 +14,6 @@ describe('A37-O7-06: maxDuration de las páginas con acciones de presupuesto lar
     });
   }
   it('el presupuesto de la subida manual de peajes sigue siendo de 45 s (si cambia, revisar el maxDuration)', () => {
-    expect(readFileSync('src/lib/likida/peajes/ingesta.ts', 'utf8')).toContain('venceEn: Date.now() + 45_000');
+    expect(readFileSync('src/lib/likida/peajes/ingesta.ts', 'utf8')).toContain('terminaEn: Date.now() + 45_000');
   });
 });

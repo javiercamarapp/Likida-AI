@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
-import { variantesTelefono } from './conv';
+import { variantesRemitente } from './telefono_variantes';
 import { destinatarioEnmascarado } from '@/lib/meta/client';
 import { acotada } from './presupuesto';
 import { traerTodo } from './pg';
@@ -74,7 +74,7 @@ export async function resolverCuentaOficina(telefono: string): Promise<CuentaOfi
   const { data, error } = await acotada(supabaseAdmin()
     .from('app_user')
     .select('id, tenant_id, rol, nombre, email, telefono, activo')
-    .in('telefono', variantesTelefono(telefono))
+    .in('telefono', variantesRemitente(telefono))
     .or('activo.is.null,activo.eq.true')
     .limit(2), 'resolverCuentaOficina'); // dos, para poder DETECTAR la ambigüedad en vez de recortarla
 

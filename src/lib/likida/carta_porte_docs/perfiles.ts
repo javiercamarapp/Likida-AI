@@ -21,6 +21,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { CAMPOS_DOC, CAMPOS_MERCANCIA, campoDoc, campoMercancia, campoPersonal, extraccionVacia, type CampoDoc, type CampoValor, type Extraccion } from './campos';
+import { direccionDeRemitente } from '@/lib/correo/remitente';
 import { llaveTexto } from './catalogos';
 import { CLAVES_PROHIBIDAS_JSON, esLibroPlantillaTms, type ContenidoDoc, type FormatoDoc, type Hoja } from './contenido';
 import { normalizarNumero, normalizarValor, type OrdenFecha } from './normalizar';
@@ -188,8 +189,9 @@ export function estructuraDeJson(arbol: unknown, max = 60): string[] {
 }
 
 export function dominioDe(remitente: string | null | undefined): string | null {
-  const m = /@([a-z0-9.-]+\.[a-z]{2,})\b/i.exec(remitente ?? '');
-  return m ? m[1].toLowerCase() : null;
+  // Solo la dirección real: el nombre visible lo escribe el remitente y no dice de quién es el correo.
+  const correo = direccionDeRemitente(remitente);
+  return correo ? correo.slice(correo.lastIndexOf('@') + 1) : null;
 }
 
 export function firmaDe(contenido: ContenidoDoc, remitente?: string | null): FirmaPerfil {

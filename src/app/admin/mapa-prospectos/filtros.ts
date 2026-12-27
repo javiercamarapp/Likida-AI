@@ -21,6 +21,8 @@ export interface Filtros {
   sinToqueDias: 0 | 7 | 14 | 30;
   soloMensajeIA: boolean;
   soloVacante: boolean;
+  /** Solo lo que espera a una persona: envíos públicos por revisar y citas por confirmar (1061). */
+  soloPendientes: boolean;
   /** «Todos a 50 km de Nuevo Laredo»: centro elegido de la lista de plazas + radio. 0 = apagado. Con radio activo solo pasan los
    *  prospectos CON coordenadas: al resto no se le adivina distancia. */
   centro: { lat: number; lng: number; nombre: string } | null;
@@ -30,7 +32,7 @@ export interface Filtros {
 export const SIN_FILTROS: Filtros = {
   giros: null, etapas: null, fuentes: null, minUrgencia: 0,
   soloTel: false, soloDecisor: false, orden: 'urgencia',
-  tamanos: null, minCompletitud: 0, soloMensajeIA: false, soloVacante: false,
+  tamanos: null, minCompletitud: 0, soloMensajeIA: false, soloVacante: false, soloPendientes: false,
   sinToqueDias: 0, minSimilitud: 0, minNecesidad: 0,
   centro: null, radioKm: 0,
 };
@@ -73,7 +75,7 @@ export function contarFiltrosActivos(f: Filtros): number {
   return (f.giros ? 1 : 0) + (f.etapas ? 1 : 0) + (f.fuentes ? 1 : 0)
     + (f.minUrgencia ? 1 : 0) + (f.soloTel ? 1 : 0) + (f.soloDecisor ? 1 : 0)
     + (f.tamanos ? 1 : 0) + (f.minCompletitud ? 1 : 0)
-    + (f.soloMensajeIA ? 1 : 0) + (f.soloVacante ? 1 : 0)
+    + (f.soloMensajeIA ? 1 : 0) + (f.soloVacante ? 1 : 0) + (f.soloPendientes ? 1 : 0)
     + (f.sinToqueDias ? 1 : 0)
     + (f.minSimilitud ? 1 : 0) + (f.minNecesidad ? 1 : 0)
     + (f.centro && f.radioKm ? 1 : 0);
@@ -94,6 +96,7 @@ export function filtrarProspectos(prospectos: readonly ProspectoMapa[], f: Filtr
     && p.necesidadPct >= f.minNecesidad
     && (!f.soloMensajeIA || p.mensajesGeneradosEn !== null)
     && (!f.soloVacante || p.vacante !== null)
+    && (!f.soloPendientes || Boolean(p.pendiente))
     && (f.sinToqueDias === 0 || !p.ultimoToque
       || (ahora - new Date(p.ultimoToque).getTime()) >= f.sinToqueDias * 86_400_000)
     && (!f.centro || f.radioKm === 0

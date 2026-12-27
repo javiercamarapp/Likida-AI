@@ -11,6 +11,7 @@ import { puertaDeEntrada } from '@/lib/auth/visibilidad';
 import { destinoDeLogin } from '@/lib/auth/destino_login';
 import { aParametro, motivoDeIntercambio, motivoSinCode } from '@/lib/auth/motivo_login';
 import { reenviarEnlaceCaducado } from '@/lib/auth/reenvio_enlace';
+import { recordarNavegador } from '@/lib/auth/navegador_conocido';
 import { registrarLoginFallido } from '@/lib/seguridad/registro_acceso';
 import { esperarRegistro } from '@/lib/seguridad/esperar_registro';
 
@@ -29,9 +30,10 @@ export async function GET(req: NextRequest) {
   if (code) {
     try {
       const sb = await supabaseServer();
-      const { error } = await sb.auth.exchangeCodeForSession(code);
+      const { data, error } = await sb.auth.exchangeCodeForSession(code);
       if (error) motivo = motivoDeIntercambio(error);
       if (!error) {
+        await recordarNavegador(data?.user?.email);
         // Sin `next` explícito, superadmin aterriza en SU consola (/admin),
         // no en el panel del tenant demo — antes de esto no tenía a dónde
         // ir que fuera suyo. Un `next` explícito (un link a /dashboard/[id]

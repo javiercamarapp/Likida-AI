@@ -7,9 +7,9 @@
 // vuelta atrás). Cualquiera que supiera el correo de un prospecto podía suprimirlo y borrarlo con un solo
 // mensaje a avisos@.
 //
-// Regla de este módulo: una BAJA por respuesta solo actúa si el remitente quedó verificado por una de dos vías
-// que un tercero no puede fabricar; si no, NO se suprime ni se borra nada y el caso queda en revisión humana
-// (el historial detiene la cadencia del SDR —que es reversible— y el operador recibe un aviso propio):
+// Regla de este módulo: una respuesta —pida o no la BAJA— solo actúa si el remitente quedó verificado por una de dos vías
+// que un tercero no puede fabricar; si no, no suprime, no borra y no entra al historial: queda por confirmar
+// (`respuesta_pendiente.ts`) y el operador recibe un aviso que lo dice:
 //
 //   1. 'autenticacion_del_proveedor' — `authentication.dmarc` es EXACTAMENTE la cadena 'pass'. Es el resultado
 //      ESTRUCTURADO que calcula el servidor receptor de Resend (no sale de las cabeceras del mensaje, que escribe el
@@ -19,19 +19,11 @@
 //      dirección (`urlBaja`: HMAC con LIKIDA_BAJA_SECRET). Solo quien recibió nuestro correo en esa dirección la
 //      tiene, y poseerla es exactamente la autoridad que ya da la ruta /api/correo/baja. Sin secreto, no hay prueba.
 //
-// Lo que NO cambia: una respuesta que no pide la baja sigue entrando como siempre (historial + aviso al
-// operador: «la conversación es tuya»); la liga firmada de /api/correo/baja sigue siendo la vía directa.
+// Lo que NO cambia: la liga firmada de /api/correo/baja sigue siendo la vía directa.
 //
-// LO QUE EL WEBHOOK TRAE DE VERDAD (documentación oficial de Resend, consultada el 3-dic-2026): `email.received` entrega
-// SOLO metadatos —email_id, `from` como dirección pelada, `to`, `subject`, message_id y los metadatos de los adjuntos—.
-// NO trae el cuerpo, ni las cabeceras, ni `authentication`: eso solo sale de GET https://api.resend.com/emails/receiving/{email_id},
-// que este código TODAVÍA NO llama (decisión pendiente de Javier). Consecuencias HOY en producción:
-//   · ninguna de las dos vías puede dispararse (la 1 necesita `authentication`; la 2, el cuerpo), así que toda BAJA
-//     detectada cae en revisión manual: falla cerrado. La baja de un clic firmado (/api/correo/baja) sigue actuando sola.
-//   · como el cuerpo tampoco llega, una BAJA solo se detecta por el ASUNTO; la palabra escrita solo en el cuerpo pasa
-//     como una respuesta común.
-// Si se decide consultar esa API, basta pasar a `planDeRespuesta` el `authentication`, el `text` y el `html` de la
-// respuesta ya consultada: este módulo y `procesarRespuestaCampana` no cambian.
+// El webhook `email.received` trae SOLO metadatos (email_id, `from`, `to`, `subject`, adjuntos): el cuerpo y `authentication` los pide la
+// ruta a GET /emails/receiving/{email_id} (`recibido_resend.ts`) y se los pasa a `planDeRespuesta`. Si la llave de Resend no puede leer
+// correos recibidos, ninguna vía se cumple y todo queda por confirmar: falla cerrado, y una BAJA solo se detecta por el asunto.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import {
@@ -47,6 +39,8 @@ import { direccionDeRemitente } from '@/lib/correo/remitente';
 export interface RespuestaCampanaEntrante extends RespuestaCampanaEvento {
   /** `{ spf, dkim, dmarc }` calculado por el servidor receptor; cada uno 'pass' | 'fail' | 'gray' | 'processing_failed' | 'unknown'. */
   authentication?: unknown;
+  /** No se pudo leer el correo en el proveedor: solo se conocen `from` y `subject`. */
+  cuerpoIlegible?: boolean;
 }
 
 export type VerificacionRemitente =
@@ -106,24 +100,27 @@ export interface PlanDeRespuesta {
   evento: RespuestaCampanaEvento;
   /** Cómo procesarlo: el texto plano YA calculado, o `bajaSinVerificar` (no suprimir ni borrar nada). */
   opciones: OpcionesRespuestaCampana;
-  /** `true` = es una BAJA que no se pudo verificar: entra como respuesta común y queda para revisión humana. */
+  /** `true` = una BAJA o una respuesta que no se pudo verificar: queda por confirmar y no toca nada más. */
   revisionManual: boolean;
   verificacion: VerificacionRemitente;
 }
 
 /**
- * Decide QUÉ se le entrega a `procesarRespuestaCampana` y CÓMO. Una respuesta que no pide la baja pasa tal cual; una BAJA
- * con remitente verificado también (el comportamiento de siempre, completo); una BAJA que no se pudo verificar viaja con
- * `bajaSinVerificar` y SIN el asunto ni el cuerpo del remitente, para que no suprima ni borre y quede a la vista de una
- * persona. El texto plano se calcula UNA sola vez aquí y viaja ya hecho (antes se repetía en las dos funciones).
+ * Decide QUÉ se le entrega a `procesarRespuestaCampana` y CÓMO. Con el remitente verificado, la respuesta o la BAJA pasan
+ * completas; sin verificar (F92: también la que no pide la baja) viaja SIN el asunto ni el cuerpo del remitente, para que no
+ * suprima, no borre, no entre al historial y quede a la vista de una persona. El texto plano se calcula UNA sola vez aquí y viaja ya hecho (antes se repetía en las dos funciones).
  */
 export function planDeRespuesta(d: RespuestaCampanaEntrante): PlanDeRespuesta {
   const verificacion = verificarRemitenteDeRespuesta(d);
   const cuerpo = textoPlano(d.text, d.html);
   // Mismo criterio exacto que `procesarRespuestaCampana`: asunto a 200 caracteres y cuerpo en texto plano.
   const pideBaja = esBaja((d.subject ?? '').slice(0, 200), cuerpo);
-  if (pideBaja && !verificacion.verificado) {
-    return { evento: { from: d.from }, opciones: { bajaSinVerificar: true }, revisionManual: true, verificacion };
+  if (!verificacion.verificado) {
+    // «rechazado» para lo pendiente es un `fail` expreso, o un `pass` cuyo `From` no se lee sin dudas (se autenticó OTRA dirección). Un dominio sin política (`gray`) es lo normal en una empresa chica y su
+    // BAJA tiene que pausar los envíos mientras se revisa.
+    const fallo = esObjeto(d.authentication) && (d.authentication.dmarc === 'fail' || d.authentication.dmarc === 'pass');
+    const opciones: OpcionesRespuestaCampana = { ...(pideBaja ? { bajaSinVerificar: true } : { sinVerificar: true, ...(d.cuerpoIlegible ? { cuerpoIlegible: true } : {}) }), verificacion: fallo ? 'rechazado' : 'sin_informacion' };
+    return { evento: { from: d.from }, opciones, revisionManual: true, verificacion };
   }
   return { evento: { from: d.from, subject: d.subject }, opciones: { cuerpo }, revisionManual: false, verificacion };
 }

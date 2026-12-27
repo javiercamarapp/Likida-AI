@@ -27,6 +27,8 @@ const base = () => ({ armados: 1, enviados: 1, reprogramados: 0, fallidos: 0, re
 const motor = vi.fn(async (..._a: unknown[]): Promise<Record<string, unknown>> => base());
 vi.mock('@/lib/likida/buzon/entrega', () => ({ procesarEntregas: (...a: unknown[]) => motor(...a) }));
 vi.mock('@/lib/likida/buzon/servicio', () => ({ depsEntregaReales: () => ({ doble: true }) }));
+const reconsultar = vi.fn(async (..._a: unknown[]): Promise<Record<string, unknown>> => ({ reclamados: 2, vigentes: 2, errores: 0 }));
+vi.mock('@/lib/likida/intake/reconsulta_sat', () => ({ reconsultarPendientesSat: (...a: unknown[]) => reconsultar(...a) }));
 const alertarOperador = vi.fn(async (..._a: unknown[]) => {});
 vi.mock('@/lib/observability/alerta', () => ({ alertarOperador: (...a: unknown[]) => alertarOperador(...a) }));
 vi.mock('@/lib/observability/sentry', () => ({ codigoDeError: () => 'cod' }));
@@ -39,7 +41,31 @@ const j = async (r: Response) => (await r.json()) as Record<string, any>; // esl
 beforeEach(() => {
   autorizado = 'si'; global = 'encendido';
   motor.mockReset(); motor.mockImplementation(async () => base());
-  registrarLatido.mockClear(); alertarOperador.mockClear();
+  registrarLatido.mockClear(); alertarOperador.mockClear(); reconsultar.mockClear();
+});
+
+describe('la reconsulta al SAT, dentro de la misma pasada', () => {
+  it('corre antes de la entrega, con su propio reloj, y sus cifras quedan en el latido', async () => {
+    const antes = Date.now();
+    const r = await j(await llamar());
+    expect(reconsultar.mock.invocationCallOrder[0]).toBeLessThan(motor.mock.invocationCallOrder[0]);
+    const { venceEn } = reconsultar.mock.calls[0][0] as { venceEn: number };
+    expect(venceEn - antes).toBeLessThan((maxDuration * 1000) / 2);
+    expect(r.reconsulta).toMatchObject({ vigentes: 2 });
+    expect(registrarLatido).toHaveBeenCalledWith('buzon-entrega', 'ok', expect.objectContaining({ reconsulta: expect.objectContaining({ reclamados: 2 }) }));
+  });
+  it('si falla, la entrega corre igual y el latido queda parcial', async () => {
+    reconsultar.mockRejectedValueOnce(new Error('sin base'));
+    const r = await llamar();
+    expect(r.status).toBe(200);
+    expect(motor).toHaveBeenCalledTimes(1);
+    expect(registrarLatido).toHaveBeenCalledWith('buzon-entrega', 'parcial', expect.anything());
+  });
+  it('con la palanca global apagada no pregunta nada', async () => {
+    global = 'apagado';
+    await llamar();
+    expect(reconsultar).not.toHaveBeenCalled();
+  });
 });
 
 describe('la puerta y la palanca global', () => {

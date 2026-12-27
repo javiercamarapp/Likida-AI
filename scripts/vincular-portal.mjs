@@ -5,7 +5,7 @@
 // MODO NORMAL (0540) — con el código de un solo uso que da el panel
 // («Vincular» en /dashboard/agentes/facturas):
 //
-//   npx tsx scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX
+//   node scripts/correr-ts.mjs scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX
 //   (opcional: --url https://app.likida.ai  o la variable LIKIDA_URL)
 //
 // No lleva llaves de Likida ni toca la base: presenta el código por HTTPS, abre el
@@ -15,7 +15,7 @@
 //
 // MODO LOCAL (legado, requiere llaves de servicio y LIKIDA_COFRE_LLAVE en el entorno):
 //
-//   npx tsx scripts/vincular-portal.mjs <tenantId> <claveComercio>
+//   node scripts/correr-ts.mjs scripts/vincular-portal.mjs <tenantId> <claveComercio>
 //
 // LO QUE ESTE SCRIPT NO HACE, NUNCA: teclear tu usuario o tu contraseña. No las
 // pide, no las lee y no las guarda. Lo único que se lleva son las cookies que el
@@ -40,8 +40,8 @@ console.log(`Servidor de Likida: ${new URL(base).host}`);
 const [tenantId, claveLocal] = args.filter((a) => !a.startsWith('--') && a !== codigo && a !== opcion('--url'));
 
 if (!codigo && (!tenantId || !claveLocal)) {
-  console.error('Uso: npx tsx scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX   (el código sale del panel)');
-  console.error('Legado: npx tsx scripts/vincular-portal.mjs <tenantId> <claveComercio>');
+  console.error('Uso: node scripts/correr-ts.mjs scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX   (el código sale del panel)');
+  console.error('Legado: node scripts/correr-ts.mjs scripts/vincular-portal.mjs <tenantId> <claveComercio>');
   process.exit(2);
 }
 

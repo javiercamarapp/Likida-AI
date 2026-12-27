@@ -31,6 +31,7 @@ import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { MAX_CHAT_BYTES } from './limites';
 import { medirRuta } from '@/lib/observability/latencia';
 import { respuestaSiPerfilNiegaApi } from '@/lib/auth/perfil_tenant';
+import { escrituraVedadaEnVerComo, MENSAJE_VER_COMO_SOLO_LECTURA } from '@/lib/auth/ver_como';
 import { getT } from '@/lib/i18n/servidor';
 
 /** El traductor, pedido SOLO cuando hay un texto que decir. */
@@ -85,6 +86,11 @@ async function manejarPOST(req: NextRequest) {
   if (negadoPerfil) return negadoPerfil;
 
   const { tenantId, nombreFlota } = efectivo;
+  // Cada turno guarda la conversación en la flota y puede dejarle tareas: en «ver como» de solo lectura no corre. Mismo camino que el
+  // tope diario (JSON con bloques) para que la caja lo diga en vez de fallar.
+  if (escrituraVedadaEnVerComo(sesion.rol, tenantId)) {
+    return NextResponse.json({ agotado: true, bloques: [{ tipo: 'texto', texto: MENSAJE_VER_COMO_SOLO_LECTURA }] });
+  }
 
   const lectura = await leerTextoAcotado(req, MAX_CHAT_BYTES);
   if (!lectura.ok) return NextResponse.json({ error: (await T()).t(lectura.motivo === 'demasiado_grande' ? 'dash.cuerpo_grande' : 'dash.cuerpo_invalido') },

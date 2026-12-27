@@ -42,6 +42,11 @@ describe('importarArchivoDelPanel', () => {
     expect(d.importar).not.toHaveBeenCalled();
   });
 
+  it('un Excel que en realidad es una página web pide guardarlo como .xlsx', async () => {
+    const r = await importarArchivoDelPanel({ tenantId: 't', rol: 'flota_admin' }, { bytes: bytes('<html><body><table><tr><td>Cliente</td></tr></table></body></html>'), texto: '' }, deps());
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/no es un Excel.*\.xlsx/) });
+  });
+
   it('sin archivo ni texto lo pide; un archivo enorme se rechaza', async () => {
     expect(await importarArchivoDelPanel({ tenantId: 't', rol: 'flota_admin' }, { bytes: null, texto: '  ' }, deps())).toMatchObject({ ok: false, error: expect.stringContaining('Sube un archivo') });
     expect(await importarArchivoDelPanel({ tenantId: 't', rol: 'flota_admin' }, { bytes: new ArrayBuffer(5 * 1024 * 1024), texto: '' }, deps())).toMatchObject({ ok: false, error: expect.stringContaining('4 MB') });

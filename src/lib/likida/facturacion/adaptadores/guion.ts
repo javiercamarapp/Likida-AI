@@ -310,7 +310,7 @@ export function motivoSinVerificar(g: GuionPortal): string {
   const origen = g.lecturaDeCampo
     ? ` Sus selectores SÍ se copiaron del DOM real el ${g.lecturaDeCampo.fecha} (${g.lecturaDeCampo.acta}), así que el pre-vuelo debería confirmarlos a la primera; si alguno no resuelve, el portal cambió desde esa fecha.`
     : ' Sus selectores son una hipótesis derivada de la etiqueta del campo, no una lectura del portal.';
-  return `El mapeo de "${g.comercio}" NO se ha medido de punta a punta contra ${g.portal}.${origen} Emitir sin ese ensayo crea un CFDI real ante el SAT que puede salir con el dato de otro campo, y eso no se deshace. Se puede ENSAYAR (llena, captura y no aprieta); para emitir hay que correr la corrida supervisada contra el portal real (\`npx tsx scripts/verificar-portal.mjs ${g.comercio} --visita-real --yo "Tu Nombre"\`, runbook en docs/operacion/verificacion-portales.md), que deja evidencia y registra la verificación. Escribir \`verificado\` a mano en portales.ts NO la habilita.`;
+  return `El mapeo de "${g.comercio}" NO se ha medido de punta a punta contra ${g.portal}.${origen} Emitir sin ese ensayo crea un CFDI real ante el SAT que puede salir con el dato de otro campo, y eso no se deshace. Se puede ENSAYAR (llena, captura y no aprieta); para emitir hay que correr la corrida supervisada contra el portal real (\`node scripts/correr-ts.mjs scripts/verificar-portal.mjs ${g.comercio} --visita-real --yo "Tu Nombre"\`, runbook en docs/operacion/verificacion-portales.md), que deja evidencia y registra la verificación. Escribir \`verificado\` a mano en portales.ts NO la habilita.`;
 }
 
 /**

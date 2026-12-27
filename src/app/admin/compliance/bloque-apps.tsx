@@ -36,3 +36,33 @@ export function BloqueApps({ pendientes, accionAprobar, accionRechazar, t, tb }:
     </>
   );
 }
+
+/**
+ * APPS CON ACCESO CONCEDIDO (F66/F76). Antes solo se veía la cola: una app aprobada por su dirección de retorno no se podía encontrar ni
+ * retirar desde aquí. Dice cómo se aprobó cada una y cuántas hay; «Retirar las que nadie usó» limpia altas automáticas sin consentimiento.
+ */
+export function BloqueAppsAprobadas({ aprobadas, accionRechazar, accionLimpiar, t, tb }: {
+  aprobadas: { clientes: ClienteParaRevision[]; total: number } | null; accionRechazar: AccionDeForma; accionLimpiar: AccionDeForma; t: TSistema; tb: TBo;
+}) {
+  if (aprobadas === null) return <Tarjeta><Vacio titulo={tb('comun.no_se_pudo_leer')} sub={t('mcp_clientes.error_lectura_aprobadas')} icono="alert" /></Tarjeta>;
+  const { clientes, total } = aprobadas;
+  if (total === 0) return null;
+  return (
+    <>
+      <h2 className="mt mb">{t('mcp_clientes.aprobadas')}</h2>
+      <p className="muted mb">{t('mcp_clientes.aprobadas_apoyo', { n: clientes.length, total })}</p>
+      {clientes.some((c) => !c.aprobadoPorPersona) ? (
+        <div className="mb"><FormaBo accion={accionLimpiar as (p: ResultadoBo, fd: FormData) => Promise<ResultadoBo>} boton={t('mcp_clientes.limpiar')} /></div>
+      ) : null}
+      {clientes.map((c) => (
+        <Tarjeta key={c.clientId} titulo={c.nombre ?? t('mcp_clientes.sin_nombre')} clase="mb" accion={<><Insignia>{c.aprobadoPorPersona ? t('mcp_clientes.aprobada_persona') : t('mcp_clientes.aprobada_sola')}</Insignia><Insignia>{tb('cum.tokens_vivos', { n: c.tokensVivos })}</Insignia></>}>
+          <p className="muted">{t('mcp_clientes.registrado', { fecha: fechaHoraMx(c.creadoEn) })} <b>{c.anfitriones.join(', ') || t('mcp_clientes.direccion_invalida')}</b></p>
+          <ul className="bo-uris sm">{c.redirectUris.map((u) => <li key={u}>{u}</li>)}</ul>
+          <div className="row mt">
+            <FormaRechazarCliente accion={accionRechazar} clientId={c.clientId} nombre={c.nombre ?? t('mcp_clientes.sin_nombre')} tokensVivos={c.tokensVivos} />
+          </div>
+        </Tarjeta>
+      ))}
+    </>
+  );
+}

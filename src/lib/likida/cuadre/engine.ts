@@ -19,6 +19,8 @@ import { NORMAS } from '../normas/indice';
 import { citaRfa29 } from '../normas/consulta';
 import { citaLif } from '../normas/lif';
 import { evidenciaMonedero, notaTicketMonedero, type LineaEccRef } from '../intake/evidencia_monedero';
+import { litrosDistintos } from '../litros_declarados';
+import type { HallazgosFirmados } from './vigencia_cfdi';
 import type { Gasto, Diferencia, Liquidacion, EstatusLiquidacion, TipoDiferencia } from '@/types/likida';
 // `formato.ts` no importa NADA: el motor sigue siendo puro y sin I/O.
 import { mxn, round2 } from '@/lib/formato';
@@ -103,6 +105,8 @@ export interface CuadreInput {
    *  Solo afecta pagos con tarjeta/monedero (04, 05, 28, 29): transferencia y
    *  cheque nominativo salen de la cuenta de quien los emite. */
   tarjetasEmpresa?: boolean;
+  /** Con qué se cerró cada gasto, cuando se recalcula una liquidación YA cerrada (`vigencia_cfdi.ts`). Ausente = cierre nuevo. */
+  firmado?: HallazgosFirmados;
   /** Total pagado por combustible de la flota en el EJERCICIO (incluido este
    *  viaje) — la base del 15%. Lo calcula `desde_db.ts` (RFA 2.9). */
   totalCombustibleEjercicio?: number;
@@ -449,7 +453,7 @@ export const SIN_IVA_ACREDITABLE: TipoDiferencia[] = ['rfc_receptor', 'rfc_recep
 // El estímulo (litros de diésel y peaje) SÍ lo niegan los dos tipos de la RFA
 // 2.9: eso es exactamente lo que su `limite_importante` dice. Esta lista es
 // la de arriba MÁS esos dos.
-export const SIN_ESTIMULO: TipoDiferencia[] = [...SIN_IVA_ACREDITABLE, 'combustible_efectivo_dentro15', 'efectivo_sobre_15'];
+export const SIN_ESTIMULO: TipoDiferencia[] = [...SIN_IVA_ACREDITABLE, 'combustible_efectivo_dentro15', 'efectivo_sobre_15', 'litros_no_coinciden'];
 
 /**
  * Los tipos que bajan una liquidación a «Por revisar» por razón OPERATIVA —
@@ -472,7 +476,7 @@ export const SIN_ESTIMULO: TipoDiferencia[] = [...SIN_IVA_ACREDITABLE, 'combusti
  * en el renglón de deducibilidad, ver `liquidacion/deducibilidad.ts`— pero ya
  * no puede bajar un estatus que nunca podría volver a subir.
  */
-export const REVISAR_OPERATIVO: TipoDiferencia[] = ['ocr_baja_confianza', 'sin_cfdi', 'monto_invalido', 'complemento_no_verificable', 'efectivo_sobre_15', 'viatico_excede_fiscal', 'factura_por_vencer', 'alimentacion_sin_soporte', 'alimentacion_transporte_sin_tarjeta_credito', 'viatico_rfc_operador', 'monto_discrepante', 'monto_implausible', 'moneda_extranjera', 'texto_sospechoso', 'fecha_sospechosa', 'iva_mes_del_pago', 'folio_verificar', 'comprobante_no_fiscal', 'diesel_desviacion', 'tarjeta_no_empresa', 'tarjeta_sin_declarar', 'oposicion_titular', 'posible_duplicado_sin_folio'];
+export const REVISAR_OPERATIVO: TipoDiferencia[] = ['ocr_baja_confianza', 'sin_cfdi', 'monto_invalido', 'complemento_no_verificable', 'efectivo_sobre_15', 'viatico_excede_fiscal', 'factura_por_vencer', 'alimentacion_sin_soporte', 'alimentacion_transporte_sin_tarjeta_credito', 'viatico_rfc_operador', 'monto_discrepante', 'monto_implausible', 'moneda_extranjera', 'texto_sospechoso', 'fecha_sospechosa', 'iva_mes_del_pago', 'folio_verificar', 'comprobante_no_fiscal', 'diesel_desviacion', 'litros_no_coinciden', 'tarjeta_no_empresa', 'tarjeta_sin_declarar', 'oposicion_titular', 'posible_duplicado_sin_folio'];
 
 /**
  * Lo que baja una liquidación a «Por revisar». DERIVADA, no copiada.
@@ -790,6 +794,31 @@ export function proporcionesDeducibles(
   return p;
 }
 
+/** Las observaciones de cada gasto, en su orden. Las que no son de un gasto quedan fuera. PURA. */
+function diferenciasPorGasto(diferencias: readonly Diferencia[]): Map<string, Diferencia[]> {
+  const m = new Map<string, Diferencia[]>();
+  for (const d of diferencias) {
+    if (!d.gastoId) continue;
+    const lista = m.get(d.gastoId);
+    if (lista) lista.push(d); else m.set(d.gastoId, [d]);
+  }
+  return m;
+}
+
+/** ¿Le falta al folio fiscal la respuesta del SAT, y con qué observación? En una liquidación cerrada, la que ya traía. PURA. */
+function sinVeredicto(
+  g: Pick<Gasto, 'id' | 'cfdiUuid' | 'cfdiEmisionPropia' | 'xmlVerificado' | 'estadoSat'>, firmado?: HallazgosFirmados,
+): 'cfdi_por_confirmar' | 'cfdi_pendiente' | null {
+  if (!g.cfdiUuid || (g.estadoSat && g.estadoSat !== 'pendiente')) return null;
+  if (firmado) {
+    const suyos = firmado.get(g.id);
+    if (suyos?.has('cfdi_por_confirmar')) return 'cfdi_por_confirmar';
+    return g.estadoSat === 'pendiente' || suyos?.has('cfdi_pendiente') ? 'cfdi_pendiente' : null;
+  }
+  if (g.cfdiEmisionPropia && !g.xmlVerificado) return 'cfdi_por_confirmar';
+  return g.estadoSat === 'pendiente' || !g.xmlVerificado ? 'cfdi_pendiente' : null;
+}
+
 export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'creadaEn'> {
   const CITA_RFA29 = citaRfa29(input.anioEjercicio ?? input.hoy?.slice(0, 4));
   const umbral = input.umbralConfianza ?? 0.85;
@@ -912,7 +941,7 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
     // CFDI del emisor, el comprobante deducible ya llegó.
     if (esCombustible && !g.cfdiUuid) {
       const senal = evidenciaMonedero(g, input.lineasEcc);
-      if (senal.tipo !== 'ninguna') {
+      if (senal.tipo !== 'ninguna' && (!input.firmado || input.firmado.get(g.id)?.has('ticket_monedero'))) {
         diferencias.push({
           tipo: 'ticket_monedero', concepto: g.concepto, monto: g.monto,
           nota: notaTicketMonedero(senal), gastoId: g.id,
@@ -1141,6 +1170,14 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
       diferencias.push({ tipo: 'monto_implausible', concepto: g.concepto, monto: 0, nota: `El comprobante de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} de ${mxn(g.monto)} está fuera de escala para este viaje. Un punto decimal o un separador de miles mal leídos multiplican por mil con la misma confianza de OCR: verifica el papel antes de liquidarlo.`, gastoId: g.id });
     }
 
+    // Los litros que declaró la factura no son los del ticket: no cuentan para el estímulo hasta que la oficina los confirme. Una
+    // liquidación cerrada conserva lo que observó. No mueve el total ni la diferencia del operador.
+    const litrosCotejo = litrosDistintos(extraOcr);
+    if (input.firmado ? input.firmado.get(g.id)?.has('litros_no_coinciden') : litrosCotejo && !litrosCotejo.confirmado) {
+      const cifras = litrosCotejo ? `: la factura dice ${litrosCotejo.factura} L y el ticket ${litrosCotejo.ticket} L` : '';
+      diferencias.push({ tipo: 'litros_no_coinciden', concepto: g.concepto, monto: 0, nota: `Los litros de la factura de ${etiquetaConcepto(g.concepto, extraOcr)} no coinciden con el ticket${cifras}. No cuentan para el estímulo de diésel hasta que la oficina los confirme.`, gastoId: g.id });
+    }
+
     // ── DAT-19 · EL COMPROBANTE NO ESTÁ EN PESOS ─────────────────────────
     //
     // Ni el OCR ni el parser del XML leían `Moneda`/`TipoCambio`, así que un
@@ -1327,7 +1364,11 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
       diferencias.push({ tipo: 'cfdi_efos', concepto: g.concepto, monto: 0, nota: `El emisor del CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} está en lista negra del SAT (EFOS) — no deducible.`, gastoId: g.id });
     } else if (g.efosRevisar) {
       diferencias.push({ tipo: 'cfdi_efos_indeterminado', concepto: g.concepto, monto: 0, nota: `La validación EFOS del CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} no fue concluyente — el gasto queda POR CONFIRMAR (ni deducible ni acreditable) hasta cotejar el listado del art. 69-B a mano.`, gastoId: g.id });
-    } else if (g.estadoSat === 'pendiente' && g.cfdiUuid) {
+    } else if (sinVeredicto(g, input.firmado) === 'cfdi_por_confirmar') {
+      // El folio lo entregó el portal al emitir: no lo tecleó nadie. Se dice que falta el SAT, sin quitarle la deducción.
+      diferencias.push({ tipo: 'cfdi_por_confirmar', concepto: g.concepto, monto: 0, nota: `La factura de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} se emitió en el portal y está pendiente de confirmar con el SAT. Se vuelve a consultar sola.`, gastoId: g.id });
+    } else if (sinVeredicto(g, input.firmado) === 'cfdi_pendiente') {
+      // Un folio fiscal que nadie comprobó (ni el SAT ni un XML verificado) está pendiente, no bien.
       diferencias.push({ tipo: 'cfdi_pendiente', concepto: g.concepto, monto: 0, nota: `No se pudo validar el CFDI de ${etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined)} con el SAT — se revisa después.`, gastoId: g.id });
     }
 
@@ -1862,13 +1903,15 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
   const iepsAcreditable = 0;
   let ivaAcreditable = 0, peajeAcreditable = 0;
   let litrosDieselAcreditables = 0;
+  // F130: indexadas por gasto UNA vez; filtrar la lista entera por cada gasto crecía con el cuadrado del número de comprobantes.
+  const difsAntesDeAcreditar = diferenciasPorGasto(diferencias);
   for (const g of input.gastos) {
     if (duplicados.has(g.id)) continue;
     // FIS-C2: dos preguntas separadas sobre el MISMO gasto. Un diésel en
     // efectivo dentro del 15% acredita su IVA (es deducible) y NO acredita el
     // estímulo (la RFA 2.9 lo niega). Antes un solo `continue` respondía las
     // dos con «no».
-    const misDif = diferencias.filter((d) => d.gastoId === g.id);
+    const misDif = difsAntesDeAcreditar.get(g.id) ?? [];
     const sinIva = misDif.some((d) => SIN_IVA_ACREDITABLE.includes(d.tipo));
     const sinEstimulo = misDif.some((d) => SIN_ESTIMULO.includes(d.tipo));
     if (sinIva && sinEstimulo) continue;
@@ -2061,11 +2104,12 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
   // llamada al portal. Se sigue avisando por `diferencias`, que para eso está.
 
   let totalDeducible = 0, totalNoDeducible = 0, totalPorConfirmar = 0;
+  const difsFinales = diferenciasPorGasto(diferencias);
   for (const g of input.gastos) {
     // Mismo filtro que `totalComprobado`, para que las tres cubetas SIEMPRE sumen
     // ese total. Si no cuadra, el contralor lo nota con una calculadora.
     if (duplicados.has(g.id) || !(g.monto > 0)) continue;
-    const suyas = diferencias.filter((d) => d.gastoId === g.id);
+    const suyas = difsFinales.get(g.id) ?? [];
     const cubeta = cubetaDe(g, suyas);
     if (cubeta === 'no_deducible') { totalNoDeducible += g.monto; continue; }
     if (cubeta === 'por_confirmar') { totalPorConfirmar += g.monto; continue; }

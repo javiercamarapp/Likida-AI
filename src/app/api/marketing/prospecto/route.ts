@@ -12,10 +12,9 @@
 //     copia, que es exactamente lo que el visitante pidió.
 //  6. F29: el correo, además, tiene que TENER FORMA de correo (sin `? & = % # , ;`…): va a
 //     `prospecto.correo` y de ahí a un `mailto:` del CRM.
-//  7. F10 (escaneo 2-dic-2026): los TOPES de lo que una petición anónima puede escribir, ya validada —
-//     presupuesto diario por IP, envíos por contacto (correo/teléfono) y día, y un cupo GLOBAL diario de
-//     altas (el orden y el porqué: `lib/seguridad/cupos_formularios_publicos.ts`). Antes cada POST era
-//     una fila, un evento de conversión y un correo al operador, sin techo.
+//  7. F10 (escaneo 2-dic-2026): los TOPES de lo que una petición anónima puede escribir, ya validada. El presupuesto diario por IP
+//     rechaza; los otros dos (por contacto y el cupo global) guardan la fila POR REVISAR en vez de descartarla (F78, F81: 24-dic-2026;
+//     el porqué, en `lib/seguridad/cupos_formularios_publicos.ts`).
 //
 // Lo que el visitante calculó viaja en `notas` (el descubrimiento del demo
 // arranca con datos en lugar de con preguntas — blueprint del lead magnet), y
@@ -23,20 +22,21 @@
 // (F55, `lib/seguridad/aviso_prospecto_landing.ts`): el detalle pasa por
 // `redactarTexto` antes de viajar, como todo lo del operador.
 //
-// RESIDUAL (decisión de Javier, no de esta ruta): con IPs y contactos rotativos un script sigue pudiendo llenar el cupo global
-// del día (200 filas) —ya no sin techo ni con un correo por fila—. Cerrarlo exige verificar que quien envía es una persona
-// (Turnstile en modo BLOQUEO, con el widget en el sitio de marketing: `lib/seguridad/turnstile.ts` aún no tiene una
-// superficie para esta ruta) o verificar el correo antes de crear el prospecto.
+// RESIDUAL (decisión de Javier, no de esta ruta): con IPs y contactos rotativos un script sigue pudiendo crear filas por revisar
+// (sin aviso por fila). Cerrarlo exige verificar que quien envía es una persona
+// (Turnstile en modo BLOQUEO para 'calculadora', con el widget en el sitio de marketing) o verificar el correo antes de crear el prospecto.
 // ═══════════════════════════════════════════════════════════════════════════
 import { NextResponse } from 'next/server';
 import { rateLimit, clientIp } from '@/lib/ratelimit';
 import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { crearProspecto, validarProspecto } from '@/lib/likida/vendedores';
+import type { MotivoRevision } from '@/lib/likida/prospectos/por_revisar';
 import { DatoInvalido, datoInvalido, textoDeDato } from '@/lib/likida/errores';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { atribucionDe, canalDe } from '@/lib/marketing/atribucion';
 import { getT } from '@/lib/i18n/servidor';
+import { verificarTurnstile } from '@/lib/seguridad/turnstile';
 import { correoConFormaDeCorreo } from '@/lib/seguridad/forma_correo_publico';
 import { avisarProspectoLanding, avisarTopeGlobalLanding } from '@/lib/seguridad/aviso_prospecto_landing';
 import {
@@ -52,6 +52,7 @@ export const dynamic = 'force-dynamic';
 interface Cuerpo {
   nombre?: unknown; empresa?: unknown; correo?: unknown; telefono?: unknown;
   sitioWeb?: unknown;
+  turnstile_token?: unknown;
   /** utm_*, click id, referrer y ruta que el cliente leyó de la URL (F16). Se filtra a las claves conocidas. */
   atribucion?: unknown;
   cifras?: {
@@ -88,6 +89,12 @@ export async function POST(req: Request) {
     logger.info('marketing.honeypot', { pagina: 'calculadora' });
     return NextResponse.json({ ok: true });
   }
+
+  // Apagado u observando por omisión: la página aún no carga el widget, y bloquear sin él dejaría fuera a los visitantes reales.
+  const turnstile = await verificarTurnstile({
+    token: s(c.turnstile_token).slice(0, 2100) || req.headers.get('x-turnstile-token'), superficie: 'calculadora',
+  });
+  if (!turnstile.ok) return NextResponse.json({ error: (await T()).t('mk.intentos') }, { status: 403 });
 
   const correo = s(c.correo).trim();
   const telefono = s(c.telefono).trim();
@@ -135,31 +142,32 @@ export async function POST(req: Request) {
       logger.warn('marketing.tope_ip_dia', { pagina: 'calculadora' });
       return NextResponse.json({ error: (await T()).t('mk.intentos') }, { status: 429 });
     }
-    // El mismo correo (o teléfono) no abre filas sin fin: pasado el tope se descarta en silencio, como el honeypot. Quien ya dejó
-    // sus datos no necesita un error, y a un script no se le dice qué lo frenó.
-    const llavesDeContacto = [
+    // F81: el tope por contacto lo puede gastar cualquiera que conozca el correo, así que no descarta: pasado el tope, el envío se
+    // guarda como repetido por revisar.
+    let revision: MotivoRevision | null = null;
+    for (const llave of [
       valido.correo ? llaveCorreoCalculadora(valido.correo) : null,
       valido.telefono ? llaveTelefonoCalculadora(valido.telefono) : null,
-    ];
-    for (const llave of llavesDeContacto) {
-      if (llave && !(await rateLimit(llave, ENVIOS_POR_CONTACTO_DIA, DIA_MS))) {
-        logger.info('marketing.tope_contacto', { pagina: 'calculadora' });
-        return NextResponse.json({ ok: true });
-      }
+    ]) {
+      if (llave && !(await rateLimit(llave, ENVIOS_POR_CONTACTO_DIA, DIA_MS))) revision = 'repetido';
     }
-    // El cupo global: un 429 honesto (jamás un 200 falso: el visitante cree que va a recibir su copia) y un aviso al operador.
-    if (!(await rateLimit(LLAVE_TOPE_ALTAS_CALCULADORA, TOPE_ALTAS_CALCULADORA_DIA, DIA_MS))) {
-      logger.error('marketing.tope_global', { tope: TOPE_ALTAS_CALCULADORA_DIA });
+    // F78: el cupo global tampoco rechaza. Pasado el cupo se guarda por revisar y sin aviso por fila, salvo que Turnstile haya
+    // comprobado que envía una persona. Un repetido no lo gasta.
+    if (revision === null && !(await rateLimit(LLAVE_TOPE_ALTAS_CALCULADORA, TOPE_ALTAS_CALCULADORA_DIA, DIA_MS))
+      && turnstile.motivo !== 'verificado') {
+      revision = 'sobre_cupo';
+      logger.warn('marketing.tope_global', { tope: TOPE_ALTAS_CALCULADORA_DIA });
       await avisarTopeGlobalLanding(TOPE_ALTAS_CALCULADORA_DIA);
-      return NextResponse.json(
-        { error: (await T()).t('mk.falla') },
-        { status: 429, headers: { 'Retry-After': String(DIA_MS / 1000) } },
-      );
     }
 
     // F16: el canal sale de la atribución (antes iba fijo 'landing' y un lead de anuncio contaba como orgánico).
     const atr = atribucionDe(c.atribucion);
-    await crearProspecto(valido, canalDe(atr), atr);
+    if (revision === null) await crearProspecto(valido, canalDe(atr), atr);
+    else {
+      await crearProspecto(valido, canalDe(atr), atr, revision);
+      logger.info('marketing.prospecto_por_revisar', { pagina: 'calculadora', motivo: revision });
+      return NextResponse.json({ ok: true });
+    }
 
     // La conversión del embudo — mejor esfuerzo: la analítica jamás tumba
     // la captura que sí importa.

@@ -24,8 +24,9 @@
 // ver la nota al pie de cada uno de esos archivos.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { celdaCsvSegura as celdaCsvComun } from '@/lib/csv_seguro';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { hoyMx, mxn, OFFSET_MX } from '@/lib/formato';
+import { hoyMx, mxn, numero, OFFSET_MX } from '@/lib/formato';
 import { logger } from '@/lib/logger';
 import { perfilDeTenant } from '@/lib/auth/perfil_tenant';
 import { codigoDeError } from '@/lib/observability/sentry';
@@ -37,7 +38,7 @@ import { matrizDeArchivoCatalogo } from './archivo';
 import { textoEncabezadoCsv } from '../importacion/texto_encabezado_csv';
 import { sumarMeses, limitesDelMes, mesAnterior, validarPeriodoDeclarado, type AnclaPeriodo } from './periodo';
 import { revisarDobleEntreArchivos, VENTANA_MESES_DEFAULT, type ArchivoPrevio, type ResultadoDobleEntreArchivos } from './doble_entre_archivos';
-import { parsearCasetasMatriz, coordenadaDeCelda, validarCoordenadasMexico, RADIO_DEFAULT_M, type CasetaCatalogo } from './casetas';
+import { parsearCasetasMatriz, coordenadaDeCelda, validarCoordenadasMexico, RADIO_DEFAULT_M, TOPE_CASETAS_FLOTA, type CasetaCatalogo } from './casetas';
 import { parsearTarifasMatriz, planificarTarifa, type OrigenTarifa, type TarifaEntrada, type TarifaExistente } from './tarifario_archivo';
 import { parsearTagsMatriz, resolverUnidadesDeTags, validarBajaTag, type VigenciaTag } from './tags';
 import { parsearInmovilizadasMatriz, resolverUnidadesInmovilizadas, validarExcepcionUnidad, validarJustificacion, validarReglasFlota, type ReglasFlota } from './reglas_cobro_config';
@@ -58,7 +59,6 @@ import { validarConfigAvisos, configAvisosEfectiva, type ConfigAvisos } from './
 import { validarCorreoAvisos, correoAvisosEfectivo, type ConfigCorreoAvisos } from './aviso_correo';
 import { validarMargenLejos, margenLejosEfectivo } from './gps_umbral';
 import { validarConfigAtipicos, configAtipicosEfectiva, umbralesDePantalla, sinSenalesApagadas, esEstadoAtipico, puedeCambiarEstado, exigeRevisor, type EstadoAtipico } from './atipicos_config';
-import { matrizDeCsv } from './csv';
 import { detectarAtipicos, type ResultadoAtipicos, type UmbralesAtipicos } from './cruces_atipicos';
 import { cierreMensual, cierreDosMeses, type ArchivoCierre, type CierreMensual, type CierreDosMeses } from './cierre_mensual';
 import {
@@ -538,6 +538,9 @@ export async function importarCasetasArchivo(tenantId: string, nombre: string, b
     return falla('No se pudo leer el catálogo actual. Inténtalo de nuevo.');
   }
   const porNorm = new Map(previas.map((c) => [c.nombreNorm, c]));
+  if (previas.length + lectura.casetas.filter((c) => !porNorm.has(c.nombreNorm)).length > TOPE_CASETAS_FLOTA) {
+    return falla(`El catálogo de la flota pasaría de ${numero(TOPE_CASETAS_FLOTA)} casetas. Revisa que el archivo sea el correcto o sube solo las casetas que usa tu flota.`);
+  }
   let guardadas = 0;
   let actualizadas = 0;
   let sinCarretera = false;
@@ -1553,17 +1556,31 @@ export interface ArchivoIngestaVista {
   recibidaEn: string; procesadaEn: string | null; ultimoError: string | null; desgloseId: string | null; reintentable: boolean;
 }
 
-/** Los últimos archivos recibidos por el buzón (sin el contenido). */
+/** Cuántos archivos llegaron de un remitente sin comprobar y esperan a una persona (F84). Lanza si no se pudo contar: nunca un 0 supuesto. */
+export async function contarArchivosPorRevisar(tenantId: string): Promise<number> {
+  const { count, error } = await acotada(supabaseAdmin().from('peaje_ingesta_archivo')
+    .select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('estado', 'en_revision'), 'peajes.archivos_por_revisar');
+  if (error || typeof count !== 'number') throw new Error(`contarArchivosPorRevisar: ${error?.message ?? 'sin conteo'}`);
+  return count;
+}
+
+/** Los archivos recibidos por el buzón (sin el contenido): primero TODOS los que esperan revisión, después los `limite` más recientes. */
 export async function listarArchivosIngesta(tenantId: string, limite = 20): Promise<ArchivoIngestaVista[]> {
-  const { data, error } = await acotada(supabaseAdmin().from('peaje_ingesta_archivo')
-    .select('id, nombre, proveedor, estado, intentos, bytes, recibida_en, procesada_en, ultimo_error, desglose_id')
-    .eq('tenant_id', tenantId).order('recibida_en', { ascending: false }).order('id').limit(limite), 'peajes.archivos_ingesta');
-  if (error) throw new Error(`listarArchivosIngesta: ${error.message}`);
-  return (data ?? []).map((f) => ({
+  const leer = async (porRevisar: boolean, tope: number) => {
+    const base = supabaseAdmin().from('peaje_ingesta_archivo')
+      .select('id, nombre, proveedor, estado, intentos, bytes, recibida_en, procesada_en, ultimo_error, desglose_id').eq('tenant_id', tenantId);
+    const { data, error } = await acotada((porRevisar ? base.eq('estado', 'en_revision') : base.neq('estado', 'en_revision'))
+      .order('recibida_en', { ascending: false }).order('id').limit(tope), 'peajes.archivos_ingesta');
+    if (error) throw new Error(`listarArchivosIngesta: ${error.message}`);
+    return data ?? [];
+  };
+  // 50 = el tope de archivos en revisión por flota (1058): caben todos.
+  const [porRevisar, recientes] = await Promise.all([leer(true, 50), leer(false, limite)]);
+  return [...porRevisar, ...recientes].map((f) => ({
     id: String(f.id), nombre: String(f.nombre), proveedor: (f.proveedor as string | null) ?? null, estado: String(f.estado),
     intentos: Number(f.intentos), bytes: Number(f.bytes), recibidaEn: String(f.recibida_en),
     procesadaEn: (f.procesada_en as string | null) ?? null, ultimoError: (f.ultimo_error as string | null) ?? null,
-    desgloseId: (f.desglose_id as string | null) ?? null, reintentable: f.estado === 'fallida',
+    desgloseId: (f.desglose_id as string | null) ?? null, reintentable: f.estado === 'fallida' || f.estado === 'en_revision',
   }));
 }
 
@@ -2891,7 +2908,9 @@ export async function registrarNombresDeCasetas(
 export async function cargarCoordenadasDeCasetas(
   tenantId: string, buffer: Uint8Array,
 ): Promise<{ ok: boolean; guardadas: number; rechazadas: Array<{ fila: number; motivo: string }>; error?: string }> {
-  const matriz = matrizDeCsv(Buffer.from(buffer));
+  const leida = matrizDeArchivoCatalogo('coordenadas.csv', buffer); // con los topes de bytes, filas y columnas de un catálogo
+  if (!leida.ok) return { ok: false, guardadas: 0, rechazadas: [], error: leida.motivo };
+  const matriz = leida.matriz;
   if (matriz.length === 0) return { ok: false, guardadas: 0, rechazadas: [], error: 'El archivo está vacío.' };
   const enc = matriz[0].map(normalizarNombre);
   const idx = (nombres: string[]) => enc.findIndex((e) => nombres.includes(e));
@@ -3662,9 +3681,7 @@ export async function bitacoraConciliada(tenantId: string, desgloseId: string): 
 export function celdaCsvSegura(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return celdaCsvComun(v);
 }
 
 export const ENCABEZADOS_CSV_CONCILIADA = [

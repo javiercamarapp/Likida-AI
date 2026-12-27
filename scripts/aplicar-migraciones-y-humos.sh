@@ -59,7 +59,16 @@ fi
 SUPABASE_CLI_VERSION="${SUPABASE_CLI_VERSION:-2.115.0}"
 REF_STAGING="dmhhygwzgudwgcbixuwp"
 REF_PRODUCCION="gngoqsvrxdguxvsizpbw"
-REF_URL_CONEXION="$(printf '%s' "$SUPABASE_DB_URL" | sed -nE 's#.*(db\.|postgres\.)([a-z]{20})([.@:/].*)?$#\2#p' | head -1)"
+# La contraseña sale de la URL a un archivo temporal que leen psql y la CLI (PGPASSFILE), y la conexión se verifica por TLS: `$DB` ya se
+# puede pasar como argumento. Las mismas funciones que usan los scripts de perfil.
+DB="$SUPABASE_DB_URL"
+# shellcheck source=scripts/perfil/_comun-cinco-agentes.sh
+. scripts/perfil/_comun-cinco-agentes.sh
+perfil_rechazar_url_ambigua
+perfil_guardar_contrasena
+perfil_exigir_tls
+unset SUPABASE_DB_URL
+REF_URL_CONEXION="$(printf '%s' "$DB" | sed -nE 's#.*(db\.|postgres\.)([a-z]{20})([.@:/].*)?$#\2#p' | head -1)"
 if [ "$REF_URL_CONEXION" != "$REF_STAGING" ] && [ "$REF_URL_CONEXION" != "$REF_PRODUCCION" ]; then
   echo "El project-ref de SUPABASE_DB_URL no está en la lista autorizada (staging/producción). No se migra."
   exit 3
@@ -80,12 +89,12 @@ fi
 # directo (los dos índices ya existen y son válidos) — no hace falta volver a
 # correrlo a ciegas cada vez.
 if command -v psql >/dev/null 2>&1; then
-  YA_VALIDOS="$(psql "$SUPABASE_DB_URL" -tAqc "select (to_regclass('public.wa_conversacion_purga_idx') is not null) and (to_regclass('public.codigo_pendiente_purga_idx') is not null)" 2>/dev/null || echo f)"
+  YA_VALIDOS="$(psql "$DB" -tAqc "select (to_regclass('public.wa_conversacion_purga_idx') is not null) and (to_regclass('public.codigo_pendiente_purga_idx') is not null)" 2>/dev/null || echo f)"
   if [ "$YA_VALIDOS" = "t" ]; then
     echo "(preflight de 0335 histórico: los índices ya existen en esta base — se omite)"
   else
     echo "═══ Preflight · índices concurrentes de retención antes de 0332/0335 ═══"
-    psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f scripts/ci/0335_preflight_retencion_indices.sql
+    psql "$DB" -X -v ON_ERROR_STOP=1 -f scripts/ci/0335_preflight_retencion_indices.sql
   fi
 else
   echo "AVISO: sin psql no se puede confirmar si el preflight de la 0335 hace falta."
@@ -110,7 +119,7 @@ fi
 
 echo "═══ 1/3 · Aplicando migraciones pendientes (project: $REF, CLI $SUPABASE_CLI_VERSION) ═══"
 echo "--- dry-run: esto es lo que se aplicaría ---"
-npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --db-url "$SUPABASE_DB_URL" ${INCLUIR[@]+"${INCLUIR[@]}"} --dry-run
+npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --db-url "$DB" ${INCLUIR[@]+"${INCLUIR[@]}"} --dry-run
 # C35 / R08-03 (auditoría 30-nov-2026): en producción el dry-run es solo diagnóstico. Su `schema_migrations` mezcla versiones
 # `0001`–`0303` con timestamps: el push real re-aplicaría cientos de migraciones. Producción se migra a mano según
 # supabase/APLICAR-EN-PRODUCCION.md (CT-BAS-08); este script solo migra staging.
@@ -119,7 +128,7 @@ if [ "$REF_URL_CONEXION" = "$REF_PRODUCCION" ]; then
   echo "y verifica con: node scripts/ci/verificar-migraciones-aplicadas.mjs"
   exit 5
 fi
-npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --db-url "$SUPABASE_DB_URL" ${INCLUIR[@]+"${INCLUIR[@]}"}
+npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --db-url "$DB" ${INCLUIR[@]+"${INCLUIR[@]}"}
 
 echo "═══ 2/3 · Verificando el CONJUNTO completo contra migraciones_aplicadas() ═══"
 SALIDA_VERIFICADOR="$(node scripts/ci/verificar-migraciones-aplicadas.mjs)" || { echo "$SALIDA_VERIFICADOR"; exit 1; }
@@ -131,7 +140,7 @@ RANGO_APLICADO="$(printf '%s\n' "$SALIDA_VERIFICADOR" | sed -n 's/^base: //p' | 
 # Puramente informativo: no detiene el script si el health todavía no trae el
 # campo (versión anterior a esta ronda) o si es el deploy anterior a migrar.
 if command -v curl >/dev/null 2>&1; then
-  SALUD="$(curl -fsS --max-time 10 -H "x-health-token: ${HEALTH_TOKEN:-}" https://app.likida.ai/api/health 2>/dev/null || true)"
+  SALUD="$(curl -fsS --max-time 10 -H @- https://app.likida.ai/api/health <<<"x-health-token: ${HEALTH_TOKEN:-}" 2>/dev/null || true)"
   if [ -n "$SALUD" ]; then
     echo "═══ 2b/3 · /api/health: migracion.atras y migracion.adelante ═══"
     printf '%s\n' "$SALUD" | node -e "

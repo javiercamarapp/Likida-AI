@@ -17,6 +17,7 @@ export const admin_resto = {
   'verbo.apr_rechazar_pieza': 'rechazar la pieza',
   'verbo.apr_aprobar_pieza': 'aprobar la pieza',
   'verbo.apr_enviar_pieza': 'enviar la pieza',
+  'verbo.apr_decidir_respuesta': 'atender esa respuesta',
   'verbo.apr_liberar_envio': 'liberar el envío ambiguo',
   'verbo.apr_contar_vencidas': 'contar las piezas vencidas',
   'verbo.apr_archivar_vencidas': 'archivar las piezas vencidas',

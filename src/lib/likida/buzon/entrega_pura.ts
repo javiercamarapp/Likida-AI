@@ -100,9 +100,9 @@ export function nombreZip(ahora: Date): string {
 }
 
 /** El nombre de archivo de una factura dentro del ZIP: sin separadores ni caracteres raros. */
-export function nombreArchivoFactura(emisorRfc: string | null, uuid: string, ext: 'xml' | 'pdf'): string {
+export function nombreArchivoFactura(emisorRfc: string | null, uuid: string, ext: 'xml' | 'pdf', sinComprobar = false): string {
   const rfc = (emisorRfc ?? 'SIN-RFC').replace(/[^A-Za-z0-9&-]/g, '').slice(0, 13) || 'SIN-RFC';
-  return `${rfc}_${uuid.replace(/[^A-Za-z0-9-]/g, '').slice(0, 36)}.${ext}`;
+  return `${sinComprobar ? 'SIN-COMPROBAR_' : ''}${rfc}_${uuid.replace(/[^A-Za-z0-9-]/g, '').slice(0, 36)}.${ext}`;
 }
 
 /** El texto del correo al contador: qué lleva, de quién y qué NO es (el XML manda; la lectura de PDF no). */

@@ -2,7 +2,7 @@
 // MIDE LA EXTRACCIÓN REAL (extraerComprobante) CONTRA LA VERDAD-DE-TERRENO —
 // el banco entero, con la MISMA vara del carril completo, sin sembrar tenant.
 //
-//   OPENROUTER_API_KEY=… npx tsx scripts/qa/medir-extraccion.ts <rotulo>
+//   OPENROUTER_API_KEY=… node scripts/correr-ts.mjs scripts/qa/medir-extraccion.ts <rotulo>
 //   … [--fotos=N]  [--contra=<rotulo-previo>]
 //
 // PARA QUÉ EXISTE. Subir la precisión exige medir ANTES y DESPUÉS de cada
@@ -78,7 +78,7 @@ function imprimir(r: ResumenPrecisionCorrida, contra: ResumenPrecisionCorrida | 
 async function main(): Promise<number> {
   const rotulo = ARGS[0];
   if (!rotulo || !/^[\w.-]{1,40}$/.test(rotulo)) {
-    console.error('Uso: npx tsx scripts/qa/medir-extraccion.ts <rotulo> [--fotos=N] [--contra=<rotulo>]');
+    console.error('Uso: node scripts/correr-ts.mjs scripts/qa/medir-extraccion.ts <rotulo> [--fotos=N] [--contra=<rotulo>]');
     return 1;
   }
   if (!process.env.OPENROUTER_API_KEY) {

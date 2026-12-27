@@ -13,7 +13,7 @@ import { hoyMx } from '@/lib/formato';
 import {
   ACCION_AVISO_ATENCION, ACCION_LIBERAR_ENVIO, ACCION_MARCA_EXTRAORDINARIA, ACCIONES_DECISION, TIPOS_NO_SE_GUARDA, armarItems, calcularPerfil,
   contarAbiertas, pideDecision, decisionDeEvento, decisionesDeExcepcion, esExcepcionSinDesglose, estadoDeDecisiones, evaluarExtraordinaria, filtrarItems,
-  motivoDeExcepcion, motivosDeMarca, motivosDeRetencion, motivosDeTipos, nombreDescarga, paginarItems, POR_PAGINA_ATENCION,
+  esCambioDeCorreo, esCorreoReemplazado, motivoDeExcepcion, motivosDeMarca, motivosDeRetencion, motivosDeTipos, nombreDescarga, paginarItems, POR_PAGINA_ATENCION,
   type DecisionRegistrada, type EstadoDecision, type FiltroAtencion, type ItemAtencion, type MotivoAtencion, type MotivoExtraordinaria,
   liberablesSinRegla, type LiberablesSinRegla, type PerfilOperador, type ResumenLiquidacion,
 } from './atencion';
@@ -277,7 +277,8 @@ export async function cargarDetalleExcepcion(tenantId: string, id: number): Prom
         tipo: 'excepcion', excepcionId: x.id, tipoExcepcion: x.tipo,
         bitacora: typeof x.detalle.bitacora === 'string' ? x.detalle.bitacora : x.claveExterna, claveExterna: x.claveExterna,
         numeroEmpleado: numero, motivo, primeraVez: x.primeraVez, ultimaVez: x.ultimaVez, resueltaEn: x.resueltaEn,
-        datos: datosLegibles(x.detalle), estado: estadoDeDecisiones(decisiones),
+        // El motivo ya dice el correo; lo demás del cambio de correo son identificadores internos.
+        datos: esCambioDeCorreo(x) || esCorreoReemplazado(x) ? datosLegibles({ bitacora: x.detalle.bitacora }) : datosLegibles(x.detalle), estado: estadoDeDecisiones(decisiones),
         decisiones: conNombres(decisiones, nombres), operadorId, liquidacionExistenteId: existente?.id ?? null,
       },
     };

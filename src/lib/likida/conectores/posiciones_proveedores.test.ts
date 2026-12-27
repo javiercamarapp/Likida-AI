@@ -372,3 +372,49 @@ describe('el registro de lectores', () => {
     expect(lectorDe('gps_generico')).toBe(leerPosicionesGenerico);
   });
 });
+
+// Una respuesta cabe en el tope del transporte, pero muchas páginas juntas no: la lectura entera tiene presupuesto.
+describe('presupuesto de una lectura completa', () => {
+  const generico = {
+    base_url: 'https://gps.ejemplo.com/p', patron: 'bearer', token: 't',
+    mapeo_posiciones: JSON.stringify({ lista: 'd', id: 'i', lat: 'a', lng: 'o', fecha: 'f', paginacion: { tipo: 'cursor', param: 'c', ruta_siguiente: 's' } }),
+  };
+  const fila = (i: string) => ({ i, a: 20.9, o: -89.6, f: '2026-12-01T00:00:00Z' });
+  const responder = (cuerpo: (n: number) => unknown) => {
+    let n = 0;
+    const http: Http = async () => { n += 1; return { estado: 200, cuerpo: JSON.stringify(cuerpo(n)) }; };
+    return { http, veces: () => n };
+  };
+
+  it('corta por bytes acumulados aunque cada página sea válida, sin leer hasta el fusible', async () => {
+    const relleno = 'x'.repeat(4 * 1024 * 1024);
+    const r = responder((n) => ({ relleno, d: [fila(`u${n}`)], s: `p${n}` }));
+    expect(await leerPosicionesGenerico(generico, r.http)).toMatchObject({ ok: false, falla: 'formato' });
+    expect(r.veces()).toBeLessThanOrEqual(17);
+  });
+
+  it('un id más largo que el que se puede guardar cuenta como inválido y no se retiene', async () => {
+    const r = responder(() => ({ d: [fila('u1'), fila('u'.repeat(201))] }));
+    const x = await leerPosicionesGenerico(generico, r.http);
+    expect(x).toMatchObject({ ok: true, invalidas: 1 });
+    if (x.ok) expect(x.posiciones.map((p) => p.deviceId)).toEqual(['u1']);
+  });
+
+  it('las filas que no sirven también cuentan: no se leen páginas de objetos vacíos hasta agotar los bytes', async () => {
+    const r = responder((n) => ({ d: Array.from({ length: 60_000 }, () => ({})), s: `p${n}` }));
+    expect(await leerPosicionesGenerico(generico, r.http)).toMatchObject({ ok: false, falla: 'formato' });
+    expect(r.veces()).toBe(2);
+  });
+
+  it('un cursor desmedido corta la lectura', async () => {
+    const r = responder(() => ({ d: [fila('u1')], s: 'c'.repeat(5_000) }));
+    expect(await leerPosicionesGenerico(generico, r.http)).toMatchObject({ ok: false, falla: 'formato' });
+    expect(r.veces()).toBe(1);
+  });
+
+  it('demasiadas posiciones: falla de formato, no una lectura completa', async () => {
+    const r = responder((n) => ({ d: Array.from({ length: 50_001 }, (_, k) => fila(`${n}-${k}`)), s: `p${n}` }));
+    expect(await leerPosicionesGenerico(generico, r.http)).toMatchObject({ ok: false, falla: 'formato' });
+    expect(r.veces()).toBe(2);
+  });
+});

@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from './presupuesto';
-import { variantesTelefono } from './telefono_variantes';
+import { variantesRemitente } from './telefono_variantes';
 import { crearRepoVigia } from './vigia/repo';
 import { resolverCanal } from '@/lib/meta/canal';
 import { canalDelTurnoDe } from '@/lib/meta/canal_turno';
@@ -29,7 +29,7 @@ export const TEXTO_NO_REGISTRADO_EN_LINEA =
 
 /** ¿El número es operador activo, cuenta de oficina activa o contacto del Vigía DE ESTE TENANT? Lanza si la base no contesta. */
 export async function remitenteEnTenant(tenantId: string, telefono: string): Promise<boolean> {
-  const variantes = variantesTelefono(telefono);
+  const variantes = variantesRemitente(telefono);
   const op = await acotada(supabaseAdmin().from('operador').select('id')
     .eq('tenant_id', tenantId).in('telefono', variantes).eq('activo', true)
     .order('id', { ascending: true }).limit(1), 'linea.operador');

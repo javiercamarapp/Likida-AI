@@ -29,9 +29,10 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock('@/lib/observability/alerta', () => ({ alertarOperador: async () => true }));
 
 const creados: unknown[] = [];
+const revisiones: unknown[] = [];
 vi.mock('@/lib/likida/vendedores', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/likida/vendedores')>();
-  return { ...real, crearProspecto: async (p: unknown) => { creados.push(p); return `prospecto-${creados.length}`; } };
+  return { ...real, crearProspecto: async (p: unknown, _f: unknown, _a: unknown, revision?: unknown) => { creados.push(p); revisiones.push(revision ?? null); return `prospecto-${creados.length}`; } };
 });
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: () => ({ insert: async () => ({ error: null }) }) }),
@@ -46,7 +47,7 @@ const CIFRAS = { litrosDieselMes: 10000, gastoDieselMesMxn: null, gastoCasetasMe
 const CORREO = 'Ana.Torres@Prueba-Transportes.mx';
 const TELEFONO = '+52 999 370 0779';
 
-beforeEach(() => { contadores.clear(); llaves.length = 0; creados.length = 0; nIp = 0; ipActual = '203.0.113.7'; });
+beforeEach(() => { contadores.clear(); llaves.length = 0; creados.length = 0; revisiones.length = 0; nIp = 0; ipActual = '203.0.113.7'; });
 
 describe('R3-8: las llaves de Redis de la calculadora no llevan datos personales', () => {
   it('con correo y teléfono, ninguna llave contiene el correo, su parte local, su dominio ni los dígitos del teléfono', async () => {
@@ -78,16 +79,15 @@ describe('R3-8: las llaves de Redis de la calculadora no llevan datos personales
 
   it('el tope por contacto SIGUE funcionando: el mismo teléfono escrito de dos formas gasta UNA sola cubeta (5 al día)', async () => {
     const formas = ['+52 999 370 0779', '999 370 0779', '(999) 370-0779', '52 999 370 0779', '9993700779'];
-    let capturas = 0;
     for (let i = 0; i < 8; i++) {
       // Distinta empresa y distinto correo cada vez: lo único en común es el teléfono, en formas distintas de escribirse.
-      const antes = creados.length;
       nuevaIp();
       const r = await POST(pedir({ nombre: 'Ana', empresa: `Empresa ${i}`, correo: `ana${i}@prueba${i}.mx`, telefono: formas[i % formas.length], sitioWeb: '', cifras: CIFRAS }));
       expect(r.status, `envío #${i}`).toBe(200);
-      if (creados.length > antes) capturas++;
     }
-    expect(capturas, 'tope de 5 por contacto y día: del sexto envío en adelante se descarta en silencio').toBe(5);
+    // F81: del sexto envío en adelante se guarda por revisar, no se descarta.
+    expect(creados).toHaveLength(8);
+    expect(revisiones).toEqual([null, null, null, null, null, 'repetido', 'repetido', 'repetido']);
     const llavesTel = new Set(llaves.filter((l) => l.startsWith('marketing-prospecto:tel:')));
     expect(llavesTel.size, 'las cinco formas del mismo teléfono comparten UNA llave').toBe(1);
   });
@@ -99,7 +99,7 @@ describe('R3-8: las llaves de Redis de la calculadora no llevan datos personales
       const r = await POST(pedir({ nombre: 'Ana', empresa: `Empresa ${i}`, correo: formas[i % 3], telefono: '', sitioWeb: '', cifras: CIFRAS }));
       expect(r.status).toBe(200);
     }
-    expect(creados).toHaveLength(5);
+    expect(revisiones).toEqual([null, null, null, null, null, 'repetido']);
     expect(new Set(llaves.filter((l) => l.startsWith('marketing-prospecto:correo:'))).size).toBe(1);
   });
 

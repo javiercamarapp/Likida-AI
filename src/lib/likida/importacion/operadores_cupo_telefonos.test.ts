@@ -7,9 +7,8 @@
 // previa gasta el mismo cupo que la escritura, lo que la flota ya tiene no cuesta (resubir el mismo archivo es gratis) y, sin
 // cupo, NO se afirma nada (ni cuáles son de otra flota ni cuáles están libres). Y un lote grande de altas deja un aviso en el log.
 //
-// Lo que NO se arregla con código (decisión de producto, ver el reporte): que «creado» y «no disponible» sigan siendo distinguibles
-// mientras no haya prueba de que el número es de quien lo da de alta (alta «pendiente» hasta el primer mensaje del chofer), y que
-// `limite_operadores` del plan se haga cumplir al insertar.
+// Desde la 1049 un número de otra flota da el mismo resultado que uno libre (queda por confirmar); el cupo sigue como segunda barrera.
+// `limite_operadores` del plan no se hace cumplir al insertar (decisión de producto).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -18,7 +17,7 @@ type Op = [string, unknown[]];
 type Resolver = (tabla: string, ops: Op[]) => unknown;
 let resolver: Resolver = () => ({ data: [], error: null });
 const from = vi.fn();
-vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => from(t) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc: async () => ({ data: [], error: null }), from: (t: string) => from(t) }) }));
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock('@/lib/logger', () => ({ logger }));
 vi.mock('@/lib/likida/bitacora_escritura', () => ({ anotarBitacora: vi.fn(async () => true) }));
@@ -40,7 +39,7 @@ vi.mock('@/lib/ratelimit', () => ({
 function cadena(tabla: string) {
   const ops: Op[] = [];
   const nodo: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'in', 'order', 'range', 'limit', 'insert', 'upsert', 'update', 'maybeSingle', 'single']) {
+  for (const m of ['select', 'eq', 'is', 'in', 'not', 'order', 'range', 'limit', 'insert', 'upsert', 'update', 'maybeSingle', 'single']) {
     nodo[m] = (...a: unknown[]) => { ops.push([m, a]); return nodo; };
   }
   nodo.then = (r: (v: unknown) => unknown, j?: (e: unknown) => unknown) => Promise.resolve().then(() => resolver(tabla, ops)).then(r, j);
@@ -51,7 +50,6 @@ const { interpretarFilasOperadores, importarOperadores, planificarOperadores } =
 
 const ENC = ['Nombre', 'Teléfono', 'Nº de empleado'];
 const T = 't-1';
-const OTRA = 't-otra';
 const telefono = (i: number) => `55${String(30000000 + i)}`;
 /** `n` choferes con teléfonos 5530000000…; la fila 2 es el primero. */
 const filasDe = (n: number) => interpretarFilasOperadores([ENC, ...Array.from({ length: n }, (_, i) => [`Chofer ${i}`, telefono(i), `E-${i}`])]).filas;
@@ -103,24 +101,16 @@ describe('F12: el cupo cuenta teléfonos NUEVOS revisados, no llamadas', () => {
   });
 
   it('un número de OTRA flota cuesta igual que uno libre: lo que se limita es lo que se pregunta', async () => {
-    // 30 de los 60 son choferes activos de otra flota.
-    resolver = (tabla, ops) => {
-      if (tabla === 'operador' && !ops.some(([m]) => m === 'insert')) {
-        return { data: Array.from({ length: 30 }, (_, i) => ({ id: `x-${i}`, tenant_id: OTRA, nombre: 'Ajeno', telefono: `52${telefono(i)}`, activo: true })), error: null };
-      }
-      if (tabla === 'operador') return { data: [], error: null };
-      return { data: [], error: null };
-    };
     const plan = await planificarOperadores(T, filasDe(60), 'api');
     expect(plan.error).toBeUndefined();
-    expect(plan.errores).toHaveLength(30);
+    expect(plan.nuevas).toHaveLength(60); // ni se consulta la otra flota: los 60 salen iguales
     expect(cobrosDeNumeros()).toHaveLength(2); // 60 revisados → 2 fichas
   });
 
   it('lo que la flota YA tiene no cuesta: resubir el mismo archivo no gasta cupo (la idempotencia sigue siendo gratis)', async () => {
     const filas = filasDe(120);
     resolver = (tabla, ops) => {
-      if (tabla === 'operador' && !ops.some(([m]) => m === 'insert')) {
+      if (tabla === 'operador' && ops.some(([m, a]) => m === 'in' && a[0] === 'telefono')) {
         return { data: filas.map((f) => ({ id: `o-${f.fila}`, tenant_id: T, nombre: f.nombre, telefono: f.telefono, activo: true })), error: null };
       }
       return { data: [], error: null };
@@ -133,7 +123,7 @@ describe('F12: el cupo cuenta teléfonos NUEVOS revisados, no llamadas', () => {
 
   it('un propio dado de baja tampoco cuesta (es de la flota: no revela nada ajeno)', async () => {
     resolver = (tabla, ops) => {
-      if (tabla === 'operador' && !ops.some(([m]) => m === 'insert')) {
+      if (tabla === 'operador' && ops.some(([m, a]) => m === 'in' && a[0] === 'telefono')) {
         return { data: [{ id: 'o-0', tenant_id: T, nombre: 'Viejo', telefono: `52${telefono(0)}`, activo: false }], error: null };
       }
       return { data: [], error: null };

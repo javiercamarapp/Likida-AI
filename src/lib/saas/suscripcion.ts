@@ -420,6 +420,9 @@ export async function cambiarPlan(opciones: {
 }): Promise<{ subscriptionId: string; customerId: string | null; urlFactura: string | null; huboCambioDePrice: boolean }> {
   const { tenantId, priceId, fiscales, suscripcionActual } = opciones;
 
+  // F111: antes de hablar con Stripe. Contratar encima de una pausa cerraba la fila pausada y reabría el servicio sin que Likida lo decidiera.
+  if (suscripcionActual?.estado === 'pausada') throw datoInvalido('suscripcion.pausada_no_se_contrata');
+
   if (suscripcionActual?.stripeSubscriptionId) {
     const r = await cambiarPriceDeSuscripcion({
       subscriptionId: suscripcionActual.stripeSubscriptionId,
@@ -558,13 +561,19 @@ async function cerrarSuscripcionSinStripe(tenantId: string): Promise<void> {
   const admin = supabaseAdmin();
   const previa = await admin
     .from('suscripcion')
-    .select('id')
+    .select('id, estado')
     .eq('tenant_id', tenantId)
     .is('stripe_subscription_id', null)
     .in('estado', ['prueba', 'activa', 'morosa', 'pausada'])
     .maybeSingle();
   if (previa.error) throw new Error(`cerrarSuscripcionSinStripe.buscar: ${previa.error.message}`);
   if (!previa.data) return;
+  // F111: una pausa puesta en /admin solo se levanta en /admin. Si llega aquí una suscripción nueva de Stripe (la pausa cayó en medio), se
+  // detiene con aviso: el webhook contesta error y Stripe lo reintenta, así que se aplica solo en cuanto alguien de Likida resuelva la pausa.
+  if ((previa.data as { estado?: string }).estado === 'pausada') {
+    logger.error('stripe.suscripcion_pausada_por_likida', { tenantId });
+    throw new Error('cerrarSuscripcionSinStripe: la flota está pausada por Likida; se levanta desde /admin');
+  }
 
   const c = await admin
     .from('suscripcion')

@@ -11,13 +11,13 @@ const rutas = [
   ['archivo/route.ts', 'await rateLimit'],
 ] as const;
 
-describe('MFA del superadmin en todas las APIs del chat', () => {
+describe('segundo factor en todas las APIs del chat', () => {
   it.each(rutas)('%s aplica la puerta antes del primer trabajo sensible', (relativa, marcador) => {
     const ruta = fileURLToPath(new URL(relativa, import.meta.url));
     // Lista cerrada arriba; no recibe rutas del usuario ni de la red.
     // eslint-disable-next-line security/detect-non-literal-fs-filename
     const fuente = readFileSync(ruta, 'utf8');
-    const puerta = fuente.indexOf('await rechazoMfaSuperadminApi(sesion)');
+    const puerta = fuente.indexOf('await rechazoMfaSuperadminApi(sesion');
     const sensible = fuente.indexOf(marcador);
     expect(puerta).toBeGreaterThan(-1);
     expect(sensible).toBeGreaterThan(puerta);

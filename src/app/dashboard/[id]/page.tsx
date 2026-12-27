@@ -1,5 +1,6 @@
 import { firmarImpersonacion } from '@/lib/auth/tenant-efectivo';
 import { exigirFlotaPintada, MENSAJE_FLOTA_CAMBIO } from '@/lib/auth/tenant-atado';
+import { escrituraVedadaEnVerComo, MENSAJE_VER_COMO_SOLO_LECTURA } from '@/lib/auth/ver_como';
 import { requireSessionTenant } from '@/lib/auth/guard';
 import { puedeVerArea, inicioDe, rolEfectivo } from '@/lib/auth/visibilidad';
 import { notFound, redirect } from 'next/navigation';
@@ -25,10 +26,11 @@ import {
   type AccionRevision, type RevisionDetalle,
 } from '@/lib/likida/revision';
 import { decidirDiferencia, leerDecisiones, type AccionDiferencia, type DecisionesLiquidacion } from '@/lib/likida/diferencia_decision';
-import { hoyMx, mxn } from '@/lib/formato';
+import { hoyMx, litros as fmtLitros, mxn } from '@/lib/formato';
 import { reintentarPdfAjustado } from '@/lib/likida/revision_recalculo';
 import { logger } from '@/lib/logger';
-import { corregirMontoGasto } from '@/lib/likida/gasto_correccion';
+import { confirmarLitrosGasto, corregirMontoGasto } from '@/lib/likida/gasto_correccion';
+import { litrosPorConfirmar } from '@/lib/likida/litros_declarados';
 import { disputaPendiente } from '@/lib/likida/gasto_disputa';
 import type { Metadata } from 'next';
 export async function generateMetadata(): Promise<Metadata> {
@@ -156,6 +158,7 @@ export default async function Detalle({
       t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     }
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
 
     try {
       const { pdfPerdido } = await reabrirViaje(t, d!.folio, fd.get('confirmar') === 'on', { id: s.userId });
@@ -190,6 +193,7 @@ export default async function Detalle({
       t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     }
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(r, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
     const operadorId = String(formData.get('operadorId') ?? '');
     if (!operadorId) {
       return { error: tra('liquidacion.accion.reasignarEligeChofer') };
@@ -302,6 +306,7 @@ export default async function Detalle({
       t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     }
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
     const accion = String(fd.get('accion') ?? '') as AccionRevision;
     try {
       // Los ajustes viajan como `monto:<gastoId>`; los vacíos se saltan en
@@ -358,6 +363,7 @@ export default async function Detalle({
     let t = s.tenantId;
     if (s.rol === 'superadmin' && sp?.tenant) t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
     const accion = String(fd.get('accion') ?? '');
     try {
       const r = await decidirDiferencia({
@@ -387,6 +393,7 @@ export default async function Detalle({
     let t = s.tenantId;
     if (s.rol === 'superadmin' && sp?.tenant) t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
     const gastoId = String(fd.get('gastoId') ?? '');
     // El gasto tiene que ser de ESTA liquidación y seguir disputado: el id del formulario no se acepta a ciegas.
     const det = await getLiquidacionDetalle(id, t);
@@ -414,6 +421,33 @@ export default async function Detalle({
     return { error: tra(clave ?? 'liquidacion.accion.corregirFallo') };
   }
 
+  /** La oficina confirma los litros de una factura que no coincidían con el ticket. Mismo permiso que firmar; no mueve la liquidación. */
+  async function confirmarLitros(_previo: ResultadoAccion, fd: FormData): Promise<ResultadoAccion> {
+    'use server';
+    const { t: tra } = await getT('dinero');
+    const s = await requireSessionTenant(`/dashboard/${id}`, sp);
+    if (!puedeVerArea(s.rol, 'dinero') || !puedeFirmarLiquidacion(s.rol)) return { error: tra('liquidacion.accion.litrosSinPermiso') };
+    let t = s.tenantId;
+    if (s.rol === 'superadmin' && sp?.tenant) t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
+    if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
+    const gastoId = String(fd.get('gastoId') ?? '');
+    // El gasto tiene que ser de ESTA liquidación: el id del formulario no se acepta a ciegas.
+    const det = await getLiquidacionDetalle(id, t);
+    if (!det?.gastos.some((g) => g.id === gastoId)) return { error: tra('liquidacion.accion.litrosSinPendiente') };
+    const r = await confirmarLitrosGasto({
+      tenantId: t, gastoId, visto: { factura: Number(fd.get('factura')), ticket: Number(fd.get('ticket')) },
+      actor: { id: s.userId }, motivo: String(fd.get('motivo') ?? ''),
+    });
+    revalidatePath(`/dashboard/${id}`);
+    if (r.ok) return { ok: tra('liquidacion.accion.litrosOk', { litros: fmtLitros(r.litros) }) };
+    const MOTIVOS = {
+      sin_motivo: 'liquidacion.accion.corregirSinMotivo', sin_actor: 'liquidacion.accion.corregirSinActor',
+      sin_pendiente: 'liquidacion.accion.litrosSinPendiente', error: 'liquidacion.accion.litrosFallo',
+    } as const;
+    return { error: tra(MOTIVOS[r.motivo]) };
+  }
+
   async function reintentarPdf(_previo: ResultadoAccion, _fd: FormData): Promise<ResultadoAccion> {
     'use server';
     const { t: tra, idioma } = await getT('dinero');
@@ -424,6 +458,7 @@ export default async function Detalle({
     let t = s.tenantId;
     if (s.rol === 'superadmin' && sp?.tenant) t = await resolverTenantPedido(supabaseAdmin(), t, sp.tenant);
     if (!exigirFlotaPintada(t, tenantId)) return { error: MENSAJE_FLOTA_CAMBIO };
+    if (escrituraVedadaEnVerComo(s.rol, t)) return { error: MENSAJE_VER_COMO_SOLO_LECTURA };
     try {
       const r = await reintentarPdfAjustado(t, id);
       revalidatePath(`/dashboard/${id}`);
@@ -478,10 +513,11 @@ export default async function Detalle({
         // fila apuntarle, y la RPC lo rebotaría (LR017).
         gastos: d.gastos.filter((g) => g.id).map((g) => ({
           id: g.id as string, etiqueta: etiquetaGasto(g, tr), monto: g.monto,
-          disputa: disputaPendiente(g.ocrExtra),
+          disputa: disputaPendiente(g.ocrExtra), litros: litrosPorConfirmar(g.ocrExtra),
         })),
         accion: puedeFirmar ? revisar : null,
         corregir: puedeFirmar ? corregirMontoDisputado : null,
+        confirmarLitros: puedeFirmar ? confirmarLitros : null,
       } : null}
     />
   );

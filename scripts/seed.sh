@@ -75,9 +75,9 @@ fi
 if [ -n "$ESTADO_LOCAL" ] && [ ! -f .env.local ] && [ -f .env.example ]; then
   cp .env.example .env.local
   echo "▸ Creado .env.local a partir de .env.example."
-  node -e "
+  printf '%s' "$ESTADO_LOCAL" | node -e "
     const fs = require('node:fs');
-    const estado = JSON.parse(process.argv[1]);
+    const estado = JSON.parse(fs.readFileSync(0, 'utf8'));
     const llaves = {
       NEXT_PUBLIC_SUPABASE_URL: estado.API_URL,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: estado.ANON_KEY,
@@ -90,7 +90,7 @@ if [ -n "$ESTADO_LOCAL" ] && [ ! -f .env.local ] && [ -f .env.example ]; then
       texto = re.test(texto) ? texto.replace(re, k + '=' + v) : texto + '\n' + k + '=' + v + '\n';
     }
     fs.writeFileSync('.env.local', texto);
-  " "$ESTADO_LOCAL" \
+  " \
     && echo "▸ .env.local llenado con las llaves de la pila LOCAL (NEXT_PUBLIC_SUPABASE_URL, ANON_KEY, SERVICE_ROLE_KEY)." \
     || echo "  ⚠ No se pudieron escribir las llaves locales en .env.local — llénalas a mano con 'supabase status'."
 fi
@@ -147,6 +147,11 @@ case "$HOST" in
     echo "⚠️  Sembrando contra «${HOST}» con --produccion. Sobrescribe el tenant demo si existe."
     ;;
 esac
+
+# La contraseña no va en los argumentos de psql (los ve cualquier proceso del equipo) y una base remota se verifica por TLS.
+perfil_guardar_contrasena
+perfil_exigir_tls
+unset SUPABASE_DB_URL
 
 # El guard por nombre solo se puede consultar si el esquema ya está.
 if psql "$DB" -q -tAc "select 1 from information_schema.tables where table_schema='public' and table_name='tenant'" | grep -q 1; then

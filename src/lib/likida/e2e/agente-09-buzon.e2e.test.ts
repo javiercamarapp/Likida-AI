@@ -55,6 +55,7 @@ const cfdi = (uuid: string, total: string, receptor = RFC_FLOTA_A, tipo = 'I') =
   <cfdi:Emisor Rfc="TAL010101XX1" Nombre="Taller Ficticio SA"/>
   <cfdi:Receptor Rfc="${receptor}"/>
   <cfdi:Conceptos><cfdi:Concepto ClaveProdServ="78181500" Cantidad="1" Descripcion="Servicio de taller ficticio" ValorUnitario="${total}" Importe="${total}"/></cfdi:Conceptos>
+  <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Impuesto="002" Importe="${(Number(total) - Number((Number(total) / 1.16).toFixed(2))).toFixed(2)}"/></cfdi:Traslados></cfdi:Impuestos>
   <cfdi:Complemento><tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="${uuid}"/></cfdi:Complemento>
 </cfdi:Comprobante>`;
 const U1 = '11111111-AAAA-4AAA-8AAA-000000000001'; const U2 = '11111111-AAAA-4AAA-8AAA-000000000002';

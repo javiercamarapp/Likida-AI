@@ -12,21 +12,25 @@
 // Entorno (NO se imprime): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, LIKIDA_COFRE_LLAVE.
 // El token permanente se pide en un diálogo OCULTO de macOS: nunca por argumentos ni por logs.
 // Contra Meta solo lee (GET). Guarda la línea PENDIENTE; --activar la pasa a activa solo si el webhook está verificado.
-// La lógica vive en src/lib/meta/linea_alta_cli.ts (el mismo cofre v2 que la app). Como es TypeScript, este archivo se
-// relanza solo con `npx tsx` (como scripts/vincular-portal.mjs): la primera vez baja tsx.
+// La lógica vive en src/lib/meta/linea_alta_cli.ts (el mismo cofre v2 que la app). Como es TypeScript, se carga con el `jiti` que ya
+// instala el repo con su versión y su huella fijadas: nada se descarga aquí, porque este proceso tiene las llaves de producción.
 // ════════════════════════════════════════════════════════════════════════════
-import { spawnSync, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-if (process.env.LIKIDA_ALTA_BAJO_TSX !== '1') {
-  const r = spawnSync('npx', ['--yes', 'tsx', fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
-    stdio: 'inherit', env: { ...process.env, LIKIDA_ALTA_BAJO_TSX: '1' },
-  });
-  process.exit(r.status ?? 1);
+const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+let createJiti;
+try {
+  ({ createJiti } = createRequire(import.meta.url)('jiti'));
+} catch {
+  console.error('ERROR: faltan las dependencias del repo. Corre `npm ci` en la raíz (sin las llaves de producción en el entorno) y repite.');
+  process.exit(1);
 }
-
-const { parsearArgumentos, ejecutarAlta, USO } = await import('../src/lib/meta/linea_alta_cli.ts');
+const jiti = createJiti(import.meta.url, { alias: { '@': join(raiz, 'src') }, moduleCache: false, fsCache: false });
+const { parsearArgumentos, ejecutarAlta, USO } = await jiti.import(join(raiz, 'src/lib/meta/linea_alta_cli.ts'));
 
 const parsed = parsearArgumentos(process.argv.slice(2));
 if (!parsed.ok) {

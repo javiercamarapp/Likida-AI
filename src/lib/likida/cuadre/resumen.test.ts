@@ -42,6 +42,12 @@ describe('resumenCuadre — qué ve el operador y qué el contralor', () => {
     expect(texto).not.toMatch(/IEPS/);
   });
 
+  it('F119: al operador no le llega el acumulado de combustible de la flota; al contralor sí', () => {
+    const difs = [d('combustible_efectivo_dentro15', 'Van $812,345.00 de la flota en el ejercicio.'), d('efectivo_sobre_15', 'La flota lleva $912,345.00.')];
+    expect(resumenCuadre(liq(difs), true, 'operador')).not.toMatch(/812,345|912,345/);
+    expect(resumenCuadre(liq(difs), true, 'contralor')).toMatch(/812,345/);
+  });
+
   it('al operador SÍ se le pide lo que puede arreglar', () => {
     const texto = resumenCuadre(liq([...FISCALES, ...OPERABLES]), true, 'operador');
     expect(texto).toMatch(/requiere factura CFDI/);

@@ -31,7 +31,7 @@ const { reiniciarCachePerfil } = await import('@/lib/auth/perfil_tenant');
 const { RUTAS_PERFIL_CINCO_AGENTES, rutaPermitidaEnPerfil, puedeVerRuta } = await import('@/lib/auth/visibilidad');
 
 const RUTA = '/dashboard/agentes/carta-porte/catalogo';
-const dueno = { userId: 'u1', tenantId: 'tenant-con-perfil', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null };
+const dueno = { userId: 'u1', factorInscrito: false, tenantId: 'tenant-con-perfil', rol: 'flota_admin', nombre: 'Ana', operadorId: null, avatarUrl: null };
 
 beforeEach(() => { reiniciarCachePerfil(); redirect.mockClear(); getSessionTenant.mockReset(); getSessionTenant.mockResolvedValue(dueno); });
 

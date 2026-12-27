@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { X509Certificate } from 'node:crypto';
 import net from 'node:net';
+import { TLSSocket } from 'node:tls';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -191,6 +193,69 @@ describe.skipIf(!puedeCorrer)('ejecutor pg contra un PostgreSQL real', () => {
     const ajena = await ejecutar(conn({ ca: otraCaPem })).then(() => null, (x) => x);
     expect(ajena).toMatchObject({ falla: 'formato' });
     expect(await ejecutar(conn({ ssl: 'sin_verificar' }))).toHaveLength(20);
+  });
+
+  it('TLS sin verificar con huella: la del servidor lee; otra se rechaza', async () => {
+    const huella = new X509Certificate(readFileSync(join(dir, 'ssl', 'server.crt'))).fingerprint256.replace(/:/g, '').toLowerCase();
+    expect(await ejecutar(conn({ ssl: 'sin_verificar', huellas: [huella] }))).toHaveLength(20);
+    const e = await ejecutar(conn({ ssl: 'sin_verificar', huellas: ['0'.repeat(64)] })).then(() => null, (x) => x);
+    expect(e).toMatchObject({ falla: 'credencial' });
+    expect(e.message).toMatch(/huella/);
+  });
+
+  // Un «servidor» que no respeta lo que se le pide: acepta la entrada y contesta el fetch sin fin, o pide la contraseña en claro.
+  const servidorFalso = async (modo: 'sin_fin' | 'filas' | 'clave_en_claro') => {
+    const visto = { bytes: 0, clave: false };
+    const msg = (tipo: string, cuerpo: Buffer) => { const h = Buffer.alloc(5); h.write(tipo); h.writeInt32BE(cuerpo.length + 4, 1); return Buffer.concat([h, cuerpo]); };
+    const listo = msg('Z', Buffer.from('I'));
+    const fila = (ancho: number) => { const c = Buffer.alloc(6 + ancho, 120); c.writeInt16BE(1, 0); c.writeInt32BE(ancho, 2); return msg('D', c); };
+    const desc = msg('T', Buffer.concat([Buffer.from([0, 1]), Buffer.from('unidad\0'), Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 255, 255, 255, 255, 255, 255, 0, 0])]));
+    const srv = net.createServer((s) => {
+      s.on('error', () => undefined);
+      s.once('data', () => {
+        s.write('S');
+        const t = new TLSSocket(s, { isServer: true, key: readFileSync(join(dir, 'ssl', 'server.key')), cert: readFileSync(join(dir, 'ssl', 'server.crt')) });
+        t.on('error', () => undefined);
+        let primero = true;
+        t.on('data', (b: Buffer) => {
+          if (primero) { primero = false; t.write(modo === 'clave_en_claro' ? msg('R', Buffer.from([0, 0, 0, 3])) : Buffer.concat([msg('R', Buffer.from([0, 0, 0, 0])), listo])); return; }
+          if (b.includes(CLAVE_LECTURA)) visto.clave = true;
+          if (!b.includes('fetch forward')) { t.write(Buffer.concat([...(b[0] === 0x50 ? [msg('1', Buffer.alloc(0)), msg('2', Buffer.alloc(0)), msg('n', Buffer.alloc(0))] : []), msg('C', Buffer.from('OK\0')), listo])); return; }
+          t.write(desc);
+          const bloque = modo === 'filas' ? Buffer.concat(Array.from({ length: 2_000 }, () => fila(1))) : fila(256 * 1024);
+          const seguir = () => { while (!t.destroyed && visto.bytes < 400 * 1024 * 1024) { visto.bytes += bloque.length; if (!t.write(bloque)) { t.once('drain', seguir); return; } } };
+          seguir();
+        });
+      });
+    });
+    const p = await new Promise<number>((ok) => srv.listen(0, '127.0.0.1', () => ok((srv.address() as net.AddressInfo).port)));
+    return { visto, puerto: p, cerrar: () => srv.close() };
+  };
+
+  it('un servidor que contesta el fetch sin fin se corta en el tope, no cuando se acaba la memoria', async () => {
+    const f = await servidorFalso('sin_fin');
+    const e = await ejecutar(conn({ puerto: f.puerto, ca: caPem }), undefined, 10_000, { maxBytes: 4 * 1024 * 1024 }).then(() => null, (x) => x);
+    f.cerrar();
+    expect(e).toMatchObject({ falla: 'formato' });
+    expect(e.message).toMatch(/tope de 4 MB/);
+    expect(f.visto.bytes).toBeLessThan(40 * 1024 * 1024);
+  });
+
+  it('un servidor que entrega más filas de las pedidas se corta', async () => {
+    const f = await servidorFalso('filas');
+    const e = await ejecutar(conn({ puerto: f.puerto, ca: caPem })).then(() => null, (x) => x);
+    f.cerrar();
+    expect(e).toMatchObject({ falla: 'formato' });
+    expect(e.message).toMatch(/más filas de las pedidas/);
+  });
+
+  it('sin verificar y sin huella, la contraseña nunca se manda en claro', async () => {
+    const f = await servidorFalso('clave_en_claro');
+    const e = await ejecutar(conn({ puerto: f.puerto, ssl: 'sin_verificar' })).then(() => null, (x) => x);
+    f.cerrar();
+    expect(e).toMatchObject({ falla: 'formato' });
+    expect(e.message).toMatch(/sql_huella/);
+    expect(f.visto.clave).toBe(false);
   });
 
   it('TLS: un nombre que no cuadra con el certificado se rechaza aunque la CA sea la correcta', async () => {

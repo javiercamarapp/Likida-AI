@@ -27,6 +27,7 @@
 //    y las de IO solo orquestan. Mismo corte que `clientes.ts`.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { notaPorRevisar, type MotivoRevision } from '@/lib/likida/prospectos/por_revisar';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { conteo, traerTodo, traerTodoEnParalelo } from './pg';
 import { acotada } from './presupuesto';
@@ -374,6 +375,8 @@ export interface ProspectoRow {
   notas: string | null;
   cerradoEn: string | null;
   createdAt: string;
+  /** 1061: hay una reserva ligada solo por el correo tecleado; mover la ficha a «cita» la confirma. */
+  citaPorConfirmar?: CitaPorConfirmar | null;
 }
 
 export interface FiltroProspectos {
@@ -427,7 +430,7 @@ export async function listarProspectos(filtro: FiltroProspectos = {}): Promise<P
   // R9: ~33,000 prospectos = 34 viajes; en fila eran >15 s en /admin/vendedores. Mismo contrato (conteo exacto o LANZA), páginas en paralelo.
   const filas = await traerTodoEnParalelo<Record<string, unknown>>((d, h) => {
     let q = admin.from('prospecto')
-      .select('id, empresa, contacto_nombre, telefono, correo, ciudad, vacante, fuente, estado, vendedor_id, tenant_id, notas, cerrado_en, created_at', conteo(d))
+      .select('id, empresa, contacto_nombre, telefono, correo, ciudad, vacante, fuente, estado, vendedor_id, tenant_id, notas, cerrado_en, created_at, cita_por_confirmar', conteo(d))
       .is('duplicado_de', null);
     // `.is` para null y `.eq` para un id: `.eq('vendedor_id', null)` NO
     // matchea filas NULL en Postgres — devolvería siempre vacío, en silencio.
@@ -455,6 +458,7 @@ export async function listarProspectos(filtro: FiltroProspectos = {}): Promise<P
     notas: (f.notas as string) ?? null,
     cerradoEn: (f.cerrado_en as string) ?? null,
     createdAt: String(f.created_at),
+    citaPorConfirmar: leerCitaPorConfirmar(f.cita_por_confirmar),
   }));
 }
 
@@ -577,22 +581,34 @@ function escaparIlike(t: string): string {
   return t.replace(/[\\%_]/g, '\\$&');
 }
 
-async function prospectoExistente(correo: string | null, empresa: string): Promise<string | null> {
+/** Las fuentes que escribe un visitante sin sesión: sus datos no están verificados. */
+const FUENTES_PUBLICAS: readonly string[] = ['landing', 'ads-meta', 'ads-google', 'campana'];
+
+interface Coincidencia { id: string; por: 'correo' | 'empresa'; publica: boolean }
+
+/** De las coincidencias manda la que capturó el equipo: una fila anónima no se antepone a ella. */
+function elegirCoincidencia(data: unknown, por: Coincidencia['por']): Coincidencia | null {
+  const filas = ((data ?? []) as Array<{ id?: string; fuente?: string | null }>).filter((f) => f.id);
+  const f = filas.find((x) => !FUENTES_PUBLICAS.includes(x.fuente ?? '')) ?? filas[0];
+  return f ? { id: f.id!, por, publica: FUENTES_PUBLICAS.includes(f.fuente ?? '') } : null;
+}
+
+async function prospectoExistente(correo: string | null, empresa: string): Promise<Coincidencia | null> {
   const admin = supabaseAdmin();
   if (correo?.trim()) {
-    const { data, error } = await acotada(admin.from('prospecto').select('id')
-      .ilike('correo', escaparIlike(correo.trim())).is('duplicado_de', null).limit(1), 'crearProspecto.dedupCorreo');
+    const { data, error } = await acotada(admin.from('prospecto').select('id, fuente')
+      .ilike('correo', escaparIlike(correo.trim())).is('duplicado_de', null).limit(20), 'crearProspecto.dedupCorreo');
     if (error) throw new Error(`crearProspecto.dedup: ${error.message}`);
-    const id = (data?.[0] as { id?: string } | undefined)?.id;
-    if (id) return id;
+    const c = elegirCoincidencia(data, 'correo');
+    if (c) return c;
   }
   const nombre = empresa.trim();
   if (nombre) {
-    const { data, error } = await acotada(admin.from('prospecto').select('id')
-      .ilike('empresa', escaparIlike(nombre)).is('duplicado_de', null).limit(1), 'crearProspecto.dedupEmpresa');
+    const { data, error } = await acotada(admin.from('prospecto').select('id, fuente')
+      .ilike('empresa', escaparIlike(nombre)).is('duplicado_de', null).limit(20), 'crearProspecto.dedupEmpresa');
     if (error) throw new Error(`crearProspecto.dedup: ${error.message}`);
-    const id = (data?.[0] as { id?: string } | undefined)?.id;
-    if (id) return id;
+    const c = elegirCoincidencia(data, 'empresa');
+    if (c) return c;
   }
   return null;
 }
@@ -607,6 +623,8 @@ export async function crearProspecto(
   fuente: 'manual' | 'censo' | 'landing' | 'ads-meta' | 'ads-google' | 'campana' = 'manual',
   /** De dónde llegó el visitante (utm_*, click id, referrer): ver `lib/marketing/atribucion`. Solo la calculadora lo manda. */
   atribucion: Record<string, string> | null = null,
+  /** El motivo que ya decidió la ruta pública (tope por contacto o cupo diario); manda sobre el que salga de la coincidencia. */
+  revision: MotivoRevision | null = null,
 ): Promise<string> {
   if (p.vendedorId !== null && !(await esVendedor(p.vendedorId))) {
     throw datoInvalido('vendedores.esa_cuenta_no_es_un');
@@ -616,7 +634,15 @@ export async function crearProspecto(
   // valen — pero marcada `duplicado_de`, y TODA la maquinaria de campaña
   // (redactor, investigador, SDR, candidatos del runner) filtra
   // `duplicado_de is null`: el duplicado no abre un hilo de campaña nuevo.
+  //
+  // F68: eso OCULTA la fila, así que solo vale entre capturas del equipo. Si
+  // cualquiera de las dos es anónima, la nueva se queda visible y marcada
+  // `por_revisar`: tampoco abre hilo de campaña, y nadie pierde un prospecto.
   const original = await prospectoExistente(p.correo, p.empresa);
+  const publica = FUENTES_PUBLICAS.includes(fuente);
+  const oculta = original !== null && !publica && !original.publica;
+  const motivo: MotivoRevision | null = revision
+    ?? (original === null || oculta ? null : original.por === 'correo' ? 'repetido' : 'empresa_repetida');
 
   const { data, error } = await acotada(supabaseAdmin().from('prospecto').insert({
     empresa: p.empresa,
@@ -625,11 +651,12 @@ export async function crearProspecto(
     correo: p.correo,
     ciudad: p.ciudad,
     vacante: p.vacante,
-    notas: p.notas,
+    notas: motivo ? notaPorRevisar(motivo, p.notas) : p.notas,
     vendedor_id: p.vendedorId,
     fuente,
     ...(atribucion ? { atribucion } : {}),
-    duplicado_de: original,
+    duplicado_de: oculta ? original.id : null,
+    ...(motivo ? { por_revisar: motivo, coincide_con: original?.id ?? null } : {}),
   }).select('id').single(), 'crearProspecto');
 
   if (error) throw new Error(`crearProspecto: ${error.message}`);
@@ -673,6 +700,18 @@ export async function asignarProspecto(prospectoId: string, vendedorId: string |
   }
 }
 
+/** Una reserva de Cal.com ligada solo por el correo que tecleó quien agendó (1061). */
+export interface CitaPorConfirmar { reserva: string; aliases: string[]; inicio: string | null }
+
+/** Lee `prospecto.cita_por_confirmar`; `null` si no hay o no tiene la forma esperada. PURA. */
+export function leerCitaPorConfirmar(v: unknown): CitaPorConfirmar | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const c = v as Record<string, unknown>;
+  if (typeof c.reserva !== 'string' || !c.reserva) return null;
+  const aliases = Array.isArray(c.aliases) ? c.aliases.filter((a): a is string => typeof a === 'string' && a !== '') : [];
+  return { reserva: c.reserva, aliases: aliases.length ? aliases : [c.reserva], inicio: typeof c.inicio === 'string' ? c.inicio : null };
+}
+
 /**
  * Mover un prospecto en el embudo — SOLO transiciones del dominio.
  *
@@ -694,7 +733,7 @@ export async function cambiarEstadoProspecto(
   if (!esEstadoProspecto(estadoNuevo)) throw datoInvalido('vendedores.ese_estado_no_existe_en');
   const notas = opts.notas === undefined ? undefined : opcional(opts.notas, etiqueta('etq.las_notas'), 2000);
 
-  let lectura = supabaseAdmin().from('prospecto').select('id, estado').eq('id', prospectoId).is('duplicado_de', null);
+  let lectura = supabaseAdmin().from('prospecto').select('id, estado, cita_por_confirmar').eq('id', prospectoId).is('duplicado_de', null);
   if (opts.soloDeVendedor) lectura = lectura.eq('vendedor_id', opts.soloDeVendedor);
   const { data: fila, error: errLee } = await acotada(lectura.maybeSingle(), 'cambiarEstadoProspecto.lee');
   if (errLee) throw new Error(`cambiarEstadoProspecto: ${errLee.message}`);
@@ -720,6 +759,19 @@ export async function cambiarEstadoProspecto(
     updated_at: new Date().toISOString(),
   };
   if (notas !== undefined) cambios.notas = notas;
+  // 1061: mover la ficha ES la revisión humana. Y si hay una reserva por confirmar, pasarla a «cita» la liga al prospecto: desde ahí
+  // los cambios de ESA reserva (reprogramar, cancelar) sí se aplican solos.
+  cambios.por_revisar = null;
+  const cita = estadoCanonicoNuevo === 'appointment' || estadoCanonicoNuevo === 'rescheduled'
+    ? leerCitaPorConfirmar((fila as Record<string, unknown>).cita_por_confirmar) : null;
+  if (cita) {
+    cambios.calcom_booking_id = cita.reserva;
+    cambios.calcom_booking_aliases = cita.aliases;
+    cambios.calcom_evento_en = null;
+    cambios.calcom_evento_precedencia = null;
+  }
+  // Una etapa intermedia («contactado») no la borra: es lo normal antes de confirmarla, y sin ella la reserva ya no se podría ligar.
+  if (cita || estadoCanonicoNuevo === 'won' || estadoCanonicoNuevo === 'lost' || estadoCanonicoNuevo === 'cancelled') cambios.cita_por_confirmar = null;
 
   let up = supabaseAdmin().from('prospecto').update(cambios)
     .eq('id', prospectoId).is('duplicado_de', null).eq('estado', actual);

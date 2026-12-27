@@ -32,6 +32,8 @@ export function predicadoDeOr(expresion: string): Predicado {
   const unaCondicion = (t: string): Predicado => {
     const y = /^and\((.*)\)$/.exec(t);
     if (y) { const hijos = predicadoDeAnd(y[1]); return (f) => hijos.every((h) => h(f)); }
+    const n = /^([a-z_0-9]+)\.not\.(is|like)\.(.*)$/.exec(t);
+    if (n) return negado(n[1], n[2], n[3]);
     const m = /^([a-z_0-9]+)\.(is|eq|neq|lt|lte|gt|gte)\.(.*)$/.exec(t);
     if (!m) throw new Error(`fixture: condición no soportada «${t}»`);
     return comparar(m[1], m[2], m[3]);
@@ -50,10 +52,19 @@ function predicadoDeAnd(expresion: string): Predicado[] {
   }
   if (actual) partes.push(actual);
   return partes.map((t) => {
+    const n = /^([a-z_0-9]+)\.not\.(is|like)\.(.*)$/.exec(t);
+    if (n) return negado(n[1], n[2], n[3]);
     const m = /^([a-z_0-9]+)\.(is|eq|neq|lt|lte|gt|gte)\.(.*)$/.exec(t);
     if (!m) throw new Error(`fixture: condición no soportada «${t}»`);
     return comparar(m[1], m[2], m[3]);
   });
+}
+
+/** `col.not.is.null` y `col.not.like."prefijo%"` dentro de un `.or()`. */
+function negado(col: string, op: string, crudo: string): Predicado {
+  if (op === 'is') { const es = comparar(col, 'is', crudo); return (f) => !es(f); }
+  const prefijo = crudo.replace(/^"|"$/g, '').replace(/%$/, '');
+  return (f) => typeof f[col] === 'string' && !(f[col] as string).startsWith(prefijo);
 }
 
 function comparar(col: string, op: string, crudo: string): Predicado {
@@ -137,7 +148,10 @@ export function crearBaseEnMemoria(
 ): BaseEnMemoria {
   const tablas = new Map<string, Fila[]>(Object.entries(inicial).map(([k, v]) => [k, v.map((f) => ({ ...f }))]));
   const fallos: Array<{ tabla: string; op: string; error: ErrorDb; saltar: number }> = [];
-  const rpcs = new Map<string, (a: unknown) => { data: unknown; error: ErrorDb | null }>();
+  const rpcs = new Map<string, (a: unknown) => { data: unknown; error: ErrorDb | null }>([
+    // 1049: nadie ha dicho «no la conozco», salvo que la prueba lo programe.
+    ['telefonos_rechazados', () => ({ data: [], error: null })],
+  ]);
   const bitacora: BaseEnMemoria['bitacora'] = [];
   const filasDe = (t: string): Fila[] => { if (!tablas.has(t)) tablas.set(t, []); return tablas.get(t)!; };
 

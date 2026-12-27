@@ -16,6 +16,9 @@ import { leerTextoAcotado } from '@/lib/http/cuerpo_acotado';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { articuloPorSlug } from '@/lib/likida/marketing/articulos';
 import { logger } from '@/lib/logger';
+import {
+  DIA_MS, LLAVE_TOPE_VISTAS, TOPE_VISTAS_DIA, VISTAS_POR_IP_DIA, llaveIpDiaVistas,
+} from '@/lib/seguridad/cupos_formularios_publicos';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +53,15 @@ export async function POST(req: Request) {
     return new Response(null, { status: 204 });
   }
   if (!paginaValida(pagina)) return new Response(null, { status: 204 });
+
+  // F104: el tope por minuto no acota lo que se acumula. Primero el presupuesto diario de la red y después el global: así una sola red
+  // no agota el de todos. Ambos callan (204): es analítica, al visitante no le falla nada.
+  if (!(await rateLimit(llaveIpDiaVistas(clientIp(req)), VISTAS_POR_IP_DIA, DIA_MS))) return new Response(null, { status: 204 });
+  if (!(await rateLimit(LLAVE_TOPE_VISTAS, TOPE_VISTAS_DIA, DIA_MS))) {
+    // Una línea por hora: las cifras de ese día quedan cortas y tiene que poderse saber.
+    if (await rateLimit(`${LLAVE_TOPE_VISTAS}:aviso`, 1, 60 * 60_000)) logger.warn('marketing.tope_vistas_dia', { tope: TOPE_VISTAS_DIA });
+    return new Response(null, { status: 204 });
+  }
 
   const { error } = await supabaseAdmin().from('sitio_evento').insert({ pagina, evento: 'pageview' });
   if (error) logger.warn('marketing.pageview_fallo', { error: error.message });

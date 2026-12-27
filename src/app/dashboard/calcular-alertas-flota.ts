@@ -67,7 +67,11 @@ export interface SenalesFlota {
   tareasAsistente?: number | null;
   /** Viajes con excepciones del Conductor (sin señal de vida, llegada sin confirmar, estadía excedida, escalados…). Mismo criterio que `tareasAsistente`. */
   excepcionesConductor?: number | null;
-  /** De los anteriores, cuántos están sin señal de vida (sube la urgencia del texto). */
+  /** Comprobantes de viajes sin liquidar cuyo CFDI está cancelado, el SAT no lo reconoce o no contestó en el plazo (1065). Mismo criterio que `tareasAsistente`. */
+  cfdiPorAtender?: { n: number; viajes: string[] } | null;
+  /** Archivos de peajes que llegaron por correo de un remitente sin comprobar y nadie ha aceptado (F84). Mismo criterio que `tareasAsistente`. */
+  peajesPorRevisar?: number | null;
+  /** De las excepciones del Conductor, cuántas están sin señal de vida (sube la urgencia del texto). */
   sinSenalDeVida?: number | null;
 }
 
@@ -75,6 +79,8 @@ export interface SenalesFlota {
  *  el rótulo que se lee en pantalla sale del diccionario (`cal.rot.<señal>`). */
 const ROTULO: Record<keyof Omit<SenalesFlota, 'sinSenalDeVida'>, string> = {
   tareasAsistente: 'tareas del asistente',
+  cfdiPorAtender: 'facturas sin confirmar',
+  peajesPorRevisar: 'peajes detenidos',
   excepcionesConductor: 'excepciones de viajes en vivo',
   porRevisar: 'liquidaciones por revisar',
   duplicados: 'comprobantes repetidos',
@@ -193,6 +199,30 @@ export function calcularAlertasFlota(
       tipo: 'atencion',
       texto: t(s.duplicados === 1 ? 'cal.dup.uno' : 'cal.dup.otros', { n: s.duplicados }),
       href: '/dashboard/huerfanos',
+    });
+  }
+
+  // 3b — Un CFDI cancelado o que el SAT no reconoce todavía se puede reponer: el viaje no se ha liquidado. Se dicen los folios
+  // porque la lista de viajes no los distingue.
+  if (s.cfdiPorAtender != null && s.cfdiPorAtender.n > 0) {
+    const { n, viajes } = s.cfdiPorAtender;
+    alertas.push({
+      id: `cfdi:${n}:${viajes.join('-')}`,
+      tipo: 'atencion',
+      texto: viajes.length > 0
+        ? t(n === 1 ? 'cal.cfdi.unoEn' : 'cal.cfdi.otrosEn', { n, viajes: viajes.join(', ') })
+        : t(n === 1 ? 'cal.cfdi.uno' : 'cal.cfdi.otros', { n }),
+      href: '/dashboard/viajes',
+    });
+  }
+
+  // 3c — Un archivo de peajes detenido: sin una persona que lo acepte, sus cruces nunca se concilian.
+  if (s.peajesPorRevisar != null && s.peajesPorRevisar > 0) {
+    alertas.push({
+      id: `peajes-archivo:${s.peajesPorRevisar}`,
+      tipo: 'atencion',
+      texto: t(s.peajesPorRevisar === 1 ? 'cal.peajes.uno' : 'cal.peajes.otros', { n: s.peajesPorRevisar }),
+      href: '/dashboard/agentes/peajes',
     });
   }
 

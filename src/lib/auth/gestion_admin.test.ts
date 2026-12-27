@@ -80,9 +80,9 @@ describe('objetivoDeGestion — la flota sale de la BASE, no del formulario', ()
 describe('las acciones reutilizan usuarios_escritura con la flota DE LA PERSONA', () => {
   it('cambiar rol, baja, reactivar y cerrar sesiones pasan (tenant leído, usuario, actor)', async () => {
     await cambiarRolDesdeAdmin(U, 'encargado', ACTOR);
-    expect(d.rol).toHaveBeenCalledWith(T, U, 'encargado', { id: 'adm-1', email: null });
+    expect(d.rol).toHaveBeenCalledWith(T, U, 'encargado', { id: 'adm-1', email: null }, undefined, undefined);
     await darDeBajaDesdeAdmin(U, ACTOR);
-    expect(d.baja).toHaveBeenCalledWith(T, U, { id: 'adm-1', email: null });
+    expect(d.baja).toHaveBeenCalledWith(T, U, { id: 'adm-1', email: null }, undefined);
     await reactivarDesdeAdmin(U, ACTOR);
     expect(d.react).toHaveBeenCalledWith(T, U, { id: 'adm-1', email: null });
     await cerrarSesionesDesdeAdmin(U, ACTOR);

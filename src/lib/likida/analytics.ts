@@ -1457,6 +1457,7 @@ export async function getLiquidacionDetalle(id: string, tenantId: string): Promi
     (data.viaje as { demora_no_imputable?: boolean | null } | null)?.demora_no_imputable ?? undefined,
     // A2: la fecha de cierre decide si la regla de tarjeta ajena rige para esta liquidación.
     (data.created_at as string | null) ?? null,
+    Number(data.iva_acreditable ?? 0),
   );
   // Solo se consulta `gasto` cuando el motor no pudo reconstruir: en el camino
   // normal las filas salen de la reconstrucción, que ya trae los gastos.
@@ -1636,6 +1637,22 @@ type FilaImprimibleConFiscal = {
   formaPago?: string; pagadoEn?: string; cfdiUuid?: string; estadoSat?: string; cfdiValido?: boolean;
 };
 
+/**
+ * Un complemento de pago puede llegar después del cierre y sube a «deducible» una factura a crédito. Si se pagó en el mes de la
+ * factura no aparece ninguna observación nueva, así que `derivoLaConfig` no lo ve y la pantalla contradiría al PDF. PURA.
+ */
+export function pagoPosteriorAlCierre(
+  liq: { gastos: ReadonlyArray<{ formaPago?: string; pagadoEn?: string; ivaTraslado?: number }>; ivaAcreditable: number },
+  ivaPersistido: number | undefined, cerradaEn?: string | null,
+): boolean {
+  const pagados = liq.gastos.filter((g) => g.formaPago === '99' && g.pagadoEn);
+  if (pagados.length === 0) return false;
+  if (ivaPersistido !== undefined && Math.abs(liq.ivaAcreditable - ivaPersistido) > 0.015) return true;
+  const cierre = cerradaEn ? Date.parse(cerradaEn) : NaN;
+  // Sin IVA en el renglón la cifra guardada no lo delata: queda la fecha del pago.
+  return Number.isFinite(cierre) && pagados.some((g) => !g.ivaTraslado && Date.parse(`${g.pagadoEn!.slice(0, 10)}T00:00:00-06:00`) > cierre);
+}
+
 async function reconstruir(
   tenantId: string,
   viajeId: string,
@@ -1643,9 +1660,10 @@ async function reconstruir(
   diferenciasPersistidas: unknown,
   demoraNoImputable?: boolean,
   cerradaEn?: string | null,
+  ivaPersistido?: number,
 ) {
   try {
-    const liq = await cuadrarDesdeDB(tenantId, viajeId, undefined, { cerradaEn });
+    const liq = await cuadrarDesdeDB(tenantId, viajeId, undefined, { cerradaEn, diferenciasFirmadas: diferenciasPersistidas ?? null });
     if (Math.abs(liq.totalComprobado - totalPersistido) > 0.015) return null;
     // ── EL PORTÓN DE ARRIBA NO PUEDE VER UN CAMBIO DE CONFIG ────────────────
     //
@@ -1682,6 +1700,7 @@ async function reconstruir(
     // cuando no puede sostener una cifra, y contradecir el PDF archivado sin
     // avisar es peor que no enseñar el desglose.
     if (derivoLaConfig(diferenciasPersistidas, liq.diferencias, { cerradaEn })) return null;
+    if (pagoPosteriorAlCierre(liq, ivaPersistido, cerradaEn)) return null;
     const { filas, duplicados } = filasImprimibles(liq);
     // ── DEDUCIBLE ≠ PAGADERO, con las MISMAS funciones que el PDF ──────────
     // (tableros al día, 28-ago-2026). Copiado del contrato de pdf.ts:425, no

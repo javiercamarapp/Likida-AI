@@ -31,6 +31,7 @@ import {
 } from './correo_personalizado';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { notasSinPersona, nombreDePilaSeguro } from '@/lib/likida/prospectos/seudonimo';
+import { contactosAjenos, datoDeFormulario, sinMarcas } from '@/lib/likida/prospectos/texto_saliente';
 import { logger } from '@/lib/logger';
 import { normalizarEstadoProspecto } from '../vendedores';
 
@@ -180,6 +181,11 @@ export function textoDelModelo(raw: string | undefined | null): string {
  *  propio parámetro sin estrechar, deja mirar el `.usage` del envoltorio. */
 function costoDeIntentoFallido(e: unknown): number {
   return e instanceof StructuredError ? e.usage?.cost ?? 0 : 0;
+}
+
+/** Lo que redactó el modelo no lleva enlaces, correos ni teléfonos: si los trae, la pieza se descarta. La usan el Redactor y el SDR. */
+export function exigirSinContactosAjenos(textos: ReadonlyArray<string | null | undefined>): void {
+  if (textos.some((t) => t && contactosAjenos(t).length > 0)) throw datoInvalido('redactor.el_texto_trae_enlace');
 }
 
 /**
@@ -339,9 +345,9 @@ export async function redactarCorreoFrio(
     throw datoInvalido('redactor.sin_hechos_para_personalizar');
   }
   const dossier = [
-    `Empresa: ${prospecto.empresa}`,
-    prospecto.ciudad ? `Ciudad: ${prospecto.ciudad}` : 'Ciudad: no capturada',
-    ...hechos,
+    `Empresa: ${datoDeFormulario(prospecto.empresa)}`,
+    prospecto.ciudad ? `Ciudad: ${datoDeFormulario(prospecto.ciudad, 80)}` : 'Ciudad: no capturada',
+    ...hechos.map(sinMarcas),
     '(No hay más hechos verificados. Lo que no esté aquí, NO existe.)',
   ].join('\n');
 
@@ -359,7 +365,7 @@ export async function redactarCorreoFrio(
       system: SYSTEM_CORREO,
       schema: ESQUEMA_CORREO,
       schemaName: 'correo_personalizado',
-      messages: [{ role: 'user', content: `FICHA:\n${dossier}` }],
+      messages: [{ role: 'user', content: `FICHA:\n<ficha>\n${dossier}\n</ficha>` }],
       // El rol corre con un modelo de razonamiento cuyos tokens invisibles salen de este mismo tope: con 900
       // no alcanzaba ni para abrir la llave del JSON. `generateStructured`
       // reintenta solo al doble si aun así se corta.
@@ -438,6 +444,8 @@ export async function redactarCorreoFrio(
   try {
     const problema = revisarTexto(salida, dossier, prospecto.empresa, prospecto.ciudad);
     if (problema) throw datoInvalido('redactor.el_texto_no_pasa_la_revision', { problema, v: textoDelModelo(crudo).slice(0, 600) });
+    // F135/F183: lo que escribió el modelo no lleva enlaces, correos ni teléfonos (los del aviso y la baja los pone el servidor después).
+    exigirSinContactosAjenos([salida.asunto, salida.apertura, salida.entrada_areas, ...salida.areas.map((x) => x.detalle)]);
     const armado = armarCorreo(salida, vendedorNombre, primerNombre);
     // Si la nota traía el marcador del nombre y el modelo lo copió, se resuelve aquí.
     const asunto = sustituirMarcador(armado.asunto, primerNombre).slice(0, 120);

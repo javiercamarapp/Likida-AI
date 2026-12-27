@@ -2,9 +2,9 @@
 // Verifica (y, con confirmación explícita, somete) las plantillas de WhatsApp del
 // catálogo (src/lib/meta/plantillas_catalogo.ts) contra la cuenta de Meta.
 //
-//   npx tsx scripts/verificar-plantillas-meta.ts                      EN SECO: imprime el plan, NO toca la red
-//   npx tsx scripts/verificar-plantillas-meta.ts --consultar          GET: estado de aprobación + desviaciones
-//   npx tsx scripts/verificar-plantillas-meta.ts --consultar --crear --confirmo-meta-real
+//   node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts                      EN SECO: imprime el plan, NO toca la red
+//   node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts --consultar          GET: estado de aprobación + desviaciones
+//   node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts --consultar --crear --confirmo-meta-real
 //                                                                     POST de las que Meta NO tiene
 //
 // Credenciales SOLO del entorno: WHATSAPP_ACCESS_TOKEN y

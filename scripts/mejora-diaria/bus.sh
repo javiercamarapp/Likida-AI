@@ -51,15 +51,15 @@ json_rutina() { python3 -c 'import json,sys; print(json.dumps({"rutina": sys.arg
 # wapi <accion> <json>  → POST a la API de workers; imprime el cuerpo.
 wapi() {
   curl -sS -m 30 -X POST "$APP_URL/api/worker/bus/$1" \
-    -H "x-worker-key: $WORKER_KEY" -H "Content-Type: application/json" \
-    ${2:+-d "$2"}
+    -H @- -H "Content-Type: application/json" \
+    ${2:+-d "$2"} <<<"x-worker-key: $WORKER_KEY"   # la llave por la entrada: los argumentos los ve todo el equipo
 }
 
 api() { # legacy: api <metodo> <ruta+query> [json] [prefer]
   local m="$1" r="$2" d="${3:-}" p="${4:-}"
   curl -sS -m 20 -X "$m" "$BUS_URL/rest/v1/$r" \
-    -H "apikey: $BUS_KEY" -H "Authorization: Bearer $BUS_KEY" \
-    -H "Content-Type: application/json" ${p:+-H "Prefer: $p"} ${d:+-d "$d"}
+    -H @- \
+    -H "Content-Type: application/json" ${p:+-H "Prefer: $p"} ${d:+-d "$d"} <<<"apikey: $BUS_KEY"$'\n'"Authorization: Bearer $BUS_KEY"
 }
 
 case "$CMD" in

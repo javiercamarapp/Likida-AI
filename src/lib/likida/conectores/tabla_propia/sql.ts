@@ -1,6 +1,8 @@
 import dns from 'node:dns';
+import type { EventEmitter } from 'node:events';
 import { isIP } from 'node:net';
 import { esIpPublica } from '@/lib/http/destino_publico';
+import { logger } from '@/lib/logger';
 import { ErrorTablaPropia } from './contrato';
 import type { Registro } from './filas';
 
@@ -38,6 +40,9 @@ export const TIMEOUT_SQL_MS = 20_000;
 /** Tope de bytes de datos (suma de los valores de texto) que una lectura puede traer: 32 MiB. */
 export const MAX_BYTES_SQL = 32 * 1024 * 1024;
 const LOTE_CURSOR = 1_000;
+/** Lo que el protocolo agrega por fila (longitudes de cada columna) y por respuesta, además de los datos. */
+const EXTRA_POR_FILA = 128;
+const EXTRA_POR_RESPUESTA = 64 * 1024;
 
 export type ColumnasPosicion = { unidad: string; lat: string; lon: string; fecha_hora: string; velocidad_kmh?: string; ignicion?: string; despacho?: string; fecha_recibida?: string; punto_interes?: string };
 export type ColumnasGeocerca = { codigo: string; nombre: string; lat_centro?: string; lon_centro?: string; radio_m?: string; poligono_wkt?: string; cliente?: string };
@@ -132,6 +137,8 @@ export interface ConexionSql {
   ssl: 'verificar' | 'sin_verificar';
   /** CA del cliente en PEM (una o varias): con ella el certificado del servidor se verifica contra ESA CA. */
   ca?: string;
+  /** Huellas SHA-256 (hex) admitidas del certificado del servidor. Con `sin_verificar` son lo único que prueba con quién hablamos. */
+  huellas?: readonly string[];
 }
 
 export interface EjecutorSql {
@@ -155,6 +162,15 @@ export function normalizarCaPem(texto: string): { ok: string } | { error: string
     salida.push(`-----BEGIN CERTIFICATE-----\n${(cuerpo.match(/.{1,64}/g) ?? []).join('\n')}\n-----END CERTIFICATE-----\n`);
   }
   return { ok: salida.join('') };
+}
+
+/** Huellas SHA-256 de certificado, como las muestra `openssl x509 -fingerprint -sha256` (con o sin «:»), hasta 5 separadas por coma. */
+export function normalizarHuellasCert(texto: string): { ok: string[] } | { error: string } {
+  const partes = texto.slice(0, 2_000).split(/[,\n]/).map((p) => p.replace(/^.*=/, '').replace(/[:\s]/g, '').toLowerCase()).filter((p) => p !== '');
+  if (partes.length === 0 || partes.length > 5 || !partes.every((p) => /^[0-9a-f]{64}$/.test(p))) {
+    return { error: 'sql_huella debe traer de 1 a 5 huellas SHA-256 del certificado del servidor (64 dígitos hexadecimales, con o sin «:»)' };
+  }
+  return { ok: partes };
 }
 
 /** El host se resuelve y se descarta si CUALQUIER dirección no es pública. Devuelve la IP ya validada para abrir el socket. */
@@ -182,7 +198,45 @@ type ClientePg = {
   query(text: string, values?: unknown[]): Promise<{ rows: Registro[] }>;
   end(): Promise<void>;
   on(ev: string, f: (e: unknown) => void): void;
+  /** La conexión interna del controlador (`pg` 8): de ahí se vigila el socket. */
+  connection?: EventEmitter & { stream: SocketVigilado };
 };
+type SocketVigilado = EventEmitter & { destroy(e?: Error): unknown; getPeerCertificate?(): { fingerprint256?: string } };
+
+/**
+ * LOS LÍMITES SE APLICAN EN EL CABLE. El cursor, el LIMIT y el `fetch` son peticiones: el servidor es de la flota y puede contestar
+ * lo que sea, y el controlador junta la respuesta COMPLETA antes de entregarla. Aquí se cuentan bytes y filas conforme llegan y se
+ * corta la conexión al pasarse; también se comprueba la huella del certificado antes de que viaje la contraseña.
+ */
+function vigilarConexion(cliente: ClientePg, conn: ConexionSql, maxBytes: number) {
+  const con = cliente.connection;
+  let bytes = 0; let filas = 0; let topeBytes = EXTRA_POR_RESPUESTA * 4; let corte: ErrorTablaPropia | null = null;
+  const cortar = (e: ErrorTablaPropia) => { if (!corte) { corte = e; con?.stream.destroy(e); } };
+  const excedido = () => new ErrorTablaPropia(`la lectura superó el tope de ${Math.round(maxBytes / 1024 / 1024)} MB de datos; acota la ventana, la vista o limite_filas`, 'formato');
+  if (con) {
+    // `sslconnect` = ya existe el socket TLS; el saludo todavía no termina.
+    con.on('sslconnect', () => {
+      const s = con.stream;
+      s.prependListener('data', (b: Uint8Array) => { bytes += b.length; if (bytes > topeBytes) cortar(excedido()); });
+      if (conn.huellas) {
+        s.prependListener('secureConnect', () => {
+          const h = (s.getPeerCertificate?.().fingerprint256 ?? '').replace(/:/g, '').toLowerCase();
+          if (!conn.huellas!.includes(h)) cortar(new ErrorTablaPropia(`la huella del certificado del servidor SQL no coincide con sql_huella (presentó ${h || 'ninguna'}); si cambió a propósito, actualízala; si no, puede haber alguien interpuesto`, 'credencial'));
+        });
+      }
+    });
+    con.prependListener('dataRow', () => { filas += 1; if (filas > LOTE_CURSOR) cortar(new ErrorTablaPropia('el servidor SQL entregó más filas de las pedidas; no se lee', 'formato')); });
+    if (conn.ssl === 'sin_verificar' && !conn.huellas) {
+      // Sin huella no se sabe quién contesta: nunca se le entrega la contraseña tal cual (SCRAM no la revela).
+      con.prependListener('authenticationCleartextPassword', () => cortar(new ErrorTablaPropia('el servidor SQL pidió la contraseña en claro y su certificado no está verificado: captura sql_huella o sql_ca', 'formato')));
+    }
+  }
+  return {
+    corte: () => corte,
+    /** Lo que puede pesar la SIGUIENTE respuesta, según lo que le queda a la lectura. */
+    permitir(datos: number) { filas = 0; topeBytes = bytes + datos + LOTE_CURSOR * EXTRA_POR_FILA + EXTRA_POR_RESPUESTA; },
+  };
+}
 
 const mensajeDe = (e: unknown): string => (typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : '');
 
@@ -247,6 +301,8 @@ export function crearEjecutorPg(conn: ConexionSql, deps: DepsEjecutorPg = {}): E
         options: '-c default_transaction_read_only=on',
       });
       cliente.on('error', () => { /* un error de socket tras cerrar no debe tumbar el proceso */ });
+      if (conn.ssl === 'sin_verificar' && !conn.huellas) logger.warn('tabla_propia.sql_sin_huella', {});
+      const vigia = vigilarConexion(cliente, conn, maxBytes);
       try {
         await cliente.connect();
         await cliente.query('begin');
@@ -259,6 +315,7 @@ export function crearEjecutorPg(conn: ConexionSql, deps: DepsEjecutorPg = {}): E
         const filas: Registro[] = [];
         let bytes = 0;
         for (;;) {
+          vigia.permitir(maxBytes - bytes);
           const lote = (await cliente.query(`fetch forward ${LOTE_CURSOR} from likida_lectura`)).rows;
           if (lote.length === 0) break;
           for (const f of lote) {
@@ -273,7 +330,7 @@ export function crearEjecutorPg(conn: ConexionSql, deps: DepsEjecutorPg = {}): E
         await cliente.query('rollback');
         return filas;
       } catch (e) {
-        throw e instanceof ErrorTablaPropia ? e : frasePorCodigo(e);
+        throw vigia.corte() ?? (e instanceof ErrorTablaPropia ? e : frasePorCodigo(e));
       } finally {
         await cliente.end().catch(() => undefined);
       }

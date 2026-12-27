@@ -52,7 +52,7 @@ import { mxn } from '@/lib/formato';
 import { correoDelUsuario } from '@/lib/likida/jornada/firma';
 import { datoInvalido } from '../errores';
 import { candidatosAnotados, type EstatusCfdi } from './bandeja';
-import { camposFiscalesDeXml, esFuncionAusente } from './liga_campos';
+import { camposFiscalesDeXml, esFuncionAusente, type CamposFiscales } from './liga_campos';
 
 /** Quién firma. El correo NO se recibe del navegador: se resuelve del uuid de
  *  la sesión (`correoDelUsuario`), porque una firma que el cliente puede
@@ -105,6 +105,8 @@ function explicarSinCampos(motivo: string | null): string {
     case 'folio_distinto': return 'el folio del XML no es el del comprobante';
     case 'nota_de_credito': return 'es una nota de crédito';
     case 'consolidado': return 'es un comprobante consolidado';
+    case 'tipo_no_ligable': return 'no es una factura';
+    case 'xml_no_confiable': return 'el XML guardado no coincide con lo que entregó el SAT';
     case 'total_ilegible': return 'el XML no trae un total legible';
     case 'sin_subtotal': return 'el XML no trae el subtotal';
     case 'total_no_coincide': return 'el total del XML no coincide con el monto del gasto';
@@ -146,12 +148,21 @@ interface CfdiActual {
   gastoId: string | null;
   candidatos: unknown;
   total: number | null;
+  rfcEmisor: string | null;
+  rfcReceptor: string | null;
+}
+
+/** ¿Los datos de un XML guardado son los que el SAT entregó de ese folio? Lo que el SAT no dejó anotado no se da por bueno. */
+function coincideConElSat(campos: CamposFiscales, c: CfdiActual): boolean {
+  const igual = (a: unknown, b: string | null) => b !== null && String(a ?? '').trim().toUpperCase() === b.trim().toUpperCase();
+  return igual(campos.rfc_emisor, c.rfcEmisor) && igual(campos.rfc_receptor, c.rfcReceptor)
+    && c.total !== null && Math.abs(Number(campos.total) - c.total) < 0.01;
 }
 
 async function leerCfdi(tenantId: string, cfdiId: string): Promise<CfdiActual | null> {
   const { data, error } = await acotada(supabaseAdmin()
     .from('sat_cfdi_descargado')
-    .select('id, cfdi_uuid, estatus, gasto_id, candidatos, total')
+    .select('id, cfdi_uuid, estatus, gasto_id, candidatos, total, rfc_emisor, rfc_receptor')
     .eq('tenant_id', tenantId)
     .eq('id', cfdiId)
     .maybeSingle(), 'sat_descarga.leer_cfdi');
@@ -166,6 +177,8 @@ async function leerCfdi(tenantId: string, cfdiId: string): Promise<CfdiActual | 
     gastoId: (data.gasto_id as string) || null,
     candidatos: data.candidatos ?? null,
     total: data.total === null || data.total === undefined ? null : Number(data.total),
+    rfcEmisor: (data.rfc_emisor as string | null | undefined) ?? null,
+    rfcReceptor: (data.rfc_receptor as string | null | undefined) ?? null,
   };
 }
 
@@ -314,13 +327,19 @@ export async function ligarComprobante(
   // campos fiscales en NULL, y se le dice al contralor.
   const { data: xmlFila } = await acotada(supabaseAdmin()
     .from('cfdi_xml')
-    .select('xml')
+    .select('xml, origen')
     .eq('tenant_id', tenantId)
     .eq('cfdi_uuid', cfdi.cfdiUuid)
     .maybeSingle(), 'sat_descarga.leer_xml_a_ligar');
   const xmlCrudo = typeof (xmlFila as { xml?: unknown } | null)?.xml === 'string'
     ? ((xmlFila as { xml: string }).xml) : null;
-  const { campos, motivo: motivoSinCampos } = camposFiscalesDeXml(xmlCrudo, cfdi.cfdiUuid);
+  const leidos = camposFiscalesDeXml(xmlCrudo, cfdi.cfdiUuid);
+  // F54: solo se copia del XML que bajó del SAT. De uno anterior a la 1065 no se sabe quién lo entregó: tiene que coincidir
+  // con lo que el SAT dejó anotado de ese folio.
+  const delSat = (xmlFila as { origen?: unknown } | null)?.origen === 'sat';
+  const confiable = leidos.campos === null || delSat || coincideConElSat(leidos.campos, cfdi);
+  const { campos, motivo: motivoSinCampos } = confiable ? leidos : { campos: null, motivo: 'xml_no_confiable' as const };
+  if (!confiable) logger.error('sat_descarga.xml_no_coincide_con_sat', { tenantId, cfdi: cfdiId });
 
   // A37-L-01: ligar marca el gasto «facturado y verificado» y la cuadratura lo
   // cuenta como deducible solo por tener folio. Una NOTA DE CRÉDITO (resta una
@@ -329,6 +348,12 @@ export async function ligarComprobante(
   // a la liga «de siempre» y dejaban el gasto deducible; ahora se rechazan
   // ANTES del RPC (nada se escribe). El mismo RFC que la 0858 compara, pero
   // aquí es compuerta y no solo «no copiar campos».
+  if (motivoSinCampos === 'tipo_no_ligable') {
+    return {
+      ok: false, motivo: 'cfdi_no_ligable',
+      mensaje: 'Ese comprobante no es una factura (es un complemento de pago, un traslado o una nómina): no respalda un gasto. No se ligó.',
+    };
+  }
   if (motivoSinCampos === 'nota_de_credito' || motivoSinCampos === 'consolidado') {
     return {
       ok: false, motivo: 'cfdi_no_ligable',
@@ -338,7 +363,7 @@ export async function ligarComprobante(
     };
   }
   const rfcGasto = String((gasto as { rfc_emisor?: unknown }).rfc_emisor ?? '').trim().toUpperCase();
-  const rfcXml = typeof campos?.rfc_emisor === 'string' ? campos.rfc_emisor.trim().toUpperCase() : '';
+  const rfcXml = (typeof campos?.rfc_emisor === 'string' ? campos.rfc_emisor : cfdi.rfcEmisor ?? '').trim().toUpperCase();
   if (rfcGasto !== '' && rfcXml !== '' && rfcGasto !== rfcXml) {
     return {
       ok: false, motivo: 'cfdi_no_ligable',

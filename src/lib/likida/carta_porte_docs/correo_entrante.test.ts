@@ -238,10 +238,25 @@ describe('atenderCorreoCartaPorte', () => {
     expect((await atenderCorreoCartaPorte(TOKEN_A, { ...base, text: correoTexto() }, deps())).status).toBe(503);
   });
 
+  const AUTENTICADO = { leerCuerpo: async () => ({ ok: true as const, text: '', html: '', authentication: { spf: 'pass', dkim: 'pass', dmarc: 'pass' } }) };
+  it.each([
+    ['dmarc fail', { ok: true as const, text: '', html: '', authentication: { spf: 'fail', dkim: 'fail', dmarc: 'fail' } }, 'rechazado'],
+    ['sin política DMARC', { ok: true as const, text: '', html: '', authentication: { spf: 'pass', dkim: 'pass', dmarc: 'gray' } }, 'sin_informacion'],
+    ['el proveedor no contestó', { ok: false as const }, 'sin_informacion'],
+  ])('F85: una dirección de la lista sin autenticar (%s) entra a revisión, sin darse por reconocida', async (_, lectura, dicho) => {
+    await repo.configurarBuzon(A, { remitentesPermitidos: ['cliente.example'] });
+    const r = await atenderCorreoCartaPorte(TOKEN_A, { ...base, attachments: [{ id: 'a1', filename: 'a.pdf' }] }, deps({ a1: await pdfBoreal() }, { leerCuerpo: async () => lectura }));
+    expect(r).toMatchObject({ status: 200, cuerpo: { recibidos: 1 } });
+    const [d] = [...estado.docs.values()];
+    expect(d.remitenteReconocido).toBe(false);
+    expect(d.validacion?.hallazgos.find((h) => h.codigo === 'remitente_no_reconocido')?.mensaje).toMatch(/sin verificar[\s\S]*«Asignar cliente»/i);
+    expect(estado.eventos.find((e) => e.documentoId === d.id && e.tipo === 'recibido')?.detalle).toMatchObject({ autenticacion_remitente: dicho });
+  });
+
   it('el remitente fuera de la lista del buzón entra IGUAL, marcado para revisión', async () => {
     await repo.configurarBuzon(A, { remitentesPermitidos: ['cliente.example'] });
-    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-ok', attachments: [{ id: 'a1', filename: 'a.pdf' }] }, deps({ a1: await pdfBoreal() }));
-    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-x', from: 'x@falso.test', attachments: [{ id: 'a2', filename: 'b.xlsx' }] }, deps({ a2: excelAtlas() }));
+    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-ok', attachments: [{ id: 'a1', filename: 'a.pdf' }] }, deps({ a1: await pdfBoreal() }, AUTENTICADO));
+    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-x', from: 'x@falso.test', attachments: [{ id: 'a2', filename: 'b.xlsx' }] }, deps({ a2: excelAtlas() }, AUTENTICADO));
     const docs = [...estado.docs.values()];
     expect(docs.find((d) => d.formato === 'pdf_texto')!.remitenteReconocido).toBe(true);
     const ajeno = docs.find((d) => d.formato === 'excel')!;
@@ -307,12 +322,13 @@ describe('el cuerpo se pide a Resend cuando el webhook trae solo metadatos', () 
     expect(await atenderCorreoCartaPorte(TOKEN_A, base, deps({}, { leerCuerpo: con({ ok: true, text: 'Gracias.', html: '' }) }))).toMatchObject({ status: 200, cuerpo: { ignorado: 'sin_contenido' } });
   });
 
-  it('con un documento adjunto no se consulta; con puras imágenes incrustadas de la firma, sí', async () => {
+  it('con un documento adjunto el cuerpo no se lee (la consulta es solo por la autenticación); con puras imágenes incrustadas de la firma, sí', async () => {
     const leerCuerpo = con({ ok: true, text: correoTexto(), html: '' });
     await atenderCorreoCartaPorte(TOKEN_A, { ...base, attachments: [{ id: 'a1', filename: 'plan.xlsx', content_disposition: 'attachment' }] }, deps({ a1: excelAtlas() }, { leerCuerpo }));
-    expect(leerCuerpo).not.toHaveBeenCalled();
-    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-10', attachments: [{ id: 'l1', filename: 'logo.png', content_type: 'image/png', content_disposition: 'inline' }] }, deps({ l1: 'permanente' }, { leerCuerpo }));
     expect(leerCuerpo).toHaveBeenCalledTimes(1);
+    expect([...estado.docs.values()].map((d) => d.formato)).toEqual(['excel']);
+    await atenderCorreoCartaPorte(TOKEN_A, { ...base, emailId: 'em-10', attachments: [{ id: 'l1', filename: 'logo.png', content_type: 'image/png', content_disposition: 'inline' }] }, deps({ l1: 'permanente' }, { leerCuerpo }));
+    expect(leerCuerpo).toHaveBeenCalledTimes(2);
     expect([...estado.docs.values()].map((d) => d.formato).sort()).toEqual(['correo', 'excel']);
   });
 

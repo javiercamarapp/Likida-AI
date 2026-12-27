@@ -18,7 +18,7 @@ import { recortarEstadoAlPortal } from '../facturacion/vinculo_senales';
 //      con un CÓDIGO DE UN SOLO USO (80 bits; se muestra una vez; en la base solo vive
 //      su SHA-256) que caduca en 15 min.
 //   2. En la máquina CON PANTALLA del contralor se corre
-//      `npx tsx scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX`. El script no
+//      `node scripts/correr-ts.mjs scripts/vincular-portal.mjs --codigo XXXX-XXXX-XXXX-XXXX`. El script no
 //      lleva llaves de Likida: presenta el código por HTTPS (`/api/vinculacion-portal`).
 //   3. `reclamarVinculacion` consume el código (atómico en la base: una sola máquina lo
 //      gana) y devuelve QUÉ portal abrir. El script abre un Chromium VISIBLE; la persona
@@ -141,7 +141,7 @@ export async function iniciarVinculacion(
   await deps.salidas.bitacora(a.tenantId, { id: a.userId }, 'autofactura.vinculacion_iniciada', a.comercio, { solicitud: r.id });
   return {
     ok: true, codigo, expiraEn, comercio: a.comercio, nombre: ficha.nombre,
-    comando: `npx tsx scripts/vincular-portal.mjs --codigo ${codigo}`,
+    comando: `node scripts/correr-ts.mjs scripts/vincular-portal.mjs --codigo ${codigo}`,
   };
 }
 

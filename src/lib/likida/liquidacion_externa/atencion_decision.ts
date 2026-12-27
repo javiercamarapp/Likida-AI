@@ -4,7 +4,8 @@
 // Tres decisiones, desde el detalle de la bandeja:
 //   · LIBERAR Y ENVIAR. Retenida ⇒ `liberarEnvio` (crea las entregas `manual`; la de RH entra al lote de su flota, y el correo dice
 //     «liberada tras revisión»). Extraordinaria no retenida ⇒ queda revisada y su envío sigue su curso (no había nada detenido).
-//     Una excepción sin desglose NO se libera: no hay desglose que enviar; se corrige en el origen.
+//     Una excepción sin desglose NO se libera: no hay desglose que enviar; se corrige en el origen. Salvo el cambio de correo retenido
+//     (`cambio_correo.ts`): liberarlo es APROBARLO, y solo puede quien administra (`puedeAdministrar`).
 //   · DEJAR PENDIENTE, con nota obligatoria.
 //   · DESCARTAR, con motivo obligatorio: cierra las excepciones abiertas de la bitácora, pasa a `omitida` lo que siguiera en cola
 //     (`pendiente`) y no vuelve a aparecer como «sin revisar».
@@ -15,23 +16,24 @@
 // fecha y nota; la de una excepción, en su `detalle.decisiones`.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { puedeDecidirAtencion } from '@/lib/auth/permisos';
+import { puedeAdministrar, puedeDecidirAtencion } from '@/lib/auth/permisos';
 import type { LiquidacionExterna, TipoEvento } from './repo';
 import type { Desglose, Excepcion } from './repo_correo';
 import type { ResultadoLiberar } from './liberar_envio';
 import {
   ACCION_EVENTO, ACCIONES_DECISION, ACCION_MARCA_EXTRAORDINARIA, decisionDeEvento, decisionesDeExcepcion, esEstadoFinal, estadoDeDecisiones,
-  esExcepcionSinDesglose, liberablesSinRegla, TIPO_SIN_DATO, TOPE_LIBERAR_EN_BLOQUE, type AccionDecision, type DecisionRegistrada, type ItemAtencion,
+  esCambioDeCorreo, esCorreoReemplazado, esExcepcionSinDesglose, liberablesSinRegla, TIPO_SIN_DATO, TOPE_LIBERAR_EN_BLOQUE, type AccionDecision, type DecisionRegistrada, type ItemAtencion,
 } from './atencion';
+import { sinCorreoPropuesto } from './cambio_correo';
 
 export type ObjetivoAtencion = { tipo: 'liquidacion'; id: string } | { tipo: 'excepcion'; id: number };
 
 export type MotivoRechazoDecision =
-  | 'sin_permiso' | 'nota_obligatoria' | 'no_encontrada' | 'ya_decidida' | 'no_aplica' | 'no_disponible' | 'conflicto'
+  | 'sin_permiso' | 'correo_no_disponible' | 'nota_obligatoria' | 'no_encontrada' | 'ya_decidida' | 'no_aplica' | 'no_disponible' | 'conflicto'
   | Extract<ResultadoLiberar, { estado: 'rechazado' }>['motivo'];
 
 export type ResultadoDecision =
-  | { estado: 'ok'; accion: AccionDecision }
+  | { estado: 'ok'; accion: AccionDecision; /** Se aprobó un cambio de correo, no un envío. */ correo?: true }
   | { estado: 'rechazado'; motivo: MotivoRechazoDecision };
 
 export const NOTA_MAXIMA = 500;
@@ -56,6 +58,10 @@ export interface DependenciasDecision {
   tomarDecisionFinal?: (tenantId: string, id: string, accion: 'liberar' | 'descartar', ahora: Date) => Promise<boolean | null>;
   /** N7: la suelta si la acción tomada no se completó. */
   soltarDecisionFinal?: (tenantId: string, id: string, accion: 'liberar' | 'descartar') => Promise<void>;
+  /** ¿El correo propuesto se puede usar? `false` = ya es de otro operador o ya rebotó. Lanza si no se pudo leer. */
+  correoDisponible?: (tenantId: string, operadorId: string, correo: string) => Promise<boolean>;
+  guardarCorreo?: (tenantId: string, operadorId: string, correo: string) => Promise<void>;
+  auditar?: (tenantId: string, operadorId: string, accion: string, detalle: Record<string, unknown>) => Promise<unknown>;
   ahora: () => Date;
 }
 
@@ -81,6 +87,12 @@ export async function dependenciasDecisionPorOmision(): Promise<DependenciasDeci
     },
     tomarDecisionFinal: rc.tomarDecisionFinal,
     soltarDecisionFinal: rc.soltarDecisionFinal,
+    correoDisponible: async (t, operadorId, correo) => {
+      const [duenos, rebotados] = await Promise.all([repo.leerOperadoresConCorreo(t, 'correo', [correo]), repo.correosRebotados(t, [correo])]);
+      return rebotados.length === 0 && !duenos.some((o) => o.id !== operadorId);
+    },
+    guardarCorreo: (t, operadorId, correo) => rc.guardarContactoOperador(t, operadorId, { correo }),
+    auditar: rc.auditarCorreoOperador,
     ahora: () => new Date(),
   };
 }
@@ -163,12 +175,38 @@ async function decidirExcepcion(
   const x = await deps.leerExcepcion(tenantId, id);
   if (!x || !esExcepcionSinDesglose(x)) return rechazo('no_encontrada');
   if (x.resueltaEn !== null || esEstadoFinal(estadoDeDecisiones(decisionesDeExcepcion(x.detalle)))) return rechazo('ya_decidida');
+  if (esCambioDeCorreo(x)) return decidirCambioDeCorreo(tenantId, x, accion, actor, nota, deps);
   // Sin desglose no hay nada que enviar: se corrige en el sistema de origen y vuelve a llegar.
-  if (accion === 'liberar') return rechazo('no_aplica');
+  // El aviso de correo reemplazado tampoco envía nada: «liberar» es darlo por visto.
+  const visto = accion === 'liberar' && esCorreoReemplazado(x);
+  if (accion === 'liberar' && !visto) return rechazo('no_aplica');
   const decision = { accion, actor: actor.userId, rol: actor.rol, nota, en: deps.ahora().toISOString() };
-  const ok = await deps.anotarDecisionExcepcion(tenantId, x, decision, accion === 'descartar', deps.ahora());
+  const ok = await deps.anotarDecisionExcepcion(tenantId, x, decision, visto || accion === 'descartar', deps.ahora());
   if (ok && accion === 'descartar' && x.tipo === 'correccion_pendiente' && deps.borrarPropuesta) await deps.borrarPropuesta(tenantId, x.claveExterna, deps.ahora());
   return ok ? { estado: 'ok', accion } : rechazo('conflicto');
+}
+
+/** Aprobar guarda el correo que se vio en pantalla; descartar deja el registrado. Las dos borran el propuesto de la excepción. */
+async function decidirCambioDeCorreo(
+  tenantId: string, x: Excepcion, accion: AccionDecision, actor: { userId: string; rol: string }, nota: string | null, deps: DependenciasDecision,
+): Promise<ResultadoDecision> {
+  const ahora = deps.ahora();
+  const decision = { accion, actor: actor.userId, rol: actor.rol, nota, en: ahora.toISOString() };
+  if (accion === 'pendiente') return (await deps.anotarDecisionExcepcion(tenantId, x, decision, false, ahora)) ? { estado: 'ok', accion } : rechazo('conflicto');
+  if (!puedeAdministrar(actor.rol)) return rechazo('sin_permiso');
+  const operadorId = typeof x.detalle.operadorId === 'string' ? x.detalle.operadorId : '';
+  const correo = typeof x.detalle.correoPropuesto === 'string' ? x.detalle.correoPropuesto : '';
+  if (accion === 'liberar') {
+    if (!operadorId || !correo || !deps.correoDisponible || !deps.guardarCorreo) return rechazo('no_aplica');
+    if (!(await deps.correoDisponible(tenantId, operadorId, correo))) return rechazo('correo_no_disponible');
+  }
+  // La decisión se toma primero (condicionada a que siga abierta e igual): dos personas no se pisan. Si guardar fallara, el siguiente
+  // envío del origen vuelve a proponer el cambio.
+  if (!(await deps.anotarDecisionExcepcion(tenantId, sinCorreoPropuesto(x), decision, true, ahora))) return rechazo('conflicto');
+  if (accion === 'liberar') await deps.guardarCorreo!(tenantId, operadorId, correo);
+  await deps.auditar?.(tenantId, operadorId, accion === 'liberar' ? 'operador.cambio_correo_aprobado' : 'operador.cambio_correo_descartado',
+    { excepcion: x.id, actor: actor.userId, rol: actor.rol });
+  return { estado: 'ok', accion, ...(accion === 'liberar' ? { correo: true as const } : {}) };
 }
 
 export type ResultadoBloque =

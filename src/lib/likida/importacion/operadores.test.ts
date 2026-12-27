@@ -6,13 +6,16 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { crearBaseEnMemoria } from '@/lib/pruebas/tablas_en_memoria.fixture';
 
 type Op = [string, unknown[]];
 type Resolver = (tabla: string, ops: Op[]) => unknown;
 let resolver: Resolver = () => ({ data: null, error: null });
 const from = vi.fn();
+/** Lo que la base dice que ya se negó con esta flota (1049). */
+let rechazados: string[] = [];
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => ({ from: (t: string) => from(t) }),
+  supabaseAdmin: () => ({ rpc: async () => ({ data: rechazados, error: null }), from: (t: string) => from(t) }),
 }));
 const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock('@/lib/logger', () => ({ logger }));
@@ -24,7 +27,7 @@ vi.mock('../terminales', () => ({ resolverTerminalDeFlota: async (_t: string, id
 function cadena(tabla: string) {
   const ops: Op[] = [];
   const nodo: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'in', 'order', 'range', 'limit', 'insert', 'upsert', 'update', 'maybeSingle', 'single']) {
+  for (const m of ['select', 'eq', 'is', 'in', 'not', 'order', 'range', 'limit', 'insert', 'upsert', 'update', 'maybeSingle', 'single']) {
     nodo[m] = (...a: unknown[]) => { ops.push([m, a]); return nodo; };
   }
   nodo.then = (r: (v: unknown) => unknown, j?: (e: unknown) => unknown) => Promise.resolve().then(() => resolver(tabla, ops)).then(r, j);
@@ -114,6 +117,11 @@ const tres = interpretarFilasOperadores([
   ['Ana Torres', '5512345670', 'E-3', '', '', '', ''],
 ]).filas;
 
+/** La lectura previa (vigentes, `in telefono`) se distingue de la de números por confirmar y del conteo. */
+const esVigentes = (ops: Op[]) => ops.some(([m, a]) => m === 'in' && a[0] === 'telefono');
+/** El número que lleva una fila insertada: por confirmar (1049) o directo. */
+const numeroDe = (f: Record<string, unknown>) => f.telefono_pendiente ?? f.telefono;
+
 describe('importarOperadores', () => {
   it('3 filas, 1 teléfono que ya está en la flota: 2 creados, 1 «ya estaba» con nombre, y UNA línea de bitácora con los ids', async () => {
     let insertadas: Array<Record<string, unknown>> = [];
@@ -124,6 +132,7 @@ describe('importarOperadores', () => {
         insertadas = ins[1][0] as Array<Record<string, unknown>>;
         return { data: insertadas.map((f, i) => ({ id: `o-${i}`, telefono: f.telefono })), error: null };
       }
+      if (!esVigentes(ops)) return { data: [], count: 0, error: null };
       // La lectura de existentes: Pedro ya está en ESTA flota, activo.
       return { data: [{ id: 'o-viejo', tenant_id: 't-1', nombre: 'Pedro L.', telefono: '525512345679', activo: true }], error: null };
     };
@@ -135,7 +144,11 @@ describe('importarOperadores', () => {
     expect(r.avisoPendiente).toBe(2);
     // Lo que se escribió es lo que se dijo: el tenant va en cada fila.
     expect(insertadas.every((f) => f.tenant_id === 't-1')).toBe(true);
-    expect(insertadas.map((f) => f.telefono)).toEqual(['525512345678', '525512345670']);
+    expect(insertadas.map(numeroDe)).toEqual(['525512345678', '525512345670']);
+    // 1049: ninguno identifica todavía; llevan el marcador hasta que su titular confirme. El acuse enseña el número, no el marcador.
+    expect(insertadas.every((f) => /^sin-tel:/.test(String(f.telefono)))).toBe(true);
+    expect(r.creados.map((c) => c.telefono)).toEqual(['525512345678', '525512345670']);
+    expect(r.porConfirmar).toBe(2);
     expect(anotarBitacora).toHaveBeenCalledTimes(1);
     expect(anotarBitacora.mock.calls[0][0]).toMatchObject({
       tenantId: 't-1', accion: 'operador.importados', actor: { id: 'u-1' },
@@ -143,29 +156,30 @@ describe('importarOperadores', () => {
     });
   });
 
-  it('un teléfono ACTIVO en otra flota es un ERROR por fila (no se cruza dinero), y uno de baja en la propia pide reactivar', async () => {
+  // 1049: antes «activo en otra flota» era un error por fila, y ese error contaba dónde trabaja la gente. Ya no se consulta ni se dice.
+  it('la lectura previa va anclada a la flota; uno de baja en la propia pide reactivar', async () => {
+    const lecturas: Op[][] = [];
     resolver = (tabla, ops) => {
-      if (tabla !== 'operador') return { data: null, error: null };
       const ins = ops.find(([m]) => m === 'insert');
       if (ins) return { data: (ins[1][0] as Array<Record<string, unknown>>).map((f, i) => ({ id: `o-${i}`, telefono: f.telefono })), error: null };
-      return { data: [
-        { id: 'x', tenant_id: 'OTRA', nombre: 'Juan Ajeno', telefono: '5215512345678', activo: true },
-        { id: 'y', tenant_id: 't-1', nombre: 'Pedro Baja', telefono: '525512345679', activo: false },
-      ], error: null };
+      if (tabla === 'operador' || tabla === 'app_user') lecturas.push(ops);
+      return tabla === 'operador' && esVigentes(ops)
+        ? { data: [{ id: 'y', nombre: 'Pedro Baja', telefono: '525512345679', activo: false }], error: null }
+        : { data: [], count: 0, error: null };
     };
     const r = await importarOperadores('t-1', tres, { origen: 'api' });
-    expect(r.creados.map((c) => c.fila)).toEqual([4]);
-    expect(r.errores.map((e) => e.fila)).toEqual([2, 3]);
-    expect(r.errores[0].motivo).toMatch(/no se puede registrar en tu flota/);
-    expect(r.errores[0].motivo).not.toMatch(/otra flota|Ajeno/i); // A37-L-seguridad-tenant-02
-    expect(r.errores[1].motivo).toMatch(/Pedro Baja.*reactívalo/);
+    expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
+    expect(r.errores.map((e) => e.fila)).toEqual([3]);
+    expect(r.errores[0].motivo).toMatch(/Pedro Baja.*reactívalo/);
+    expect(lecturas.length).toBeGreaterThan(0);
+    expect(lecturas.every((ops) => ops.some(([m, a]) => m === 'eq' && a[0] === 'tenant_id' && a[1] === 't-1'))).toBe(true);
   });
 
   it('el MISMO archivo dos veces no duplica: la segunda corrida reporta todo como «ya estaba» y no inserta', async () => {
     const inserts: number[] = [];
     resolver = (tabla, ops) => {
       if (ops.some(([m]) => m === 'insert')) { inserts.push(1); return { data: [], error: null }; }
-      if (tabla !== 'operador') return { data: null, error: null };
+      if (tabla !== 'operador' || !esVigentes(ops)) return { data: [], count: 0, error: null };
       return { data: tres.map((f) => ({ id: `o-${f.fila}`, tenant_id: 't-1', nombre: f.nombre, telefono: f.telefono, activo: true })), error: null };
     };
     const r = await importarOperadores('t-1', tres, { origen: 'panel' });
@@ -180,7 +194,7 @@ describe('importarOperadores', () => {
     const r = await importarOperadores('t-1', tres, { origen: 'panel' });
     expect(r.error).toMatch(/no importé nada/);
     expect(r.creados).toEqual([]);
-    expect(from.mock.calls.filter(([t]) => t === 'operador')).toHaveLength(1);
+    expect(logger.info).not.toHaveBeenCalledWith('importar_operadores.creados', expect.anything());
   });
 
   it('la carrera: la tanda choca contra el unique, se reintenta fila por fila y el perdedor dice «ya estaba», no «creados: 3»', async () => {
@@ -190,20 +204,19 @@ describe('importarOperadores', () => {
       const ins = ops.find(([m]) => m === 'insert');
       if (!ins) {
         // Primera lectura: nada. Después del choque, la búsqueda del que ganó.
-        const porTenant = ops.some(([m, a]) => m === 'eq' && a[0] === 'tenant_id');
-        return porTenant
+        return tandaIntentada
           ? { data: [{ id: 'o-gano', nombre: 'Pedro Rápido', numero_empleado: null, activo: true }], error: null }
           : { data: [], error: null };
       }
       const filas = ins[1][0];
       if (Array.isArray(filas)) {
         tandaIntentada = true;
-        return { data: null, error: { message: 'duplicate key value violates unique constraint "uq_operador_tenant_telefono_norm"' } };
+        return { data: null, error: { message: 'duplicate key value violates unique constraint "uq_operador_tenant_telefono_pendiente"' } };
       }
       const f = filas as Record<string, unknown>;
-      return f.telefono === '525512345679'
+      return numeroDe(f) === '525512345679'
         ? { data: null, error: { message: 'duplicate key value violates unique constraint "uq_operador_telefono_activo"' } }
-        : { data: { id: `o-${f.telefono}` }, error: null };
+        : { data: { id: `o-${numeroDe(f)}` }, error: null };
     };
     const r = await importarOperadores('t-1', tres, { origen: 'panel' });
     expect(tandaIntentada).toBe(true);
@@ -216,23 +229,21 @@ describe('importarOperadores', () => {
     resolver = (tabla, ops) => {
       if (tabla !== 'operador') return { data: null, error: null };
       const ins = ops.find(([m]) => m === 'insert');
-      if (!ins) return { data: [], error: null };
+      if (!ins) return { data: [], count: 0, error: null };
       const filas = ins[1][0];
       if (Array.isArray(filas)) {
         tandaIntentada = true;
         return { data: null, error: { message: 'duplicate key value violates unique constraint "telefono_identidad_unica": ese teléfono ya identifica a otra cuenta o contacto en Likida y no puede usarse aquí' } };
       }
       const f = filas as Record<string, unknown>;
-      return f.telefono === '525512345679'
+      return numeroDe(f) === '525512345679'
         ? { data: null, error: { message: 'duplicate key value violates unique constraint "telefono_identidad_unica": ese teléfono ya identifica a otra cuenta o contacto en Likida y no puede usarse aquí' } }
-        : { data: { id: `o-${f.telefono}` }, error: null };
+        : { data: { id: `o-${numeroDe(f)}` }, error: null };
     };
     const r = await importarOperadores('t-1', tres, { origen: 'panel' });
     expect(tandaIntentada).toBe(true);
     expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
-    // F30 (escaneo 2-dic): el choque que salta en el insert dice LO MISMO que la lectura previa para el chofer de otra flota; antes decía
-    // «ya está registrado (en otra flota o dado de baja)» y delataba que el dueño era una cuenta de oficina o un contacto del Vigía.
-    expect(r.errores).toEqual([{ fila: 3, motivo: expect.stringMatching(/^ese teléfono no se puede registrar en tu flota/) }]);
+    expect(r.errores).toEqual([{ fila: 3, motivo: expect.any(String) }]);
     expect(r.errores[0].motivo).not.toMatch(/otra flota|dado de baja|ya está registrado/i);
   });
 
@@ -267,97 +278,60 @@ describe('importarOperadores', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// F30 (escaneo 2-dic): el alta masiva y el alta unitaria clasifican igual un número y no delatan QUIÉN lo tiene en otra flota.
+// F9/F29: un número con dueño en otra flota (chofer, oficina o contacto) y uno libre dan EXACTAMENTE el mismo resultado. Sustituye a las
+// pruebas de F30, que fijaban un rechazo con texto neutro: neutro o no, el rechazo mismo era la respuesta.
 // ═══════════════════════════════════════════════════════════════════════════
-describe('importarOperadores — teléfonos con dueño en OFICINA o Vigía de otra flota (F30)', () => {
-  /** Arma el resolvedor: lo que contestan `operador`, `app_user` y `vigia_contacto` a la lectura previa, y qué pasa al insertar. */
-  function baseCon(opts: {
-    operadores?: Array<Record<string, unknown>>;
-    cuentas?: Array<Record<string, unknown>>;
-    contactos?: Array<Record<string, unknown>>;
-    errorEn?: string;
-  }) {
-    const visto = { inserciones: 0, insertadas: [] as Array<Record<string, unknown>>, opsVigia: [] as Op[] };
-    resolver = (tabla, ops) => {
-      if (opts.errorEn === tabla) return { data: null, error: { message: `${tabla} caída` } };
-      const ins = ops.find(([m]) => m === 'insert');
-      if (tabla === 'operador' && ins) {
-        visto.inserciones++;
-        visto.insertadas = ins[1][0] as Array<Record<string, unknown>>;
-        return { data: visto.insertadas.map((f, i) => ({ id: `o-${i}`, telefono: f.telefono })), error: null };
-      }
-      if (tabla === 'operador') return { data: opts.operadores ?? [], error: null };
-      if (tabla === 'app_user') return { data: opts.cuentas ?? [], error: null };
-      if (tabla === 'vigia_contacto') { visto.opsVigia = ops; return { data: opts.contactos ?? [], error: null }; }
-      return { data: null, error: null };
-    };
-    return visto;
+describe('importarOperadores: el resultado no depende de otras flotas', () => {
+  const T1 = '11111111-1111-4111-8111-111111111111';
+  const AJENA = '22222222-2222-4222-8222-222222222222';
+  async function con(tablas: Record<string, Array<Record<string, unknown>>>) {
+    const base = crearBaseEnMemoria({ operador: [], app_user: [], vigia_contacto: [], ...tablas }, [], { operador: { activo: true } });
+    from.mockImplementation((t: string) => base.cliente.from(t));
+    const { planificarOperadores } = await import('./operadores');
+    const plan = await planificarOperadores(T1, tres);
+    const r = await importarOperadores(T1, tres, { origen: 'api' });
+    return { base, plan, r };
   }
 
-  it('una cuenta de oficina de OTRA flota se rechaza en la lectura previa, con el MISMO texto que un chofer ajeno, y NO tumba la tanda', async () => {
-    const visto = baseCon({
-      cuentas: [{ tenant_id: 'OTRA', telefono: '525512345679', activo: true }],                                    // fila 3: oficina ajena
-      operadores: [{ id: 'x', tenant_id: 'OTRA', nombre: 'Juan Ajeno', telefono: '5215512345670', activo: true }], // fila 4: chofer ajeno
+  it('vista previa e importación son iguales con y sin dueño ajeno', async () => {
+    const libre = await con({});
+    const ajeno = await con({
+      app_user: [{ id: 'u', tenant_id: AJENA, telefono: '525512345678', activo: true }],
+      vigia_contacto: [{ id: 'c', tenant_id: AJENA, telefono: '525512345679', estado: 'activo' }],
+      operador: [{ id: 'x', tenant_id: AJENA, nombre: 'Juan Ajeno', telefono: '525512345670', activo: true }],
     });
-    const r = await importarOperadores('t-1', tres, { origen: 'api' });
-    expect(r.creados.map((c) => c.fila)).toEqual([2]);
-    expect(visto.inserciones).toBe(1);                                                                              // una tanda: no rebotó ni se reintentó fila por fila
-    expect(visto.insertadas.map((f) => f.telefono)).toEqual(['525512345678']);
-    expect(r.errores.map((e) => e.fila)).toEqual([3, 4]);
-    expect(r.errores[0].motivo).toBe(r.errores[1].motivo);                                                          // oficina y chofer: indistinguibles
-    expect(r.errores[0].motivo).toMatch(/^ese teléfono no se puede registrar en tu flota/);
-    expect(r.errores[0].motivo).not.toMatch(/otra flota|oficina|vig[ií]a|baja/i);
+    expect(ajeno.plan).toEqual(libre.plan);
+    expect(ajeno.r.creados.map((c) => [c.fila, c.telefono])).toEqual(libre.r.creados.map((c) => [c.fila, c.telefono]));
+    expect(ajeno.r.errores).toEqual([]);
+    // El de la otra flota sigue intacto: importar no le quita el número a nadie.
+    expect(ajeno.base.tabla('operador').find((o) => o.id === 'x')).toMatchObject({ telefono: '525512345670', activo: true });
   });
 
-  it('un contacto del Vigía ACTIVO de otra flota también (y a la base solo se le piden los activos)', async () => {
-    const visto = baseCon({ contactos: [{ tenant_id: 'OTRA', telefono: '525512345679' }] });
-    const r = await importarOperadores('t-1', tres, { origen: 'api' });
-    expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
-    expect(r.errores).toEqual([{ fila: 3, motivo: expect.stringMatching(/^ese teléfono no se puede registrar en tu flota/) }]);
-    expect(visto.opsVigia.some(([m, a]) => m === 'eq' && a[0] === 'estado' && a[1] === 'activo')).toBe(true);
+  it('el número de la oficina PROPIA entra directo (el dueño que maneja), sin esperar confirmación', async () => {
+    const { base, r } = await con({ app_user: [{ id: 'u', tenant_id: T1, telefono: '+5215512345678', activo: true }] });
+    expect(r.porConfirmar).toBe(2);
+    expect(base.tabla('operador').filter((o) => o.telefono === '525512345678')).toHaveLength(1);
   });
 
-  it('el número que la oficina guardó con el 1 de Telmex o con «+» no se cuela: se casa por las variantes que la base encontró', async () => {
-    baseCon({ cuentas: [{ tenant_id: 'OTRA', telefono: '+5215512345679', activo: true }] });
-    const r = await importarOperadores('t-1', tres, { origen: 'panel' });
-    expect(r.errores.map((e) => e.fila)).toEqual([3]);
-    expect(r.creados.map((c) => c.fila)).toEqual([2, 4]);
+  it('un número que su titular rechazó hace poco no se vuelve a pedir', async () => {
+    const { r } = await con({ operador: [{ id: 'z', tenant_id: T1, nombre: 'Ana', telefono: 'sin-tel:aaaaaaaaaaaaaaaaaaaa', telefono_pendiente: '525512345678', telefono_pendiente_en: new Date().toISOString(), telefono_rechazado_en: new Date().toISOString(), activo: true }] });
+    expect(r.errores).toEqual([{ fila: 2, motivo: expect.stringMatching(/no reconoce el registro/) }]);
   });
 
-  it('lo de la PROPIA flota no estorba (el guardián permite oficina y chofer con el mismo número dentro de una flota) ni lo que la base no cuenta como identidad', async () => {
-    const visto = baseCon({
-      cuentas: [
-        { tenant_id: 't-1', telefono: '525512345678', activo: true },   // oficina PROPIA: permitido
-        { tenant_id: 'OTRA', telefono: '525512345679', activo: false }, // cuenta ajena dada de baja: no es identidad
-        { tenant_id: null, telefono: '525512345670', activo: true },    // superadmin/vendedor de Likida, sin flota: no es identidad
-      ],
-    });
-    const r = await importarOperadores('t-1', tres, { origen: 'api' });
-    expect(r.errores).toEqual([]);
-    expect(r.creados.map((c) => c.fila)).toEqual([2, 3, 4]);
-    expect(visto.insertadas).toHaveLength(3);
+  it('el rechazo se respeta aunque ninguna ficha lo diga ya, y solo detiene esa fila', async () => {
+    rechazados = ['525512345678'];
+    const { base, plan, r } = await con({}).finally(() => { rechazados = []; });
+    expect(plan.errores).toEqual([{ fila: 2, motivo: expect.stringMatching(/no reconoce el registro/) }]);
+    expect(r.errores).toEqual(plan.errores);
+    expect(r.creados).toHaveLength(2);
+    expect(base.tabla('operador').some((o) => o.telefono_pendiente === '525512345678')).toBe(false);
   });
 
-  it('si NO se pudo leer la oficina o el Vigía, no importa NADA y lo dice (fallar cerrado, como con los operadores)', async () => {
-    for (const tabla of ['app_user', 'vigia_contacto']) {
-      const visto = baseCon({ errorEn: tabla });
-      const r = await importarOperadores('t-1', tres, { origen: 'panel' });
-      expect(r.error, tabla).toMatch(/no importé nada/);
-      expect(r.creados, tabla).toEqual([]);
-      expect(visto.inserciones, tabla).toBe(0);
-    }
-  });
-
-  it('la vista previa y la escritura dicen lo mismo: el motivo de «otra flota» es UNO solo, venga de donde venga', async () => {
-    baseCon({
-      cuentas: [{ tenant_id: 'OTRA', telefono: '525512345678', activo: true }],
-      contactos: [{ tenant_id: 'OTRA', telefono: '525512345679' }],
-      operadores: [{ id: 'x', tenant_id: 'OTRA', nombre: 'Juan Ajeno', telefono: '525512345670', activo: true }],
-    });
-    const { planificarOperadores } = await import('./operadores');
-    const plan = await planificarOperadores('t-1', tres);
-    expect(plan.nuevas).toEqual([]);
-    expect(new Set(plan.errores.map((e) => e.motivo)).size).toBe(1);
-    expect(plan.errores).toHaveLength(3);
+  it('con el tope de números sin confirmar rebasado no escribe nada', async () => {
+    const { MAX_PENDIENTES_POR_FLOTA } = await import('../telefono_pendiente');
+    const espera = Array.from({ length: MAX_PENDIENTES_POR_FLOTA }, (_, i) => ({ id: `p-${i}`, tenant_id: T1, nombre: 'P', telefono: `sin-tel:${i}`, telefono_pendiente: `5255${40000000 + i}`, telefono_rechazado_en: null, activo: true }));
+    const { base, r } = await con({ operador: espera });
+    expect(r.error).toMatch(/números sin confirmar/);
+    expect(base.tabla('operador')).toHaveLength(MAX_PENDIENTES_POR_FLOTA);
   });
 });

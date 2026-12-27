@@ -360,6 +360,28 @@ export async function GET(req: Request) {
       await alertarOperador('cron.purgar.producto_evento', { error });
     }
 
+    // ── SITIO_EVENTO: el pulso del sitio público (1062, F104). RPC hermana,
+    // mismo trato: su fallo no tumba la corrida, se grita y se alerta.
+    let sitioEvento: Record<string, unknown> | null = null;
+    try {
+      const se = await supabaseAdmin().rpc('purgar_sitio_evento', {
+        p_dias: 92,
+        p_ahora: ahoraRetencion,
+        p_vence: new Date(venceRetencionMs).toISOString(),
+      });
+      if (se.error) {
+        const codigo = codigoDeError(se.error);
+        logger.error('cron.purgar.sitio_evento_fallo', { error: se.error.message, codigo });
+        await alertarOperador('cron.purgar.sitio_evento', { error: se.error.message, codigo });
+      } else {
+        sitioEvento = (se.data ?? {}) as Record<string, unknown>;
+      }
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      logger.error('cron.purgar.sitio_evento_excepcion', { error });
+      await alertarOperador('cron.purgar.sitio_evento', { error });
+    }
+
     // ── MCP OAUTH: tokens revocados/expirados, códigos muertos, clientes DCR
     // que nunca completaron un login (auditoría final 2026-08-29, hallazgo 3).
     // RPC HERMANA por la misma razón que producto_evento arriba: esta
@@ -506,18 +528,18 @@ export async function GET(req: Request) {
     // la última tanda de mantenimiento. En rollout sobre una BD anterior se
     // usa el agregado legado, que es el fallback conservador.
     const productoEventoParcial = productoEvento?.parcial === true;
-    const parcialGlobal = (otrasPurgasParcial ?? parcial) || retencionParcial || productoEventoParcial;
+    const parcialGlobal = (otrasPurgasParcial ?? parcial) || retencionParcial || productoEventoParcial || sitioEvento?.parcial === true;
     // A37-S09-01: las purgas complementarias (Storage, carta porte, buzón,
     // ledgers, agentes, MCP, presupuesto) que fallan o lanzan ya NO dejan el
     // latido en 'ok': pasan a 'parcial' y se avisa al operador una vez.
-    const purgasConFallo = [...fallosMantenimiento, ...fallosDePurgas({ storage, mcpOauth, llmPresupuesto, agenteIdempotencia, cartaPorteDocs, agentesDatos, buzonRecepcionesPurgadas, vinculacionPortal, ledgers })];
+    const purgasConFallo = [...fallosMantenimiento, ...(sitioEvento === null ? ['sitio_evento: purga fallida'] : []), ...fallosDePurgas({ storage, mcpOauth, llmPresupuesto, agenteIdempotencia, cartaPorteDocs, agentesDatos, buzonRecepcionesPurgadas, vinculacionPortal, ledgers })];
     if (purgasConFallo.length > 0) {
       await alertarOperador('cron.purgar.purgas_con_fallo', { error: purgasConFallo.join(' · ').slice(0, 500) });
     }
     const estado = erroresRetencion0104.length > 0 || productoEventoError !== null
       ? 'fallo'
       : (parcialGlobal || purgasConFallo.length > 0) ? 'parcial' : 'ok';
-    const detalleFinal = { ...data, vueltas, purgasConFallo, retencion0104, erroresRetencion0104, storage, productoEvento, productoEventoError, mcpOauth, llmPresupuesto, agenteIdempotencia, cartaPorteDocs, agentesDatos, buzonRecepcionesPurgadas, vinculacionPortal, ledgers };
+    const detalleFinal = { ...data, vueltas, purgasConFallo, retencion0104, erroresRetencion0104, storage, productoEvento, productoEventoError, sitioEvento, mcpOauth, llmPresupuesto, agenteIdempotencia, cartaPorteDocs, agentesDatos, buzonRecepcionesPurgadas, vinculacionPortal, ledgers };
     if (estado === 'fallo') logger.error('cron.purgar.retencion_0104_incompleta', detalleFinal);
     else if (estado === 'parcial') logger.warn('cron.purgar.incompleta', detalleFinal);
     else logger.info('cron.purgar.ok', detalleFinal);
@@ -531,7 +553,7 @@ export async function GET(req: Request) {
       purgasConFallo,
     });
     return NextResponse.json(
-      { corrio: true, ...data, parcial: parcialGlobal, estado, vueltas, purgasConFallo, retencion0104, erroresRetencion0104, storage, productoEvento, productoEventoError, mcpOauth, llmPresupuesto, agenteIdempotencia, cartaPorteDocs, agentesDatos, buzonRecepcionesPurgadas, vinculacionPortal, ledgers },
+      { corrio: true, ...data, parcial: parcialGlobal, estado, vueltas, purgasConFallo, retencion0104, erroresRetencion0104, storage, productoEvento, productoEventoError, sitioEvento, mcpOauth, llmPresupuesto, agenteIdempotencia, cartaPorteDocs, agentesDatos, buzonRecepcionesPurgadas, vinculacionPortal, ledgers },
       { status: estado === 'fallo' ? 500 : 200 },
     );
   } catch (e) {
