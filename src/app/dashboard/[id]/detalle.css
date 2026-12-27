@@ -1,0 +1,2 @@
+/* El recorrido del viaje llega a nueve paradas: en pantallas medianas pasa a otro renglón en vez de encimar los textos. */
+@media (min-width:701px){.det-rec .vz-rec{flex-wrap:wrap;row-gap:18px} .det-rec .vz-rec li{flex:1 1 124px}}

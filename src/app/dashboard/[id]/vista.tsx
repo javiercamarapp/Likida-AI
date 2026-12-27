@@ -1,4 +1,5 @@
 import { Insignia, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Recorrido, type Hito as ParadaRecorrido } from '@/app/ui-proto/visual/graficas-visual';
 import { type TonoEstado } from '../agentes/piezas';
 import { fechaHoraMx } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
@@ -46,22 +47,21 @@ export interface Hito {
   /** Qué decir cuando NO hay sello — por defecto "Sin registro". */
   pendiente?: string;
   nota?: string;
+  /** Solo cuando el sello no basta para saberlo (la firma: pendiente o rechazada). */
+  estado?: ParadaRecorrido['estado'];
 }
 
-/** avisado → aceptado → comprobantes → cuadre → PDF, con los sellos reales
- *  del viaje. Un hito sin sello se pinta hueco y lo dice; no se deduce una
- *  hora de otro hito (sería inventarla). */
-export function LineaDeTiempo({ hitos, tr = trEs }: { hitos: Hito[]; tr?: Tr }) {
+/** avisado → aceptado → comprobantes → cuadre → PDF → firma, con los sellos reales del viaje. Un hito sin sello queda sin
+ *  marcar y lo dice; no se deduce una hora de otro hito (sería inventarla). */
+export function RecorridoViaje({ hitos, aria, tr = trEs }: { hitos: Hito[]; aria: string; tr?: Tr }) {
   return (
-    <ol className="tl">
-      {hitos.map((h) => (
-        <li key={h.etiqueta} className={h.cuando !== null || h.textoSinHora !== undefined ? 'ok' : undefined}>
-          <b>{h.etiqueta}</b>
-          <span className="muted sm">{h.cuando ? fechaHoraMx(h.cuando) : (h.textoSinHora ?? h.pendiente ?? tr('liquidacion.detalle.hitoSinRegistro'))}</span>
-          {h.nota && <span className="muted sm">{h.nota}</span>}
-        </li>
-      ))}
-    </ol>
+    <div className="det-rec">
+      <Recorrido aria={aria} hitos={hitos.map((h) => ({
+        etiqueta: h.etiqueta,
+        detalle: <>{h.cuando ? fechaHoraMx(h.cuando) : (h.textoSinHora ?? h.pendiente ?? tr('liquidacion.detalle.hitoSinRegistro'))}{h.nota ? <> · {h.nota}</> : null}</>,
+        estado: h.estado ?? (h.cuando !== null || h.textoSinHora !== undefined ? 'hecho' : 'falta'),
+      }))} />
+    </div>
   );
 }
 
