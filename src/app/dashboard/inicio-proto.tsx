@@ -358,7 +358,7 @@ export async function InicioProto({
   // «Por revisar» es el estatus que dejó el agente; con decisiones pendientes ya contadas arriba, dos números de lo mismo solo confunden.
   for (const f of filasAtencion(d, principales, sufijo, 0, { puede, fallidos }, tr)) if (!f.sinPendiente && !(f.id === 'por-revisar' && porDecidir)) pendientes.push({ id: f.id, icono: ICONO_FILA[f.severidad], titulo: f.titulo, sub: f.detalle, href: f.href });
   const atencion = (
-    <Tarjeta titulo={t('ini.a.titulo')} accion={pendientes.length ? <Insignia tono="alerta">{t(pendientes.length === 1 ? 'ini.a.n.uno' : 'ini.a.n.otros', { n: n(pendientes.length) })}</Insignia> : null}>
+    <Tarjeta clase="ini-atencion" titulo={t('ini.a.titulo')} accion={pendientes.length ? <Insignia tono="alerta">{t(pendientes.length === 1 ? 'ini.a.n.uno' : 'ini.a.n.otros', { n: n(pendientes.length) })}</Insignia> : null}>
       {pendientes.length === 0 ? <Vacio titulo={t('ini.a.vacio')} sub={t('ini.a.vacio_sub')} icono="checkc" /> : (
         <Lista etiqueta={t('ini.a.lista')}>
           {pendientes.map((f) => <FilaLista key={f.id} href={f.href} icono={f.icono} titulo={f.titulo} sub={f.sub} chevron={Boolean(f.href)} />)}
@@ -396,7 +396,7 @@ export async function InicioProto({
       {avisoFiscalPospuesto ? (
         <div className="mb"><Tarjeta variante="soft"><b>{t('ini.f.titulo')}</b> <span className="muted">{t('ini.f.texto')}</span>{puede('/dashboard/onboarding') ? <> <BotonEnlace href={conSufijo('/dashboard/onboarding', sufijo)} tam="sm">{t('ini.f.boton')}</BotonEnlace></> : null}</Tarjeta></div>
       ) : null}
-      <Rejilla cols="g21">
+      <Rejilla cols="g21" clase="ini-orden">
         <Pila>
           {kpis}
           {enVivo}
