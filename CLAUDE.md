@@ -9,16 +9,15 @@ entrega la liquidación en PDF.
 - `/admin` — la consola interna de Likida (superadmin). Costo de IA, flotas, agentes.
   Cruza TODOS los tenants a propósito (`lib/admin/negocio.ts` es la única
   función con ese permiso).
-- `/dashboard` — el panel del CLIENTE (flota_admin, contador, encargado). ~31
-  páginas,
-  todas filtradas al tenant. Reusa los componentes de `/admin` (`ui/kit`,
-  `ui/graficas`, `charts`) — no hay una segunda librería de UI.
+- `/dashboard` — el panel del CLIENTE (flota_admin, contador, encargado),
+  todo filtrado al tenant. La librería de UI viva es `src/app/ui-proto`; `src/app/ui-v2`
+  se está drenando (quedan pocos importadores): lo nuevo va en `ui-proto`.
 
 ## Reglas que NO se rompen
 
 **Nunca inventar una cifra.** Es la regla que define al producto: el contralor
 va a cruzar lo que ve contra su PDF y su contador. Si no hay dato real:
-- se dice qué falta y por qué (`dashboard/pendiente.tsx`, `EstadoVacio`),
+- se dice qué falta y por qué (`Vacio` de `ui-proto`),
 - no se rellena con datos de ejemplo, ni con ceros que parezcan medición.
 Una estimación se puede mostrar, pero declarada y con su supuesto a la vista
 (ver `MINUTOS_CAPTURA_MANUAL` en `lib/likida/analytics.ts`).
@@ -69,11 +68,10 @@ el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
     operadores, unidades y jefes de tráfico (`app_user.terminal_id`, 0460) y las
     plantillas de carga masiva traen la columna «patio». Un jefe con patio solo
     corrige lo de su patio (`lib/auth/patio.ts`).
-  - Siguen SIN escritor: `geocerca` (solo lectores: estadías, briefing,
-    facturación), `portal_credencial`, `invitacion`, y las muertas de facto
+  - `geocerca` ya la escriben `conductor/repo_validacion.ts` y `peajes/repo.ts`, e
+    `invitacion` la escribe `lib/auth/invitaciones.ts`. Muertas de facto:
     `campania`/`envio_mensaje` (las sustituyó `campana`, 0123).
-  - La base entera está en cero (0 viajes, 14-ago-2026) porque **no hay
-    clientes en producción todavía**, no porque falte código.
+  - Producción YA tiene datos de clientes: nada de pruebas ni siembras contra esa base.
 
   El historial de esta línea es la advertencia: hasta el 4-ago decía "no
   existen" y le prohibía a cada agente construir sobre tablas ya aplicadas;
@@ -103,7 +101,7 @@ el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
 ## Cómo se verifica
 
 1. `npx tsc --noEmit -p .` y `npx eslint src/` — limpios.
-2. `npx vitest run` — ~2,880 pruebas (la cifra crece; no la cites de memoria).
+2. `npx vitest run` — más de 37,000 pruebas (la cifra crece; no la cites de memoria).
 3. **Mirar el render.** Medir no sustituye a mirar. Las páginas están detrás de
    sesión, así que para verlas: `npm run build` compila todas, y para un
    screenshot se levanta un preview temporal bajo `src/app/zzz-preview-*` que
