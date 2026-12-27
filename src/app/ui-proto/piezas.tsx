@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Icono, type NombreIcono } from './iconos';
+import { Ilustracion, PlacaIcono, renderDeIcono, type NombreRender } from './visual/ilustracion';
 import { textoUi } from './logica/texto-ui';
 import { PestanasNav } from './pestanas-nav';
 import { FilasQueAbren } from './filas-que-abren';
@@ -68,15 +69,19 @@ export function FilaKpi({ children, columnas = 4 }: { children: ReactNode; colum
   return <div className={une('kpis', columnas === 3 && 'k3', columnas === 5 && 'k5')}>{children}</div>;
 }
 
-/** Una cifra con su etiqueta (`.kpi`). `valor` normalmente es un `<Cifra/>`; con `href` la cifra es enlace. */
-export function Kpi({ etiqueta, valor, sub, tono, href }: {
-  etiqueta: ReactNode; valor: ReactNode; sub?: ReactNode; tono?: 'acc' | 'dark'; href?: string | null;
+/**
+ * Una cifra con su etiqueta (`.kpi`). `valor` normalmente es un `<Cifra/>`; con `href` la cifra es enlace. `icono` pone la placa a la
+ * derecha de la etiqueta y `grafica` una micrográfica (`Spark`, `Progreso`) con datos reales; toda la fila los lleva o ninguna.
+ */
+export function Kpi({ etiqueta, valor, sub, tono, href, icono, grafica }: {
+  etiqueta: ReactNode; valor: ReactNode; sub?: ReactNode; tono?: 'acc' | 'dark'; href?: string | null; icono?: NombreIcono; grafica?: ReactNode;
 }) {
   return (
     <div className={une('kpi', tono)}>
-      <span className="kpi-l">{etiqueta}</span>
+      {icono ? <span className="kpi-c"><span className="kpi-l">{etiqueta}</span><PlacaIcono icono={icono} tam="s" /></span> : <span className="kpi-l">{etiqueta}</span>}
       <b className="kpi-v">{href ? <Enlace href={href}>{valor}</Enlace> : valor}</b>
       {sub ? <span className="kpi-s">{sub}</span> : null}
+      {grafica ? <span className="kpi-g">{grafica}</span> : null}
     </div>
   );
 }
@@ -130,11 +135,17 @@ export function BotonEnlace({ href, variante = 's', tam, icono, children, clase,
   );
 }
 
-/** Estado vacío honesto (`.vacio-box`): qué falta y, si aplica, cómo resolverlo. */
-export function Vacio({ titulo, sub, icono = 'box', children }: { titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; children?: ReactNode }) {
+/**
+ * Estado vacío honesto (`.vacio-box`): qué falta y, si aplica, cómo resolverlo. El render sale del ícono (`renderDeIcono`); un error de
+ * lectura (`alert`) y lo ya resuelto (`checkc`) llevan placa: no se adorna un problema. `render={null}` lo quita donde no cabe.
+ */
+export function Vacio({ titulo, sub, icono = 'box', render, children }: {
+  titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; render?: NombreRender | null; children?: ReactNode;
+}) {
+  const imagen = render === undefined ? renderDeIcono(icono) : render;
   return (
     <div className="vacio-box">
-      <Icono nombre={icono} />
+      {imagen ? <Ilustracion nombre={imagen} lado={96} /> : <PlacaIcono icono={icono} tam="l" />}
       <b>{titulo}</b>
       {sub ? <span>{sub}</span> : null}
       {children}

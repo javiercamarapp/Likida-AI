@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icono } from '../iconos';
 import { Cajon, Modal, Prensa } from '../capas';
+import { VistaUnaVez } from '../visual/vista-una-vez';
 import { proto as protoEs } from '@/lib/i18n/es/proto';
 import { shell as shellEs } from '@/lib/i18n/es/shell';
 import { useT } from '@/lib/i18n/proveedor';
@@ -153,6 +154,7 @@ export default function MarcoProto(p: PropsMarco) {
           </div>
         </header>
         {p.antes}
+        <VistaUnaVez />
         <main id="contenido-principal" className="sk-view anim" tabIndex={-1}>
           {p.children}
         </main>

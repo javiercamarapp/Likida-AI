@@ -37,7 +37,7 @@ export default async function VendedorLayout({ children }: { children: React.Rea
     redirect('/login');
   }
 
-  const [idioma, tr] = await Promise.all([datosParaProveedor(['shell', 'proto', 'ui_comun', 'admin_sistema']), getT('shell')]);
+  const [idioma, tr] = await Promise.all([datosParaProveedor(['shell', 'proto', 'ui_comun', 'admin_sistema', 'vis_admin']), getT('shell')]);
   // El superadmin entra por soporte y la barra lo dice: sin la etiqueta, esta pantalla se confundiría con la vista real de un vendedor.
   const soporte = rol === 'superadmin';
   const menu = menuVendedor({ soporte });
