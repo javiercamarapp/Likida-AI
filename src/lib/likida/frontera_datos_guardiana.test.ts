@@ -829,7 +829,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 377;
 // entrantes de la bandeja durable y de quién es el teléfono, el interruptor (leer y guardar), el viaje a responder, encolar por RPC y si una persona está atendiendo.
 // 24-dic-2026: +24 (2779 → 2803). Aviso de viaje automático (mig. 1047): llaves, liga de clientes, resolver sobre la base, política y aprobados en `vigia/aviso/{llaves,alias,puerto_cron}.ts`,
 // y la recuperación de avisos sin destinatario en `vigia/aviso/repo.ts` (+2). Todas por `acotada` y con `tenant_id`. Funcionalidad nueva, no código migrado.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_804;
+// 24-dic-2026: +1 (2804 → 2805). El freno del correo automático lee los rebotes y las quejas de los últimos 14 días en `agentes/enviador.ts` (ya contaba), por `acotada`,
+// con orden y límite. `cola_aprobacion` es de Likida, no de una flota. Funcionalidad nueva, no código migrado.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_805;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.

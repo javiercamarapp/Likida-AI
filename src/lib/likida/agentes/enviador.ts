@@ -57,6 +57,7 @@ import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { anotarBitacora } from '../bitacora_escritura';
 import { logger } from '@/lib/logger';
 import { esDominioDeCorreoLibre } from './correo_libre';
+import { TZ_MX } from '@/lib/formato';
 
 // La lista de bajas vive ahora en la PUERTA (cola.ts, c5-1) para que el
 // camino humano también la consulte; se re-exporta para los llamadores y
@@ -173,7 +174,7 @@ export function enviadorEncendido(): boolean {
  */
 export function enHorarioDeEnvio(ahora: Date): boolean {
   const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Mexico_City', weekday: 'short', hour: '2-digit', hourCycle: 'h23', month: '2-digit', day: '2-digit',
+    timeZone: TZ_MX, weekday: 'short', hour: '2-digit', hourCycle: 'h23', month: '2-digit', day: '2-digit',
   }).formatToParts(ahora);
   const de = (t: string) => partes.find((p) => p.type === t)?.value ?? '';
   if (['Sat', 'Sun'].includes(de('weekday'))) return false;
