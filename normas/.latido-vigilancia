@@ -1,36 +1,46 @@
 ---
-fecha_corrida: 2026-09-20 (domingo)
-ultimo_dia_barrido: 2026-09-10
-rango_pendiente: 2026-09-11 — 2026-09-19 (9 días, incluye 3 viernes:
-  11, 18-sep, y el 12 previamente reportado) sin barrer. Sigue
-  arrancando en 09-11 para la próxima corrida.
+fecha_corrida: 2026-12-18 (viernes)
+ultimo_dia_barrido: 2026-09-10 (sin cambio — no se pudo avanzar)
+rango_pendiente: 2026-09-11 — 2026-12-17 (~98 días naturales, ~14 viernes
+  de cuota de diésel, la RMF 2027 si salió, Miscelánea/LIF/CFF de fin de
+  año) sin barrer. Sigue arrancando en 09-11 para la próxima corrida.
 notas_revisadas: 0 — ningún endpoint respondió.
 anti_silencio: no_evaluable — sin acceso a notas/ ni a diarios/porFecha
   no hay con qué cruzar.
 fichas_disparadas: 0 — no evaluable, no confirmado "sin cambios".
-cuota_diesel: no_evaluable_hoy — hoy no es viernes, y las cuotas de los
-  viernes 11 y 18-sep tampoco se pudieron verificar (mismo bloqueo).
-  Sigue sin verificar desde el 05-sep.
-etag_sat: no_aplica_hoy — no es lunes.
-deriva_ley_check: no_aplica — no es día 1 de trimestre (próxima: 01-oct-2026)
+cuota_diesel: no_evaluable — hoy no es viernes, y los ~14 viernes
+  transcurridos desde el 11-sep tampoco se pudieron verificar (mismo
+  bloqueo). Sigue sin verificar desde el 05-sep-2026.
+etag_sat: no_aplica_hoy — hoy es viernes, no lunes. No se intentó.
+deriva_ley_check: no_aplica — hoy no es 1 de ene/abr/jul/oct.
 estado: >
-  INFRA — TERCERA corrida consecutiva bloqueada (12-sep y 15-sep
-  reportaron el mismo corte; ver latido anterior). Probado con dos rutas
-  de red independientes: curl directo por HTTPS_PROXY y la herramienta
-  WebFetch (infraestructura propia de Anthropic, no el proxy de la
-  sesión) — AMBAS devuelven bloqueo de política de egreso, no timeout ni
-  reset. curl: "CONNECT tunnel failed, response 403" contra
-  sidofqa.segob.gob.mx (notas y diarios/porFecha) y www.google.com como
-  control (también 403 — confirma que el bloqueo cubre dominios no
-  permitidos en general, no que el sitio del SIDOF esté caído). WebFetch:
-  {"error_type":"EGRESS_BLOCKED","domain":"sidofqa.segob.gob.mx"} contra
-  el mismo endpoint. /root/.ccr/__agentproxy/status muestra
-  recentRelayFailures vacío, o sea no es una caída de conexión sino un
-  rechazo de política. Per README del proxy: un 403 de política no se
-  reintenta ni se rodea, se reporta. No se leyó ninguna nota del DOF en
-  esta corrida ni en las dos anteriores. No se tocó ninguna ficha de
-  normas/. El rango sin verificar ya cubre 9 días hábiles y 3 viernes de
-  cuota de diésel. Requiere intervención humana: permitir
-  sidofqa.segob.gob.mx (y el resto de references/fuentes.md) en la
-  política de egreso de este entorno programado, o correr esta rutina
-  desde un entorno con esos dominios permitidos.
+  INFRA — bloqueo de política de egreso, CONFIRMADO otra vez (cuarta
+  corrida consecutiva, tras las de 12-sep, 15-sep y 20-sep-2026; ver
+  latido anterior). Probado con las mismas dos rutas independientes:
+  curl por HTTPS_PROXY y WebFetch (infraestructura propia de Anthropic).
+  curl: "403 Forbidden (agent proxy: no rule or network setting allows
+  this host)" contra sidofqa.segob.gob.mx (notas y diarios/porFecha),
+  www.sat.gob.mx, www.diputados.gob.mx — y contra www.google.com como
+  control, que también cayó (confirma bloqueo de política general de
+  este entorno, no caída de los sitios de gobierno). WebFetch devolvió
+  "getaddrinfo ENOTFOUND sidofqa.segob.gob.mx" (mismo bloqueo, otra
+  forma). No se leyó ninguna nota del DOF, no se tocó ninguna ficha de
+  normas/, no se abrió PR.
+
+  CONTEXTO NUEVO desde la corrida de 20-sep: la skill
+  `vigilancia-normativa` se actualizó el 14-nov-2026 — la vigilancia real
+  hoy corre como cron de producción (`GET /api/cron/vigilancia-normativa`,
+  diario 13:30 UTC, `src/lib/likida/normas/vigilancia/`), que sí tiene
+  salida a esos dominios y manda su propio correo al operador con los
+  hallazgos. Esta rutina programada (la de este archivo) queda
+  explícitamente como RESPALDO, bloqueada por la política de egreso del
+  entorno remoto de Anthropic — no por un problema nuevo. No hay evidencia
+  en este entorno de si el cron de producción está corriendo ni de sus
+  resultados; esta corrida no puede verificarlo (no tiene acceso a
+  /api/cron ni a los logs de Vercel).
+
+  Sigue pendiente la misma intervención humana que en septiembre: permitir
+  los dominios de `references/fuentes.md` en la política de egreso de
+  este entorno programado, o aceptar que esta rutina quede permanentemente
+  como respaldo inerte y apagar el trigger para no seguir corriendo en
+  vano.
