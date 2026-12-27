@@ -143,10 +143,10 @@ export function VistaSitios(p: PropsVistaSitios) {
         />
       )}
       cifras={p.sitios === null ? undefined : [
-        { etiqueta: tx('f26d.sitios.registrados'), valor: `${numero(lista.length)}${mas}` },
-        { etiqueta: tx('f26d.sitios.activos'), valor: `${numero(lista.filter((s) => s.activa).length)}${mas}` },
-        { etiqueta: tx('f26d.sitios.archivados'), valor: `${numero(lista.filter((s) => !s.activa).length)}${mas}` },
-        ...(p.textosSinSitio !== undefined ? [{ etiqueta: tx('f26d.sitios.textos_pendientes'), valor: p.textosSinSitio ? `${numero(p.textosSinSitio.length)}${p.textosTruncado ? '+' : ''}` : null }] : []),
+        { placa: 'pin' as const, etiqueta: tx('f26d.sitios.registrados'), valor: `${numero(lista.length)}${mas}` },
+        { placa: 'checkc' as const, etiqueta: tx('f26d.sitios.activos'), valor: `${numero(lista.filter((s) => s.activa).length)}${mas}` },
+        { placa: 'box' as const, etiqueta: tx('f26d.sitios.archivados'), valor: `${numero(lista.filter((s) => !s.activa).length)}${mas}` },
+        ...(p.textosSinSitio !== undefined ? [{ placa: 'tag' as const, etiqueta: tx('f26d.sitios.textos_pendientes'), valor: p.textosSinSitio ? `${numero(p.textosSinSitio.length)}${p.textosTruncado ? '+' : ''}` : null }] : []),
       ]}
       etiquetaCifras={tx('rest.sitios_registrados')}
     >

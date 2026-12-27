@@ -7,6 +7,7 @@ import {
   Aviso, BarList, BarraPeriodo, clasesBoton, type ColumnaBase, EstadoError, Icono, PantallaAgente, StatusChip, TablaBase, TablaVacia, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { trVisCuenta } from '@/app/dashboard/agentes/vis-cuenta-tr';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LAS ESTADÍAS EN ANDÉN (0385) — cuánto tiempo estuvo cada unidad en cada parada. CERO pesos en
@@ -41,6 +42,7 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
   csvUrl: string | null; ocultos: Record<string, string>; tr?: TrAgentes;
 }) {
   const { t: tx, idioma } = tr;
+  const tv = trVisCuenta(idioma);
   const RUTA = '/dashboard/agentes/conductores/estadias';
   const todos = { valor: '', rotulo: tx('rest.todos') };
   const criterios = [
@@ -65,7 +67,7 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
       celda: (f) => (
         <span className="ag-micro" data-tono="muted">
           {f.estancia.llegada ? (f.estancia.llegada.validacion ? validacionTr(tx)[f.estancia.llegada.validacion] : tx('rest.sin_veredicto')) : '—'}
-          <span className="ag-sub">{(f.estancia.llegada?.evidencias ?? 0) + (f.estancia.salida?.evidencias ?? 0)} foto(s)</span>
+          <span className="ag-sub">{tv('estadias.fotos', { n: (f.estancia.llegada?.evidencias ?? 0) + (f.estancia.salida?.evidencias ?? 0) })}</span>
         </span>
       ),
     },
@@ -74,7 +76,7 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
   const acumulado = new Map<string, number[]>();
   for (const f of filas) {
     if (f.estancia.fase !== 'cerrada' || f.estancia.minutos === null) continue;
-    const k = f.viaje.clienteNombre ?? 'Sin cliente';
+    const k = f.viaje.clienteNombre ?? tv('estadias.sin_cliente');
     acumulado.set(k, [...(acumulado.get(k) ?? []), f.estancia.minutos]);
   }
   const porCliente = [...acumulado.entries()]
@@ -104,10 +106,10 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
         </>
       )}
       cifras={error || resumen.paradas === 0 ? undefined : ([
-        { etiqueta: tx('rest.paradas_del_periodo'), info: 'conductores_estadias.paradas', valor: numero(resumen.paradas), nota: `${numero(resumen.cerradas)} cerradas · ${numero(resumen.enCurso)} en curso` },
-        { etiqueta: tx('rest.tiempo_medio_en_carga'), info: 'conductores_estadias.medio_carga', valor: carga ? minutos(carga.promedio) : null, nota: carga ? `sobre ${numero(carga.n)} paradas cerradas` : tx('rest.ninguna_carga_cerrada') },
-        { etiqueta: tx('rest.tiempo_medio_en_descarga'), info: 'conductores_estadias.medio_descarga', valor: descarga ? minutos(descarga.promedio) : null, nota: descarga ? `sobre ${numero(descarga.n)} paradas cerradas` : tx('rest.ninguna_descarga_cerrada') },
-        { etiqueta: tx('rest.en_el_anden_ahora'), info: 'conductores_estadias.en_anden', valor: numero(resumen.enCurso), tono: resumen.enCurso > 0 ? 'warn' : undefined, nota: tx('rest.llegaron_y_aun_no_avisan_su') },
+        { etiqueta: tx('rest.paradas_del_periodo'), info: 'conductores_estadias.paradas', placa: 'truck', valor: numero(resumen.paradas), nota: tv('estadias.fases', { cerradas: numero(resumen.cerradas), curso: numero(resumen.enCurso) }) },
+        { etiqueta: tx('rest.tiempo_medio_en_carga'), info: 'conductores_estadias.medio_carga', placa: 'clock', valor: carga ? minutos(carga.promedio) : null, nota: carga ? tv('estadias.sobre', { n: numero(carga.n) }) : tx('rest.ninguna_carga_cerrada') },
+        { etiqueta: tx('rest.tiempo_medio_en_descarga'), info: 'conductores_estadias.medio_descarga', placa: 'clock', valor: descarga ? minutos(descarga.promedio) : null, nota: descarga ? tv('estadias.sobre', { n: numero(descarga.n) }) : tx('rest.ninguna_descarga_cerrada') },
+        { etiqueta: tx('rest.en_el_anden_ahora'), info: 'conductores_estadias.en_anden', placa: 'pin', valor: numero(resumen.enCurso), tono: resumen.enCurso > 0 ? 'warn' : undefined, nota: tx('rest.llegaron_y_aun_no_avisan_su') },
       ])}
       etiquetaCifras={tx('rest.estadias_en_anden')}
       pie={(
@@ -122,7 +124,7 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
       ) : (
         <Tarjeta titulo={tx('rest.paradas')} sinRelleno>
           {filas.length === 0 ? (
-            <TablaVacia etiqueta={tx('rest.estadias_por_viaje_y_chofer')} titulos={COLUMNAS.filter((c) => !c.tituloOculto).map((c) => c.titulo)} titulo={tx('rest.sin_paradas_en_el_periodo')}>{tx('rest.ninguna_parada_con_llegada_registrada_en')}</TablaVacia>
+            <TablaVacia etiqueta={tx('rest.estadias_por_viaje_y_chofer')} titulos={COLUMNAS.filter((c) => !c.tituloOculto).map((c) => c.titulo)} titulo={tx('rest.sin_paradas_en_el_periodo')} render="calendario">{tx('rest.ninguna_parada_con_llegada_registrada_en')}</TablaVacia>
           ) : (
             <TablaBase etiqueta={tx('rest.estadias_por_viaje_y_chofer')} columnas={COLUMNAS} filas={filas} idFila={(f) => `${f.viaje.id}-${f.estancia.lugar}`} densa tarjetaMovil />
           )}

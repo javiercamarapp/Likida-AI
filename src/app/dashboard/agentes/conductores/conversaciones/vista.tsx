@@ -10,6 +10,7 @@ import {
   Aviso, BarraPeriodo, EstadoError, EstadoVacio, hrefConParams, PantallaAgente, StatusChip, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { ResponderOperador, type PropsResponder } from './responder-forma';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +22,7 @@ const RUTA = '/dashboard/agentes/conductores/conversaciones';
 
 export interface FiltrosConversaciones { estado: EstadoConv | ''; terminalId: string; operadorId: string }
 
+const PLACA_ESTADO: Record<EstadoConv, NombreIcono> = { escalado: 'alert', sin_respuesta: 'clock', sin_telefono: 'phone', acepto: 'checkc' };
 const TONO_ESTADO: Record<EstadoConv, 'ok' | 'warn' | 'bad' | 'muted'> = { escalado: 'bad', sin_respuesta: 'warn', sin_telefono: 'muted', acepto: 'ok' };
 
 /** «45 min», «3 h 10 min», «2 d 4 h»: unidades abreviadas, las mismas en los dos idiomas. */
@@ -254,7 +256,7 @@ export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMa
       apoyo={error ? tx('cop.apoyo') : fraseConversaciones(filas.length, c, tx)}
       filtros={barra}
       avisos={!error && hayMas ? <Aviso tono="warn">{tx('cop.lista.hay_mas')}</Aviso> : undefined}
-      cifras={error || filas.length === 0 ? undefined : ESTADOS_CONV.map((e) => ({ etiqueta: tx(`cop.e.${e}`), valor: numero(c[e]), tono: e === 'escalado' && c[e] > 0 ? ('bad' as const) : e === 'sin_respuesta' && c[e] > 0 ? ('warn' as const) : undefined }))}
+      cifras={error || filas.length === 0 ? undefined : ESTADOS_CONV.map((e) => ({ placa: PLACA_ESTADO[e], etiqueta: tx(`cop.e.${e}`), valor: numero(c[e]), tono: e === 'escalado' && c[e] > 0 ? ('bad' as const) : e === 'sin_respuesta' && c[e] > 0 ? ('warn' as const) : undefined }))}
       etiquetaCifras={tx('cop.titulo')}
     >
       {error ? (
@@ -264,7 +266,7 @@ export function VistaConversaciones({ pestanas, filtros, catalogos, filas, hayMa
           <section className="ag-bj__col" aria-label={tx('cop.lista.etiqueta')}>
             <Tarjeta titulo={tx('cop.lista.titulo')}>
               {visibles.length === 0 ? (
-                <EstadoVacio titulo={tx('cop.lista.vacio_titulo')} contenido>{filas.length === 0 ? tx('cop.lista.vacio_texto') : tx('cop.lista.vacio_estado')}</EstadoVacio>
+                <EstadoVacio titulo={tx('cop.lista.vacio_titulo')} render={filas.length === 0 ? 'telefono' : undefined} contenido>{filas.length === 0 ? tx('cop.lista.vacio_texto') : tx('cop.lista.vacio_estado')}</EstadoVacio>
               ) : (
                 <>
                   <p className="ag-micro">{tx('cop.lista.mostrando', { n: numero(visibles.length) })}</p>
