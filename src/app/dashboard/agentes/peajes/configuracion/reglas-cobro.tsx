@@ -44,10 +44,10 @@ export function SeccionReglasCobro({ datos, tr = TR_ES }: { datos: ReglasCobroVi
   return (
     <div id="reglas-cobro">
     <Tarjeta titulo={tx('rest.reglas_de_cobro')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.la_revision_de_cobros_marca_b'), { b: (c) => <b>{c}</b> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.la_revision_de_cobros_marca_b'), { b: (c) => <b>{c}</b> })}</p>
 
       {/* sin-info: rótulo de un bloque dentro de la tarjeta */}
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide mb-2 rv-pj-c-muted">{tx('rest.casetas_por_nombre')}</h3>
+      <h3 className="text-[12px] font-semibold uppercase tracking-wide mb-2 rv-pj-c-muted">{tx('rest.casetas_por_nombre')}</h3>
       {ordenadas === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_el_catalogo_4')}</p>
       ) : ordenadas.length === 0 ? (
@@ -58,25 +58,25 @@ export function SeccionReglasCobro({ datos, tr = TR_ES }: { datos: ReglasCobroVi
             <form key={c.id} action={acciones.guardarReglaCaseta} className="hairline rounded-lg px-2.5 py-2 flex items-center gap-2 flex-wrap text-[12px]">
               <input type="hidden" name="nombre" value={c.nombre} />
               <span className="font-medium min-w-[170px]">{c.nombre}</span>
-              <span className="text-[11px] rv-ag-num rv-pj-c-faint">{numero(c.crucesVistos)} cruces{c.lat !== null && c.lng !== null ? ` · ${c.lat}, ${c.lng}` : ''}</span>
-              <label className="flex items-center gap-1.5 ml-auto">{ricoT(tx('rest.e0_clases_validas_extra_e0'), { e0: (c) => <span className="text-[11px] rv-pj-c-muted">{c}</span> })}<input name="clases" defaultValue={c.clasesPermitidas.join(', ')} placeholder="1" maxLength={60} aria-label={tx('rest.clases_validas_extra_en', { nombre: c.nombre })}
+              <span className="text-[12px] rv-ag-num rv-pj-c-faint">{numero(c.crucesVistos)} cruces{c.lat !== null && c.lng !== null ? ` · ${c.lat}, ${c.lng}` : ''}</span>
+              <label className="flex items-center gap-1.5 ml-auto">{ricoT(tx('rest.e0_clases_validas_extra_e0'), { e0: (c) => <span className="text-[12px] rv-pj-c-muted">{c}</span> })}<input name="clases" defaultValue={c.clasesPermitidas.join(', ')} placeholder="1" maxLength={60} aria-label={tx('rest.clases_validas_extra_en', { nombre: c.nombre })}
                   className="w-[80px] inp" />
               </label>
               <label className="flex items-center gap-1.5">
-                <input type="checkbox" name="no_cruzar" value="1" defaultChecked={c.noCruzar} aria-label={`${c.nombre} no debe cruzarse`} />{ricoT(tx('rest.e0_no_debe_cruzarse_e0'), { e0: (c) => <span className="text-[11px]">{c}</span> })}</label>
+                <input type="checkbox" name="no_cruzar" value="1" defaultChecked={c.noCruzar} aria-label={`${c.nombre} no debe cruzarse`} />{ricoT(tx('rest.e0_no_debe_cruzarse_e0'), { e0: (c) => <span className="text-[12px]">{c}</span> })}</label>
               <Boton type="submit" variante="secondary" tamano="sm">{tx('rest.guardar')}</Boton>
             </form>
           ))}
-          {ordenadas.length > MAX_CASETAS_VISIBLES && <p className="text-[11px] rv-pj-c-faint">{tx('rest.se_muestran_de', { maxCasetasVisibles: MAX_CASETAS_VISIBLES, length: ordenadas.length })}</p>}
+          {ordenadas.length > MAX_CASETAS_VISIBLES && <p className="text-[12px] rv-pj-c-faint">{tx('rest.se_muestran_de', { maxCasetasVisibles: MAX_CASETAS_VISIBLES, length: ordenadas.length })}</p>}
         </div>
       )}
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.clases_validas_extra_son_clases_que'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.clases_validas_extra_son_clases_que'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</p>
 
       {excepciones !== undefined && acciones.guardarExcepcionUnidad && acciones.quitarExcepcionUnidad && (
         <div className="mb-4" id="excepciones-unidad">
           {/* sin-info: rótulo de un bloque dentro de la tarjeta */}
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide mb-2 rv-pj-c-muted">{tx('rest.unidades_exceptuadas_de_no_debe_cruzarse')}</h3>
-          <p className="text-[11px] mb-2 rv-pj-c-faint">{tx('rest.una_unidad_exceptuada_puede_cruzar_esa')}</p>
+          <h3 className="text-[12px] font-semibold uppercase tracking-wide mb-2 rv-pj-c-muted">{tx('rest.unidades_exceptuadas_de_no_debe_cruzarse')}</h3>
+          <p className="text-[12px] mb-2 rv-pj-c-faint">{tx('rest.una_unidad_exceptuada_puede_cruzar_esa')}</p>
           {excepciones === null ? (
             <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_la_lista_4')}</p>
           ) : excepciones.length === 0 ? (
@@ -95,14 +95,14 @@ export function SeccionReglasCobro({ datos, tr = TR_ES }: { datos: ReglasCobroVi
             </div>
           )}
           {prohibidas.length === 0 ? (
-            <p className="text-[11px] rv-pj-c-faint">{tx('rest.primero_marca_una_caseta_como_no')}</p>
+            <p className="text-[12px] rv-pj-c-faint">{tx('rest.primero_marca_una_caseta_como_no')}</p>
           ) : (
             <form action={acciones.guardarExcepcionUnidad} className="flex items-end gap-2 flex-wrap">
-              <label className="block">{ricoT(tx('rest.e0_caseta_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="caseta" required className="mt-0.5 sel">
+              <label className="block">{ricoT(tx('rest.e0_caseta_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<select name="caseta" required className="mt-0.5 sel">
                   {prohibidas.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
                 </select></label>
-              <label className="block">{ricoT(tx('rest.e0_unidad_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="unidad" required maxLength={40} placeholder="TC9001" className="w-[120px] mt-0.5 inp" /></label>
-              <label className="block">{ricoT(tx('rest.e0_nota_opc_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="nota" maxLength={300} placeholder={tx('rest.atiende_rescates')} className="w-[200px] mt-0.5 inp" /></label>
+              <label className="block">{ricoT(tx('rest.e0_unidad_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="unidad" required maxLength={40} placeholder="TC9001" className="w-[120px] mt-0.5 inp" /></label>
+              <label className="block">{ricoT(tx('rest.e0_nota_opc_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="nota" maxLength={300} placeholder={tx('rest.atiende_rescates')} className="w-[200px] mt-0.5 inp" /></label>
               <Boton type="submit" variante="primary" tamano="sm">{tx('rest.exceptuar_unidad')}</Boton>
             </form>
           )}
@@ -112,11 +112,11 @@ export function SeccionReglasCobro({ datos, tr = TR_ES }: { datos: ReglasCobroVi
       <form action={acciones.cargarCoordenadas} className="flex items-center gap-2 flex-wrap mb-4">
         <ZonaSoltar><CampoArchivo etiqueta={tx('rest.csv_de_coordenadas_de_casetas')} etiquetaOculta name="archivo" accept=".csv,.tsv" required /></ZonaSoltar>
         <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Upload} />{' '}{tx('rest.cargar_coordenadas')}</Boton>
-        <span className="text-[11px] rv-pj-c-faint">{ricoT(tx('rest.opcional_csv_e0_nombre_lat_lng'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</span>
+        <span className="text-[12px] rv-pj-c-faint">{ricoT(tx('rest.opcional_csv_e0_nombre_lat_lng'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</span>
       </form>
 
       {/* sin-info: rótulo de un bloque dentro de la tarjeta */}
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide mb-2 rv-pj-c-muted">{tx('rest.tags_dados_de_baja')}</h3>
+      <h3 className="text-[12px] font-semibold uppercase tracking-wide mb-2 rv-pj-c-muted">{tx('rest.tags_dados_de_baja')}</h3>
       {bajas === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_la_lista_5')}</p>
       ) : bajas.length === 0 ? (
@@ -135,13 +135,13 @@ export function SeccionReglasCobro({ datos, tr = TR_ES }: { datos: ReglasCobroVi
         </div>
       )}
       <form action={acciones.altaBajaTag} className="flex items-end gap-2 flex-wrap">
-        <label className="block"><span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">TAG</span>
+        <label className="block"><span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">TAG</span>
           <input name="tag" required maxLength={60} placeholder={tx('rest.imdm_12345678')} className="w-[160px] mt-0.5 inp" /></label>
-        <label className="block">{ricoT(tx('rest.e0_ultimo_dia_vigente_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="baja_en" required className="mt-0.5 inp" /></label>
-        <label className="block">{ricoT(tx('rest.e0_motivo_opc_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="motivo" maxLength={300} placeholder={tx('rest.unidad_siniestrada')} className="w-[200px] mt-0.5 inp" /></label>
+        <label className="block">{ricoT(tx('rest.e0_ultimo_dia_vigente_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="baja_en" required className="mt-0.5 inp" /></label>
+        <label className="block">{ricoT(tx('rest.e0_motivo_opc_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="motivo" maxLength={300} placeholder={tx('rest.unidad_siniestrada')} className="w-[200px] mt-0.5 inp" /></label>
         <Boton type="submit" variante="primary" tamano="sm">{tx('rest.dar_de_baja')}</Boton>
       </form>
-      <p className="text-[11px] mt-1.5 rv-pj-c-faint">{tx('rest.cualquier_cruce_posterior_a_esa_fecha')}</p>
+      <p className="text-[12px] mt-1.5 rv-pj-c-faint">{tx('rest.cualquier_cruce_posterior_a_esa_fecha')}</p>
     </Tarjeta>
     </div>
   );

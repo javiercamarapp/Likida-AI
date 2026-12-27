@@ -46,11 +46,11 @@ export function SeccionTarifario({ datos, tr = TR_ES }: { datos: TarifarioVista;
   return (
     <div id="tarifario">
     <Tarjeta titulo={tx('rest.tarifario')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.cuanto_cuesta_cruzar_cada_caseta_con'), { b: (c) => <b>{c}</b>, e2: (c) => <span className="rv-ag-num">{c}</span> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.cuanto_cuesta_cruzar_cada_caseta_con'), { b: (c) => <b>{c}</b>, e2: (c) => <span className="rv-ag-num">{c}</span> })}</p>
 
       <form action={acciones.importarTarifas} className="flex items-center gap-2 flex-wrap">
         <ZonaSoltar><CampoArchivo etiqueta={tx('rest.archivo_de_tarifas')} etiquetaOculta name="archivo" accept=".csv,.tsv,.xlsx,.xls,.ods" required /></ZonaSoltar>
-        <label className="flex items-center gap-1.5">{ricoT(tx('rest.e0_este_archivo_es_e0'), { e0: (c) => <span className="text-[11px] rv-pj-c-muted">{c}</span> })}<select name="origen" defaultValue="declarada" className="w-[210px] sel" aria-label={tx('rest.origen_del_archivo_de_tarifas')}>
+        <label className="flex items-center gap-1.5">{ricoT(tx('rest.e0_este_archivo_es_e0'), { e0: (c) => <span className="text-[12px] rv-pj-c-muted">{c}</span> })}<select name="origen" defaultValue="declarada" className="w-[210px] sel" aria-label={tx('rest.origen_del_archivo_de_tarifas')}>
             <option value="declarada">{tx('rest.una_tarifa_que_declaro_por_confirmar')}</option>
             <option value="proveedor">{tx('rest.el_tarifario_oficial_del_proveedor_queda')}</option>
           </select>
@@ -64,31 +64,31 @@ export function SeccionTarifario({ datos, tr = TR_ES }: { datos: TarifarioVista;
         <p className="text-[12px] mt-3 rv-pj-c-muted">{tx('rest.aun_no_hay_tarifas_sin_tarifario')}</p>
       ) : (
         <div className="mt-3 space-y-1 max-h-[360px] overflow-y-auto">
-          <p className="text-[11px] rv-pj-c-faint">{tx('rest.tarifas_confirmadas_por_confirmar', { numero: numero(tarifas.length), numero2: numero(tarifas.length - sinConfirmar), numero3: numero(sinConfirmar) })}</p>
+          <p className="text-[12px] rv-pj-c-faint">{tx('rest.tarifas_confirmadas_por_confirmar', { numero: numero(tarifas.length), numero2: numero(tarifas.length - sinConfirmar), numero3: numero(sinConfirmar) })}</p>
           {tarifas.slice(0, MAX_TARIFAS_VISIBLES).map((t) => (
             <div key={t.id} className="hairline rounded-lg px-2.5 py-1.5 flex items-center gap-2 flex-wrap text-[12px]">
               <span className="font-medium">{t.casetaNorm}</span>
-              <span className="rv-ag-num text-[11px] rv-pj-c-muted">clase {t.clase}</span>
+              <span className="rv-ag-num text-[12px] rv-pj-c-muted">clase {t.clase}</span>
               <span className="rv-ag-num">{mxn(t.importe)}</span>
-              <span className="text-[11px] rv-pj-c-faint">
+              <span className="text-[12px] rv-pj-c-faint">
                 desde {t.vigenteDesde}{t.vigenteHasta ? ` hasta ${t.vigenteHasta}` : ' sin fin'} · {etiquetaOrigen(tx)[t.origen] ?? t.origen}
               </span>
               {t.confirmada ? (
-                <span className="text-[11px] ml-auto rv-pj-c-ok">{tx('rest.confirmada')}{t.confirmadaPor ? ` por ${t.confirmadaPor}` : ''}</span>
+                <span className="text-[12px] ml-auto rv-pj-c-ok">{tx('rest.confirmada')}{t.confirmadaPor ? ` por ${t.confirmadaPor}` : ''}</span>
               ) : (
-                <form action={acciones.confirmarTarifa} className="ml-auto flex items-center gap-2">{ricoT(tx('rest.e0_por_confirmar_e0'), { e0: (c) => <span className="text-[11px] rv-pj-c-warn">{c}</span> })}<input type="hidden" name="tarifa" value={t.id} />
+                <form action={acciones.confirmarTarifa} className="ml-auto flex items-center gap-2">{ricoT(tx('rest.e0_por_confirmar_e0'), { e0: (c) => <span className="text-[12px] rv-pj-c-warn">{c}</span> })}<input type="hidden" name="tarifa" value={t.id} />
                   <Boton type="submit" aria-label={tx('rest.confirmar_la_tarifa_de_clase', { casetaNorm: t.casetaNorm, clase: t.clase })} variante="secondary" tamano="sm">{tx('rest.confirmar')}</Boton>
                 </form>
               )}
             </div>
           ))}
-          {tarifas.length > MAX_TARIFAS_VISIBLES && <p className="text-[11px] rv-pj-c-faint">{tx('rest.se_muestran_de_2', { maxTarifasVisibles: MAX_TARIFAS_VISIBLES, numero: numero(tarifas.length) })}</p>}
+          {tarifas.length > MAX_TARIFAS_VISIBLES && <p className="text-[12px] rv-pj-c-faint">{tx('rest.se_muestran_de_2', { maxTarifasVisibles: MAX_TARIFAS_VISIBLES, numero: numero(tarifas.length) })}</p>}
         </div>
       )}
 
       {acciones.sugerirPasada && (
         <form action={acciones.sugerirPasada} className="mt-4">
-          <p className="text-[11px] mb-1.5 rv-pj-c-faint">{tx('rest.hay_casetas_con_tarifa_por_pasada')}</p>
+          <p className="text-[12px] mb-1.5 rv-pj-c-faint">{tx('rest.hay_casetas_con_tarifa_por_pasada')}</p>
           <Boton type="submit" variante="secondary" tamano="sm">{tx('rest.buscar_sugerencias_en_el_ultimo_desglose')}</Boton>
         </form>
       )}

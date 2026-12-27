@@ -4,7 +4,9 @@ import type { ArchivoDesglose, ResumenDesglose } from '@/lib/likida/intake/desgl
 import type { SuperficiePeajes } from '@/lib/likida/peajes/superficie_perfil';
 import { BotonEnlace, Chips, SinDato, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { Barras, BarrasH } from '@/app/ui-proto/graficas';
+import { Franja } from '@/app/ui-proto/visual/graficas-visual';
 import { BotonCajon, EstadoError } from '../piezas';
+import { trVisual } from '../liquidacion/tr-visual';
 import { TR_ES, type TAgentes, type TrAgentes } from '../i18n-agentes';
 import { BotonConciliar, type AccionConciliar } from './conciliar-desglose';
 import { BotonAnular, type AccionAnular } from './anular-desglose';
@@ -50,6 +52,10 @@ export function PestanaConciliacion({
 }) {
   const t: TAgentes = tr.t;
   const n = (x: number) => numero(x, tr.idioma);
+  const v = trVisual(tr.idioma);
+  const porComparar = sel.total - sel.cuadra - sel.noCuadra - sel.sinContraparte;
+  // Un archivo recién subido, sin ningún cobro comparado, no tiene reparto que enseñar; con cuentas que no dan, tampoco.
+  const sinComparar = porComparar < 0 || porComparar === sel.total;
   const base = pares(sufijo);
   const url = (o: { f?: FiltroVista; q?: string; p?: number }) => {
     const u = new URLSearchParams([...base, ['tab', 'conciliacion'], ['desglose', sel.desgloseId]]);
@@ -95,10 +101,14 @@ export function PestanaConciliacion({
       </div>
       <div className="grid g21">
         <div className="stack">
-          {porDia === null ? <Tarjeta titulo={t('pjp.g.por_dia')}><EstadoError>{t('pjp.g.error_por_dia')}</EstadoError></Tarjeta> : porDia.length > 1 && (
-            <Tarjeta titulo={t('pjp.g.por_dia')}>
-              <Barras valores={porDia.map((d) => d.monto)} etiquetas={porDia.map((d) => d.fecha.slice(8))} ancho={820} alto={130} hi={porDia.length - 1}
-                formato={(v) => mxn(v, tr.idioma)} aria={t('pjp.g.por_dia_aria', { desde: fechaCorta(porDia[0].fecha, tr.idioma), hasta: fechaCorta(porDia[porDia.length - 1].fecha, tr.idioma) })} />
+          {sel.total > 0 && !sinComparar && (
+            <Tarjeta titulo={v('pj.reparto.titulo')}>
+              <Franja aria={v('pj.reparto.titulo')} formato={n} total={sel.total} partes={[
+                { etiqueta: v('pj.reparto.conciliados'), valor: sel.cuadra, tono: 'ok' },
+                { etiqueta: v('pj.reparto.no_cuadra'), valor: sel.noCuadra, tono: 'alerta' },
+                { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'critico' },
+                ...(porComparar > 0 ? [{ etiqueta: v('pj.reparto.por_revisar'), valor: porComparar, tono: 'claro' as const }] : []),
+              ]} />
             </Tarjeta>
           )}
           <section className="card flush" aria-label={t('pjp.tabla')}>
@@ -129,6 +139,12 @@ export function PestanaConciliacion({
                   <p className="muted sm">{t('pjp.b.nota')}</p>
                 </div>
               )}
+            </Tarjeta>
+          )}
+          {porDia === null ? <Tarjeta titulo={t('pjp.g.por_dia')}><EstadoError>{t('pjp.g.error_por_dia')}</EstadoError></Tarjeta> : porDia.length > 1 && (
+            <Tarjeta titulo={t('pjp.g.por_dia')}>
+              <Barras valores={porDia.map((d) => d.monto)} etiquetas={porDia.map((d) => d.fecha.slice(8))} ancho={820} alto={130} hi={porDia.length - 1}
+                formato={(v) => mxn(v, tr.idioma)} aria={t('pjp.g.por_dia_aria', { desde: fechaCorta(porDia[0].fecha, tr.idioma), hasta: fechaCorta(porDia[porDia.length - 1].fecha, tr.idioma) })} />
             </Tarjeta>
           )}
           <Tarjeta titulo={t('pjp.casetas_top')}>
