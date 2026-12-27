@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { numero } from '@/lib/formato';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, Pestanas, Chips, SinDato } from '@/app/ui-proto/piezas';
-import { Aviso, EstadoError } from '../piezas';
+import { Aviso, EstadoError, Tarjeta } from '../piezas';
+import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
+import { trVisCuenta } from '../vis-cuenta-tr';
 import type { AccionDoc } from '../../carta-porte/documentos/forma_accion';
 import { PESTANAS_CP, type FilaCp, type PestanaCp } from './filas';
 import { FiltrosCartaPorte, TablaCartaPorte } from './tabla';
@@ -43,15 +45,20 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
   const sinFiltro = Object.fromEntries(Object.entries(params).filter(([k]) => k !== 'mios'));
   const qsBase = new URLSearchParams(base).toString();
   const sufijo = qsBase ? `?${qsBase}` : '';
+  const tv = trVisCuenta(tr.idioma);
+  // Las tres pestañas son excluyentes: su suma es el total. Con una sin leer no hay proporción que enseñar.
+  const cuentas = PESTANAS_CP.map((p) => conteos[p]);
+  const totalCp = cuentas.some((c) => c === null) ? 0 : cuentas.reduce<number>((a, c) => a + (c ?? 0), 0);
+  const listas = conteos.listas ?? 0;
   return (
     <div className="cpp">
       <EncabezadoPagina titulo={tx('cpp.titulo')} sub={tx('cpp.sub')} acciones={acciones} />
       {avisos && <div className="cpp-avisos">{avisos}</div>}
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tx('cpp.k.hoy')} valor={dato(cifras.llegaronHoy)} sub={tx('cpp.k.hoy_sub')} />
-        <Kpi etiqueta={tx('cpp.k.por_revisar')} valor={dato(cifras.porRevisar)} sub={tx('cpp.k.por_revisar_sub')} />
-        <Kpi etiqueta={tx('cpp.k.enviados')} valor={dato(cifras.enviados)} sub={tx('cpp.k.enviados_sub')} />
-        <Kpi etiqueta={tx('cpp.k.fallidas')} valor={dato(cifras.fallidas)} sub={tx('cpp.k.fallidas_sub')} />
+        <Kpi icono="mail" tono="dark" etiqueta={tx('cpp.k.hoy')} valor={dato(cifras.llegaronHoy)} sub={tx('cpp.k.hoy_sub')} />
+        <Kpi icono="eye" etiqueta={tx('cpp.k.por_revisar')} valor={dato(cifras.porRevisar)} sub={tx('cpp.k.por_revisar_sub')} />
+        <Kpi icono="send" etiqueta={tx('cpp.k.enviados')} valor={dato(cifras.enviados)} sub={tx('cpp.k.enviados_sub')} />
+        <Kpi icono="alert" etiqueta={tx('cpp.k.fallidas')} valor={dato(cifras.fallidas)} sub={tx('cpp.k.fallidas_sub')} />
       </FilaKpi>
       <div className="toolbar mt">
         <Pestanas etiqueta={tx('cpp.titulo')} items={PESTANAS_CP.map((p) => ({ href: liga({ ...base, tab: p }), nombre: tx(`cpp.tab.${p}`), n: conteos[p], activo: p === tab }))} />
@@ -82,7 +89,16 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
             </div>
           )}
         </section>
-        {lateral}
+        {lateral ? (
+          <div className="stack">
+            {totalCp > 0 && (
+              <Tarjeta titulo={tv('cp.anillo.titulo')}>
+                <Anillo hecho={listas} total={totalCp} aria={tv('cp.anillo.titulo')} lado={112} sub={<p className="muted sm">{tv('cp.anillo.sub', { n: numero(listas, tr.idioma), total: numero(totalCp, tr.idioma) })}</p>} />
+              </Tarjeta>
+            )}
+            {lateral}
+          </div>
+        ) : null}
       </div>
       {cajonViaje}
     </div>
