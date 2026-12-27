@@ -79,7 +79,7 @@ export function Kpi({ etiqueta, valor, sub, tono, href, icono, grafica }: {
   return (
     <div className={une('kpi', tono)}>
       {icono ? <span className="kpi-c"><span className="kpi-l">{etiqueta}</span><PlacaIcono icono={icono} tam="s" /></span> : <span className="kpi-l">{etiqueta}</span>}
-      <b className="kpi-v">{href ? <Enlace href={href}>{valor}</Enlace> : valor}</b>
+      <b className={une('kpi-v', typeof valor === 'string' && valor.length > 7 && !/\d/.test(valor) && 'kpi-t')}>{href ? <Enlace href={href}>{valor}</Enlace> : valor}</b>
       {sub ? <span className="kpi-s">{sub}</span> : null}
       {grafica ? <span className="kpi-g">{grafica}</span> : null}
     </div>
