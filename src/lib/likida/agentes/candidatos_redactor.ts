@@ -48,19 +48,19 @@ async function buscarCandidatos(limite: number, conPersona: boolean): Promise<Ca
   const haceRechazo = new Date(Date.now() - DIAS_RECHAZO_REDACTOR * 86_400_000).toISOString();
   while (encontrados.length < limite && escaneadas < TOPE_FILAS_ESCANEADAS_REDACTOR) {
     // AGB-3: sin correo capturado no hay pieza enviable. A37-S28-01: sin pasar la compuerta de ICP, tampoco.
-    let q = supabaseAdmin()
+    const nuevos = supabaseAdmin()
       .from('prospecto')
       .select('id, created_at, empresa, correo, scian, fuente, similitud_icp_pct, notas, sitio_web, dossier:prospecto_dossier(prospecto_id), vendedor:vendedor_id(nombre)')
       .is('duplicado_de', null)
       // 1061: un envío público repetido o sin verificar espera a una persona; aquí no abre un hilo de campaña.
       .is('por_revisar', null)
-      .eq('estado', 'nuevo')
+      .eq('estado', 'nuevo');
+    let q = (conPersona ? nuevos.not('contacto_nombre', 'is', null) : nuevos.is('contacto_nombre', null))
       .not('correo', 'is', null)
       .or(filtroIcpPostgrest())
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .limit(PAGINA_REDACTOR);
-    q = conPersona ? q.not('contacto_nombre', 'is', null) : q.is('contacto_nombre', null);
     if (cursor) q = q.or(`created_at.gt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.gt.${cursor.id})`);
     const { data, error } = await acotada(q, 'runner.candidatos');
     if (error) throw new Error(`loteRedactor.candidatos: ${error.message}`);
