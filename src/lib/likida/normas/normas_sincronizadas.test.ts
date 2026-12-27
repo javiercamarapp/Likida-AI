@@ -166,6 +166,26 @@ describe('índice de normas vs fichas', () => {
     }
   });
 
+  // A83-FIS-02 (auditoría 83): `exigibleVencida` FALLA ABIERTO — con el campo
+  // ausente devuelve `false`, o sea «sigue vigente». Un instrumento ANUAL sin
+  // fecha de muerte se afirma vigente para siempre, y el 1-ene-2027 el contador
+  // seguiría entregando la RMF 2026 y los criterios del Anexo 3 sin una marca.
+  // La red no es el mecanismo (que sigue fallando abierto) sino el DATO: que
+  // nadie dé de alta una ficha anual nueva sin su caducidad.
+  it('todo instrumento ANUAL de 2026 declara su fecha de muerte', () => {
+    const anuales = Object.values(NORMAS).filter(
+      (n) => /^(rmf-2026|rfa-2026|criterio-1-)/.test(n.id) || n.id === 'lif-2026-20-A',
+    );
+    expect(anuales.length, 'el filtro dejó de encontrar las fichas anuales').toBeGreaterThan(10);
+    const sinCaducidad = anuales.filter((n) => typeof n.exigibleHasta !== 'string').map((n) => n.id);
+    expect(
+      sinCaducidad,
+      'estas fichas son de un instrumento ANUAL y no declaran fecha_vigencia_hasta.\n' +
+      'Sin ella `exigibleVencida` las da por vigentes para siempre y el papel las cita en presente ' +
+      'después de que murieron:\n  ' + sinCaducidad.join('\n  '),
+    ).toEqual([]);
+  });
+
   it('las cinco RFA 2026 traen fecha_vigencia_hasta (para que nadie la borre sin verla)', () => {
     for (const id of ['rfa-2026-2.1', 'rfa-2026-2.2', 'rfa-2026-2.3', 'rfa-2026-2.5', 'rfa-2026-2.9']) {
       expect(typeof NORMAS[id].exigibleHasta, `${id} debería traer fecha_vigencia_hasta`).toBe('string');
