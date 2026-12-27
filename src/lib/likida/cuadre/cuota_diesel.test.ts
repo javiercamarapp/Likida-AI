@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parsearCuotasDiesel, validarCuotasDiesel, cuotaDieselVigente } from './cuota_diesel';
+import { parsearCuotasDiesel, validarCuotasDiesel, cuotaDieselVigente, cuotaCompletaDe } from './cuota_diesel';
 
 const ARCHIVO = new URL('../../../../normas/datos/cuota-ieps-diesel.yaml', import.meta.url);
 const tabla = parsearCuotasDiesel(readFileSync(ARCHIVO, 'utf8'));
@@ -33,8 +33,8 @@ describe('el archivo real cumple su contrato', () => {
       violaciones.length === 0 ? '' :
       `\n\n\`normas/datos/cuota-ieps-diesel.yaml\` no cumple su contrato. Renglones:\n` +
       violaciones.map((v) => `  · ${v}`).join('\n') +
-      `\n\nCada vigencia va de SÁBADO a VIERNES, empalma con la anterior sin hueco,\n` +
-      `y reducción + disminuida = ${tabla.cuotaCompleta} (la cuota completa de la LIF).\n` +
+      `\n\nCada vigencia va de SÁBADO a VIERNES (o se corta en el año nuevo), empalma con la anterior sin hueco,\n` +
+      `y reducción + disminuida = la cuota completa de su año (${JSON.stringify(tabla.cuotasCompletas)}).\n` +
       `Fuente: acuerdo semanal del DOF, edición VESPERTINA del viernes, con su codNota.\n` +
       `NO se arregla el número para que pase: se vuelve a leer el DOF (skill \`cuota-diesel\`).`,
     ).toEqual([]);
@@ -42,6 +42,26 @@ describe('el archivo real cumple su contrato', () => {
 
   it('la cuota completa es la de la LIF 2026 / Acuerdo 179/2025', () => {
     expect(tabla.cuotaCompleta).toBe(7.3634);
+  });
+
+  it('la cuota completa de 2027 es la del Acuerdo 189/2026 (DOF 22-dic-2026) y un año sin capturar es null', () => {
+    expect(cuotaCompletaDe(tabla, '2027-01-01')).toBe(7.6483);
+    expect(cuotaCompletaDe(tabla, '2026-12-31')).toBe(7.3634);
+    expect(cuotaCompletaDe(tabla, '2028-01-01')).toBeNull();
+  });
+
+  it('del 12-sep al 20-nov-2026 la cuota fue CERO, que es un dato y no un hueco', () => {
+    for (const f of ['2026-09-12', '2026-10-15', '2026-11-20']) {
+      const s = cuotaDieselVigente(tabla, f);
+      expect(s).not.toBeNull();
+      expect(s!.cuotaDisminuidaPorLitro).toBe(0);
+    }
+    expect(cuotaDieselVigente(tabla, '2026-11-21')?.cuotaDisminuidaPorLitro).toBe(0.7981);
+  });
+
+  it('el último periodo de 2026 cierra el jueves 31-dic y no cubre el 1-ene-2027', () => {
+    expect(cuotaDieselVigente(tabla, '2026-12-31')?.cuotaDisminuidaPorLitro).toBe(3.8936);
+    expect(cuotaDieselVigente(tabla, '2027-01-01')).toBeNull();
   });
 
   it('la semana del 15-21-ago-2026 es la del hallazgo, dígito por dígito (DOF 14-ago, codNota 5796377)', () => {
@@ -183,6 +203,9 @@ describe('el validador dice «no» — las cuatro reglas que nunca se habían di
     cero.semanas[0].cuotaDisminuidaPorLitro = 0;
     cero.semanas[0].reduccionShcpPorLitro = cero.cuotaCompleta;   // la aritmética sigue cerrando
     expect(validarCuotasDiesel(cero).join('\n')).toMatch(/fuera de rango \(0\)/);
+    // Con el 100% publicado, el cero es legítimo (12-sep a 20-nov-2026).
+    cero.semanas[0].porcentajeEstimulo = 100;
+    expect(validarCuotasDiesel(cero)).toEqual([]);
 
     const completa = base();
     completa.semanas[0].cuotaDisminuidaPorLitro = completa.cuotaCompleta;
@@ -192,6 +215,30 @@ describe('el validador dice «no» — las cuatro reglas que nunca se habían di
     // Y el caso sano NO se reporta: sin esto, un validador que gritara siempre
     // pasaría las dos afirmaciones de arriba.
     expect(validarCuotasDiesel(base())).toEqual([]);
+  });
+
+  it('el porcentaje que no corresponde a la reducción se reporta', () => {
+    const t = base();
+    t.semanas[0].porcentajeEstimulo = 61.58;
+    expect(validarCuotasDiesel(t).join('\n')).toMatch(/no corresponde a la reducción/);
+  });
+
+  it('corte de año: 1-ene a viernes vale con la cuota de 2027; con la de 2026, cruzando de año o sin cuota del año, no', () => {
+    const fila = (desde: string, hasta: string, red: number, dis: number, pct: number) => {
+      const t = base();
+      t.semanas.push({ desde, hasta, reduccionShcpPorLitro: red, cuotaDisminuidaPorLitro: dis, porcentajeEstimulo: pct, fuente: { dof: 'x', edicion: 'x', codNota: 'x' } });
+      return validarCuotasDiesel(t);
+    };
+    // Cifras inventadas para la prueba: el acuerdo de enero de 2027 aún no se publica.
+    expect(fila('2027-01-01', '2027-01-01', 3.6483, 4, 47.7)).toEqual([]);
+    expect(fila('2027-01-01', '2027-01-01', 3.3634, 4, 45.68).join('\n')).toMatch(/no 7\.6483/);
+    expect(fila('2027-01-01', '2027-01-08', 3.6483, 4, 47.7).join('\n')).toMatch(/entre 1 y 7 días/);
+    const cruza = base();
+    cruza.semanas[cruza.semanas.length - 1].hasta = '2027-01-01';
+    expect(validarCuotasDiesel(cruza).join('\n')).toMatch(/cruza de año/);
+    const sinAnio = base();
+    delete sinAnio.cuotasCompletas['2026'];
+    expect(validarCuotasDiesel(sinAnio).join('\n')).toMatch(/falta cuota_completa_lif_2026/);
   });
 
   it('MUTANTE :115 — el mensaje del hueco cita la semana ANTERIOR, no la siguiente', () => {

@@ -38,16 +38,17 @@
  *
  * FUENTE ÚNICA: `normas/datos/cuota-ieps-diesel.yaml`, la tabla que la rutina
  * del DOF escribe y que el repo cotejó dígito por dígito contra sus acuerdos.
- * El valor de abajo es la última semana verificada ahí (2026-09-05 a 09-11,
- * DOF 04-sep-2026 vespertina, codNota 5798037).
- * Quien lo actualice actualiza TAMBIÉN `registradaEl`, y
+ * El valor de abajo es el último periodo verificado ahí (2026-12-26 a 12-31,
+ * DOF 24-dic-2026 matutina, codNota 5808905).
+ * Quien lo actualice actualiza TAMBIÉN `registradaEl` y `vigenteHasta`, y
  * `calculadora.test.ts` lo cruza contra esa tabla con el lector fail-closed de
  * `cuadre/cuota_diesel.ts`: si el par deja de corresponder a una semana real,
  * falla en CI en vez de publicarse.
  */
 export const CUOTA_DOF = {
-  pesosPorLitro: 0.6787,
-  registradaEl: '2026-09-05',
+  pesosPorLitro: 3.8936,
+  registradaEl: '2026-12-26',
+  vigenteHasta: '2026-12-31',
   fuenteUrl: 'https://www.dof.gob.mx/#gsc.tab=0',
 } as const;
 
@@ -132,6 +133,8 @@ function diasEntre(a: string, b: string): number {
 }
 
 export function cuotaVencida(hoy: string): boolean {
+  // El corte de año no tiene gracia: el 1-ene cambia la cuota completa y la del año anterior ya no sirve de estimación.
+  if (hoy.slice(0, 4) !== CUOTA_DOF.vigenteHasta.slice(0, 4)) return true;
   return diasEntre(CUOTA_DOF.registradaEl, hoy) > DIAS_VIGENCIA_CUOTA;
 }
 
