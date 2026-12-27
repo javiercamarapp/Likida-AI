@@ -30,7 +30,7 @@ import {
   ESQUEMA_CORREO, SYSTEM_CORREO, alcanzaParaPersonalizar, armarCorreo, hechosDeNotas, revisarTexto, type SalidaCorreo,
 } from './correo_personalizado';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
-import { notasSinPersona, nombreDePilaSeguro } from '@/lib/likida/prospectos/seudonimo';
+import { notasSinPersona, nombreDePilaSeguro, nombreDePila, areaDelCargo } from '@/lib/likida/prospectos/seudonimo';
 import { contactosAjenos, datoDeFormulario, sinMarcas } from '@/lib/likida/prospectos/texto_saliente';
 import { logger } from '@/lib/logger';
 import { normalizarEstadoProspecto } from '../vendedores';
@@ -139,8 +139,7 @@ export function filtroIcpPostgrest(): string {
  *  que sustituir, y el SYSTEM le pide al modelo no usar el marcador en ese
  *  caso. Exportada para su prueba. */
 export function primerNombreDelContacto(contactoNombre: string | null): string | null {
-  const primero = contactoNombre?.trim().split(/\s+/)[0];
-  return nombreDePilaSeguro(primero);
+  return nombreDePilaSeguro(contactoNombre ? nombreDePila(contactoNombre) : null);
 }
 
 // F28: `nombreDePilaSeguro` vive en la puerta única (`prospectos/seudonimo`) para que TODO sumidero que imprima el nombre del
@@ -268,6 +267,8 @@ export async function redactarCorreoFrio(
   // solo ve el marcador `{{NOMBRE}}` (instrucción en SYSTEM); el nombre de
   // pila real se sustituye DESPUÉS de la completion, en `sustituirMarcador`.
   const primerNombre = primerNombreDelContacto(prospecto.contacto_nombre);
+  // Del puesto solo viaja el ÁREA, de una lista fija: el correo se escribe para quien lo va a leer sin mandar quién es.
+  const cargo = areaDelCargo(prospecto.contacto_nombre);
   // F28: un contacto capturado cuyo primer token no tiene forma de nombre (enlace, correo, marcado, invisibles…) se descarta
   // y el saludo sale sin nombre. Queda constancia, SIN el valor: es texto del visitante del formulario público.
   if (prospecto.contacto_nombre?.trim() && !primerNombre) logger.warn('redactor.nombre_pila_descartado', { prospecto: prospectoId });
@@ -347,6 +348,7 @@ export async function redactarCorreoFrio(
   const dossier = [
     `Empresa: ${datoDeFormulario(prospecto.empresa)}`,
     prospecto.ciudad ? `Ciudad: ${datoDeFormulario(prospecto.ciudad, 80)}` : 'Ciudad: no capturada',
+    `Quien recibe el correo: ${cargo ?? 'no se sabe su puesto'}`,
     ...hechos.map(sinMarcas),
     '(No hay más hechos verificados. Lo que no esté aquí, NO existe.)',
   ].join('\n');
@@ -442,10 +444,10 @@ export async function redactarCorreoFrio(
   // aquí hacia ningún correo.
   let pieza: PiezaRedactada;
   try {
-    const problema = revisarTexto(salida, dossier, prospecto.empresa, prospecto.ciudad);
+    const problema = revisarTexto(salida, dossier, prospecto.empresa, prospecto.ciudad, cargo);
     if (problema) throw datoInvalido('redactor.el_texto_no_pasa_la_revision', { problema, v: textoDelModelo(crudo).slice(0, 600) });
     // F135/F183: lo que escribió el modelo no lleva enlaces, correos ni teléfonos (los del aviso y la baja los pone el servidor después).
-    exigirSinContactosAjenos([salida.asunto, salida.apertura, salida.entrada_areas, ...salida.areas.map((x) => x.detalle)]);
+    exigirSinContactosAjenos([salida.asunto, salida.apertura, salida.necesidad, salida.entrada_areas, ...salida.areas.map((x) => x.detalle)]);
     const armado = armarCorreo(salida, vendedorNombre, primerNombre);
     // Si la nota traía el marcador del nombre y el modelo lo copió, se resuelve aquí.
     const asunto = sustituirMarcador(armado.asunto, primerNombre).slice(0, 120);
@@ -462,6 +464,8 @@ export async function redactarCorreoFrio(
       fuentes: {
         // La marca que exige el enviador para aprobar solo (un borrador genérico viejo no la trae).
         personalizado: true,
+        cargo,
+        investigado: lineasInvestigadas.length > 0,
         datos_usados: salida.datos_usados?.trim().slice(0, 1_000) || null,
         dossier: { empresa: prospecto.empresa, ciudad: prospecto.ciudad, etapa: prospecto.estado, fuente: prospecto.fuente },
         ...(aviso ? { aviso } : {}),

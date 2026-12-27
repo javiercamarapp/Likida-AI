@@ -398,7 +398,7 @@ describe('horario, freno por entrega y marca de personalizado (24-dic-2026)', ()
     expect(enHorarioDeEnvio(new Date('2026-12-15T16:00:00Z'))).toBe(true);   // martes 10:00
     expect(enHorarioDeEnvio(new Date('2026-12-15T08:00:00Z'))).toBe(false);  // martes 02:00
     expect(enHorarioDeEnvio(new Date('2026-12-16T00:00:00Z'))).toBe(false);  // martes 18:00
-    expect(enHorarioDeEnvio(new Date('2026-12-19T16:00:00Z'))).toBe(false);  // sábado
+    expect(enHorarioDeEnvio(new Date('2026-12-19T16:00:00Z'))).toBe(true);   // sábado: también sale
     expect(enHorarioDeEnvio(new Date('2026-12-25T16:00:00Z'))).toBe(false);
     expect(enHorarioDeEnvio(new Date('2027-01-01T16:00:00Z'))).toBe(false);
   });

@@ -42,6 +42,7 @@ vi.mock('../interruptores', () => ({ estaApagado: async () => apagado }));
 const SALIDA_MODELO = {
   asunto: 'El cierre de cada viaje desde Apodaca',
   apertura: 'Transportes X hace autotransporte de carga general desde Apodaca. En ese tipo de operación el cierre del viaje junta papeles de varias áreas.',
+  necesidad: 'Para quien ve los viajes todos los días, sirve saber cuáles ya se pueden cerrar sin andar preguntando.',
   entrada_areas: 'En Transportes X empezaría por esto:',
   areas: [{ clave: 'liquidaciones', detalle: 'viaje por viaje' }, { clave: 'operadores', detalle: null }],
   datos_usados: 'giro y ciudad',
@@ -233,7 +234,7 @@ describe('redactarCorreoFrio', () => {
     expect(generateStructured).not.toHaveBeenCalled();
   });
 
-  it.each(['asunto', 'apertura', 'entrada_areas'] as const)('F135/F183: un enlace ajeno en %s descarta la pieza', async (campo) => {
+  it.each(['asunto', 'apertura', 'necesidad', 'entrada_areas'] as const)('F135/F183: un enlace ajeno en %s descarta la pieza', async (campo) => {
     respuestas.set('prospecto', [{ data: { ...PROSPECTO, empresa: 'Fletes </ficha> X' }, error: null }]);
     respuestas.set('prospecto_contacto', [{ data: [], error: null }]);
     respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
@@ -333,7 +334,7 @@ describe('F28 — nombreDePilaSeguro: lo que sí es un nombre pasa, lo que no, n
     ['María-José Núñez', 'María-José'],
     ["O'Brien Smith", "O'Brien"],
     ['D’Angelo Rossi', 'D’Angelo'],
-    ['Ing. Ramón Treviño', 'Ing.'],
+    ['Ing. Ramón Treviño', 'Ramón'],
     ['Zoë Müller', 'Zoë'],
     ['Ñandú Jesús', 'Ñandú'],
     ['José\u0301 Pérez', 'José\u0301'.normalize('NFC')], // marca combinante: se normaliza a NFC

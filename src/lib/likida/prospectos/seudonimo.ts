@@ -29,12 +29,48 @@
 export const MARCADOR_DECISOR = '{{DECISOR}}';
 
 /** Títulos que preceden al nombre en el censo y que no son nombre de pila. */
-const HONORIFICOS = /^(ing|lic|c\.?p|dr|dra|sr|sra|srta|mtro|mtra|arq|prof|don|doña)\.?$/i;
+const HONORIFICOS = /^(ing|lic|c\.?p|l\.?c|dr|dra|sr|sra|srta|mtro|mtra|arq|prof|don|doña)\.?$/i;
 
-/** El nombre de pila de un contacto: "Ing. Ramón Treviño" → "Ramón". */
+/** Lo que el censo escribe en `contacto_nombre` cuando NO hay una persona a quien saludar. */
+const NO_ES_PERSONA = /^(no|sin|n\/a|desconocid[oa]|descartad[oa]|pendiente|por|familia|contacto|direcci[oó]n|gerencia|recepci[oó]n|departamento|depto|administraci[oó]n|operaciones|ventas|tr[aá]fico|recursos|equipo|grupo|transportes?|autotransportes?|empresa|direct(?:or|ora|ivo)|gerente|due[ñn][oa]|propietari[oa]|titular|presidente|representante|coordinador|coordinadora|encargad[oa]|jef[ea]|socio|socia|ceo)$/i;
+/** «DIRECTOR GENERAL: Fulano»: el puesto va antes de los dos puntos. */
+const PUESTO_ANTES = /^([^:()]{2,60}):\s*/;
+
+/** El nombre de pila de un contacto: "Ing. Ramón Treviño" → "Ramón", "DIRECTOR: JUAN PÉREZ" → "Juan". '' si lo capturado no
+ *  nombra a una persona («No identificado», «Familia X») o solo trae una inicial. */
 export function nombreDePila(contacto: string): string {
-  const partes = contacto.trim().split(/\s+/).filter((p) => !HONORIFICOS.test(p));
-  return partes[0] ?? '';
+  const limpio = contacto.trim();
+  const primeraPalabra = limpio.split(/[\s:]+/)[0] ?? '';
+  const sinPuesto = NO_ES_PERSONA.test(primeraPalabra) ? limpio.replace(PUESTO_ANTES, '') : limpio;
+  const pelon = sinPuesto.split(/\s+/).filter((p) => p && !HONORIFICOS.test(p))[0] ?? '';
+  if (NO_ES_PERSONA.test(pelon) || pelon.endsWith('.') || [...pelon].length < 2) return '';
+  if (pelon !== pelon.toUpperCase() && pelon !== pelon.toLowerCase()) return pelon;
+  return pelon.toLowerCase().replace(/(^|[-'’])(\p{L})/gu, (_t, sep: string, letra: string) => sep + letra.toUpperCase());
+}
+
+const AREAS_DE_CARGO: ReadonlyArray<readonly [string, RegExp]> = [
+  ['dirección general o dueño de la empresa', /direct\w* (?:general|ejecutiv)|gerente general|\bceo\b|president|due[ñn][oa]|propietari|fundador|titular|\bsoci[oa]\b|permisionari|representante legal/i],
+  ['operaciones', /operaci|operativ|operations/i],
+  ['tráfico y logística', /tr[aá]fico|log[ií]stic/i],
+  ['administración y finanzas', /finan|administra|contab|contador|contralor|\bcfo\b/i],
+  ['área comercial', /comercial|ventas/i],
+  ['recursos humanos', /recursos humanos|\brh\b/i],
+  ['flota y mantenimiento', /mantenimiento|flota/i],
+];
+
+/** El área del puesto que trae `contacto_nombre`, SIEMPRE una etiqueta fija de la lista: el texto capturado (que suele nombrar a
+ *  otras personas) no sale de aquí, así que esto sí puede ir en la ficha del modelo. `null` si no consta. */
+export function areaDelCargo(contacto: string | null): string | null {
+  if (!contacto || /^(no|sin|n\/a|descartad[oa])\b/i.test(contacto.trim())) return null;
+  const antes = contacto.match(PUESTO_ANTES)?.[1];
+  const despues = contacto.match(/[(—]\s*([^(;[]*)/)?.[1];
+  const puesto = (antes ?? despues ?? '').slice(0, 90);
+  let mejor: { area: string; en: number } | null = null;
+  for (const [area, patron] of AREAS_DE_CARGO) {
+    const en = puesto.search(patron);
+    if (en >= 0 && (mejor === null || en < mejor.en)) mejor = { area, en };
+  }
+  return mejor?.area ?? null;
 }
 
 // A37-S55-04: la clase era ASCII (\w): «josé.ñandú@correo.mx» no se tachaba completo.

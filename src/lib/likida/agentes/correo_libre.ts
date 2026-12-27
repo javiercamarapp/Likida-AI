@@ -20,3 +20,9 @@ export function esDominioDeCorreoLibre(correo: string): boolean {
   const host = correo.includes('@') ? correo.split('@')[1] : '';
   return DOMINIOS_DE_CORREO_LIBRE.has(host.trim().toLowerCase());
 }
+
+/** La primera dirección de `prospecto.correo`, en minúsculas. El censo a veces guarda varias en el mismo campo
+ *  («a@x.mx / b@x.mx»), y el proveedor rechaza el envío completo. '' si no hay ninguna. */
+export function correoPrincipal(capturado: string | null | undefined): string {
+  return capturado?.match(/[^\s@,;/()<>]+@[^\s@,;/()<>]+\.[a-z]{2,}/i)?.[0].toLowerCase() ?? '';
+}
