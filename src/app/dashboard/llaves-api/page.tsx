@@ -150,9 +150,9 @@ export default async function PaginaLlavesApi({
       ) : (
         <>
           <FilaKpi columnas={3}>
-            <Kpi etiqueta={t('e26.llaves_vigentes')} valor={vigentes} sub={t('e26b.llaves_vigentes_nota')} />
-            <Kpi etiqueta={t('e26.llaves_sin_caducidad')} valor={sinCaducidad} sub={t('e26b.llaves_sin_caducidad_nota')} />
-            <Kpi etiqueta={t('e26.llaves_revocadas_vencidas')} valor={muertas} sub={t('e26b.llaves_muertas_nota')} />
+            <Kpi icono="key" etiqueta={t('e26.llaves_vigentes')} valor={vigentes} sub={t('e26b.llaves_vigentes_nota')} />
+            <Kpi icono="clock" etiqueta={t('e26.llaves_sin_caducidad')} valor={sinCaducidad} sub={t('e26b.llaves_sin_caducidad_nota')} />
+            <Kpi icono="ban" etiqueta={t('e26.llaves_revocadas_vencidas')} valor={muertas} sub={t('e26b.llaves_muertas_nota')} />
           </FilaKpi>
           <ListaLlaves t={t} llaves={llaves} revocarLlave={revocarLlave} />
         </>

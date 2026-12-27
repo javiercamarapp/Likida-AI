@@ -83,9 +83,9 @@ export function VistaConocimiento({ normas }: { normas: readonly Norma[] }) {
         </div>
       )}
       cifras={[
-        { etiqueta: t('cfg.fichas'), info: 'conocimiento.ficha', valor: normas.length },
-        { etiqueta: t('cfg.se_puede_afirmar'), valor: conteo('afirmables') },
-        { etiqueta: t('cfg.sin_verificar'), valor: conteo('sin_verificar') },
+        { placa: 'book', etiqueta: t('cfg.fichas'), info: 'conocimiento.ficha', valor: normas.length },
+        { placa: 'checkc', etiqueta: t('cfg.se_puede_afirmar'), valor: conteo('afirmables') },
+        { placa: 'alert', etiqueta: t('cfg.sin_verificar'), valor: conteo('sin_verificar') },
       ]}
       etiquetaCifras={t('cfg.fichas')}
       pie={(
