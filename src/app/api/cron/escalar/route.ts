@@ -608,7 +608,7 @@ async function correr(req: Request) {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       const codigo = codigoDeError(e);
-      void logger.excepcion('cron.sla_soporte.falló', e, { codigo });
+      void logger.excepcion('cron.sla_soporte.error', e, { codigo });
       await alertarOperador('cron.sla_soporte', { error, codigo });
       resultado.slaSoporte = { error };
       marcarFallo('sla_soporte', codigo);

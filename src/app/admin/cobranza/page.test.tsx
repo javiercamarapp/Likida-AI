@@ -52,7 +52,7 @@ it('Fase 4f: «Por cobrar» vive aquí; sin facturas la frase dice que no se deb
 it('MX-003: una factura con 4 toques alcanzados cuenta UN toque sin propuesta, no cuatro', async () => {
   dobles.getPorCobrarTodas.mockResolvedValue({ facturas: [{ ...factura, periodoInicio: '2026-01-01' }], total: 1 });
   const h = await html();
-  const m = h.match(/Toques sin propuesta<\/span><b class="kpi-v"><span><span class="sr">(\d+)</);
+  const m = h.match(/Toques sin propuesta<\/span>(?:<span class="vz-placa[^>]*>.*?<\/span><\/span>)?<b class="kpi-v"><span><span class="sr">(\d+)</);
   expect(m?.[1]).toBe('1');
 });
 

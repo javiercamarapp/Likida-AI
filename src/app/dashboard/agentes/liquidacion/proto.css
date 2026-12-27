@@ -91,8 +91,7 @@
 .liqp-franja{margin-bottom:8px}
 .cuadre th>.liqp-marca{display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:3px}
 /* Con pocos días o meses, las barras guardan un ancho de barra en vez de llenar la tarjeta. */
-.liqp-neto,.liqp-ana{--barras-2:170px;--barras-4:300px;--barras-7:480px}
-:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+7)){max-width:var(--barras-7)}
-:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+4)){max-width:var(--barras-4)}
-:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+2)){max-width:var(--barras-2)}
+:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+7)){max-width:480px}
+:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+4)){max-width:300px}
+:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+2)){max-width:170px}
 @media (max-width:700px){:is(.liqp,.liqp-ana) :is(.vz-franja-l,.cuadre th) a{display:inline-flex;align-items:center;min-height:44px}}

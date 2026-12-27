@@ -11,7 +11,7 @@ import { textoUi } from '@/app/ui-proto/logica/texto-ui';
 const Barra = ({ a }: { a: 'xs' | 's' | 'm' | 'l' | 'full' }) => <i className="sk-esq" data-a={a} />;
 const veces = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
 
-const Cifra = ({ oscura }: { oscura?: boolean }) => (
+const HuecoCifra = ({ oscura }: { oscura?: boolean }) => (
   <div className={oscura ? 'kpi dark' : 'kpi'}>
     <span className="kpi-c"><span className="kpi-l"><Barra a="m" /></span><span className="vz-placa vz-placa-s" /></span>
     <b className="kpi-v"><Barra a="s" /></b><span className="kpi-s"><Barra a="l" /></span>
@@ -31,7 +31,7 @@ const FORMAS: Readonly<Record<string, () => ReactNode>> = {
   '/dashboard/agentes': () => (
     <>
       <Encabezado acciones={1} />
-      <div className="kpis k3">{veces(3, (i) => <Cifra key={i} />)}</div>
+      <div className="kpis k3">{veces(3, (i) => <HuecoCifra key={i} />)}</div>
       <div className="mt">
         <div className="grid g3">
           {veces(6, (i) => (
@@ -51,7 +51,7 @@ const FORMAS: Readonly<Record<string, () => ReactNode>> = {
       <Encabezado acciones={2} />
       <div className="tabs">{veces(4, (i) => <span key={i} className="tab"><Barra a="xs" /></span>)}</div>
       <div className="stack">
-        <div className="kpis"><Cifra oscura /><Cifra /></div>
+        <div className="kpis"><HuecoCifra oscura /><HuecoCifra /></div>
         <div className="toolbar"><span className="inp" /></div>
         <Tarjeta alto="xl" />
       </div>
@@ -61,7 +61,7 @@ const FORMAS: Readonly<Record<string, () => ReactNode>> = {
     <>
       <Encabezado acciones={2} />
       <div className="stack">
-        <div className="kpis"><Cifra oscura /><Cifra /></div>
+        <div className="kpis"><HuecoCifra oscura /><HuecoCifra /></div>
         <p><Barra a="full" /></p>
         <div className="toolbar">{veces(4, (i) => <span key={i} className="btn btn-sm"><Barra a="s" /></span>)}</div>
         {veces(3, (i) => <Tarjeta key={i} alto="l" />)}
