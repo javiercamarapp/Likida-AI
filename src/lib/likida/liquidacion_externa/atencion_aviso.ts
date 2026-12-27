@@ -334,18 +334,21 @@ export async function procesarAtencion(
   for (const tenantId of flotas) {
     if (venceEn !== undefined && Date.now() >= venceEn) { r.cortadasPorReloj = (r.cortadasPorReloj ?? 0) + 1; continue; }
     r.flotas += 1;
+    // Plan en pausa o cancelado: ningún correo de la flota puede salir, así que ninguno de los de esta fase se intenta (cada pasada, cada
+    // 5 minutos, volvía a frenarse y a llenar el log). No se anota nada como avisado: al reactivarla salen. Si no se pudo leer, se intenta.
+    const detenido = await Promise.resolve(deps.planDetenido?.(tenantId)).then((v) => v === true, () => false);
     // Primero lo que urge a una persona: quien recibió una bitácora cancelada tiene que saberlo.
-    await aislado(tenantId, 'liqext.cancelaciones_fallo', deps.cancelaciones ? () => deps.cancelaciones!(tenantId) : null);
+    await aislado(tenantId, 'liqext.cancelaciones_fallo', deps.cancelaciones && !detenido ? () => deps.cancelaciones!(tenantId) : null);
     try {
       r.marcadas += (await marcarExtraordinariasRecientes(tenantId, deps)).marcadas;
       if (venceEn !== undefined && Date.now() >= venceEn) { r.cortadasPorReloj = (r.cortadasPorReloj ?? 0) + 1; continue; }
       const a = await avisarAtencionFlota(tenantId, deps);
       if (a.estado === 'enviado') r.avisos += 1;
       // Aislado: que el aviso de la oficina falle no tumba el de la bandeja (ya salió) ni cuenta como error de la flota.
-      if (deps.corridaSinEnvios) {
+      if (deps.corridaSinEnvios && !detenido) {
         await deps.corridaSinEnvios(tenantId).catch((err) => logger.warn('liqext.corrida_sin_envios_fallo', { tenantId, err: err instanceof Error ? err.message : String(err) }));
       }
-      await aislado(tenantId, 'liqext.recordatorio_fallo', () => recordarRetenidasFlota(tenantId, deps));
+      await aislado(tenantId, 'liqext.recordatorio_fallo', detenido ? null : () => recordarRetenidasFlota(tenantId, deps));
     } catch (e) {
       r.errores += 1;
       logger.error('liqext.atencion_flota_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });

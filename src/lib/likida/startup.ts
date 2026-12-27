@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
-import { acotada } from './presupuesto';
+import { acotada, procesoSuspendido } from './presupuesto';
 import { errorDeBaseSinRespuesta, resumirErrorDeBase } from './error_base';
 
 /**
@@ -34,12 +34,19 @@ function sinRespuesta(error: { code?: string; message?: string }): boolean {
 
 /** Una corrida lanza ~12 sondeos en paralelo: si la base no contesta, fallan TODOS y salían 12 avisos idénticos por arranque en frío (435 en tres meses). Se dice una vez por corrida. */
 let avisadoSinVerificar = false;
+let inicioSondeos = 0;
+
+/** La instancia se congeló a media verificación: no dice nada de la base ni del esquema, y otra instancia lo verifica. */
+function sondeoInterrumpido(sondeo: string, desdeMs: number): void {
+  logger.info('startup.sondeo_interrumpido', { sondeo, transcurridoMs: Date.now() - desdeMs });
+}
 
 /** Un solo sitio donde se decide qué se dice ante un error de probe. */
 function reportarProbe(error: { code?: string; message?: string }, faltaMsg: string): void {
   if (sinRespuesta(error)) {
     if (avisadoSinVerificar) return;
     avisadoSinVerificar = true;
+    if (procesoSuspendido(inicioSondeos)) { sondeoInterrumpido('migraciones', inicioSondeos); return; }
     logger.warn('startup.migraciones_sin_verificar', {
       msg: 'NO se pudo verificar el esquema: la base no respondió. Esto NO dice que falte ninguna migración — dice que no se pudo preguntar. Revisa conectividad con Supabase.',
       err: resumirErrorDeBase(error.message),
@@ -67,6 +74,7 @@ type Sondeo = () => Promise<boolean>;
 
 export async function verificarMigracionesCriticas(): Promise<void> {
   avisadoSinVerificar = false;
+  inicioSondeos = Date.now();
   try {
     const admin = supabaseAdmin();
     // NINGÚN `return` temprano entre los sondeos. Los cuatro salían al primer
@@ -293,6 +301,7 @@ function catalogo(
  */
 export async function verificarAvisoDePrivacidad(): Promise<void> {
   const tenantId = process.env.DEMO_TENANT_ID;
+  const inicio = Date.now();
   if (!tenantId) return; // `arranque.ts` ya avisa de su ausencia; no se duplica.
   try {
     const { getDatosResponsable } = await import('./repo');
@@ -337,6 +346,8 @@ export async function verificarAvisoDePrivacidad(): Promise<void> {
     });
   } catch (e) {
     // Igual que los sondeos de migración: sin env/DB durante el build, no rompe.
-    logger.warn('startup.aviso_privacidad_skip', { err: resumirErrorDeBase(e instanceof Error ? e.message : String(e)) });
+    const err = e instanceof Error ? e.message : String(e);
+    if (procesoSuspendido(inicio) && errorDeBaseSinRespuesta({ message: err })) { sondeoInterrumpido('aviso_privacidad', inicio); return; }
+    logger.warn('startup.aviso_privacidad_skip', { err: resumirErrorDeBase(err) });
   }
 }

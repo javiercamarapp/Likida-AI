@@ -61,6 +61,10 @@ const avisarHuerfanosPendientes = vi.fn(async (..._a: unknown[]): Promise<Record
 vi.mock('@/lib/likida/avisar_huerfanos', () => ({
   avisarHuerfanosPendientes: (...a: unknown[]) => avisarHuerfanosPendientes(...(a as [])),
 }));
+const escalarSlasVencidos = vi.fn(async (..._a: unknown[]): Promise<Record<string, unknown>> => ({ vencidos: 0, escalados: 0, yaAvisados: 0, sinSalir: 0 }));
+vi.mock('@/lib/likida/soporte-avisos', () => ({
+  escalarSlasVencidos: (...a: unknown[]) => escalarSlasVencidos(...(a as [])),
+}));
 // 0323: el mismo cron horario hospeda el barrido durable de Cal.com para no
 // sumar otra invocación facturable ni depender de reintentos del proveedor.
 const ejecutarMantenimientoCalcom = vi.fn(async () => ({
@@ -561,6 +565,30 @@ describe('el vigilante de reglas (A19) corre aquí, y falla como los demás', ()
     const res = await GET(peticion('Bearer secreto-de-prueba'));
     expect(res.status).toBe(200);
     expect(vigilarReglas).not.toHaveBeenCalled();
+  });
+});
+
+describe('los tickets de soporte con plazo vencido se escalan desde aquí', () => {
+  beforeEach(() => {
+    escalarViajesSinAceptar.mockReset().mockResolvedValue({ escalados: 0 });
+    ejecutarCobranzaGlobal.mockReset().mockResolvedValue({ tenants: 0, contactados: 0, fallos: [] });
+    alertarOperador.mockClear();
+    estaApagado.mockReset().mockResolvedValue(false);
+  });
+  afterEach(() => { escalarSlasVencidos.mockReset().mockResolvedValue({ vencidos: 0, escalados: 0, yaAvisados: 0, sinSalir: 0 }); });
+
+  it('corre en cada pasada y su resultado viaja en el cuerpo', async () => {
+    escalarSlasVencidos.mockResolvedValue({ vencidos: 2, escalados: 1, yaAvisados: 1, sinSalir: 0 });
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(200);
+    expect((await res.json()).slaSoporte).toEqual({ vencidos: 2, escalados: 1, yaAvisados: 1, sinSalir: 0 });
+  });
+
+  it('si no se pudo leer la cola: 500 y alerta, no «ningún plazo vencido»', async () => {
+    escalarSlasVencidos.mockRejectedValue(new Error('base caída'));
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(500);
+    expect(alertarOperador).toHaveBeenCalledWith('cron.sla_soporte', expect.objectContaining({ error: 'base caída' }));
   });
 });
 

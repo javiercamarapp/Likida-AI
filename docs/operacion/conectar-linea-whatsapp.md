@@ -52,7 +52,9 @@ no se cae al número global.
 Meta contesta el código 190: la línea pasa sola a `token_vencido`, deja de enviar (no cae al número global) y sigue recibiendo.
 
 1. Generar un token nuevo del usuario del sistema (paso 5).
-2. Registrar el nuevo token: hoy la rotación es dar de baja (`pausada`) la línea vieja y dar de alta de nuevo con el mismo flujo en otra fila no es posible
-   (el `phone_number_id` es único); por eso la rotación se hace actualizando `token_cifrado` y `token_pistas` con el mismo cifrado v2 y volviendo el estado
-   a `activa`. Pendiente: una herramienta de rotación; hasta entonces, pedirlo al equipo técnico, nunca pegar el token en un chat.
+2. Registrar el nuevo token (se pide en el diálogo oculto) y reactivar la línea, con el mismo script del alta:
+
+   ```
+   ! node scripts/conectar-linea-whatsapp.mjs --tenant <uuid> --phone-number-id <id> --renovar-token
+   ```
 3. Verificar entrante y saliente (paso 10).
