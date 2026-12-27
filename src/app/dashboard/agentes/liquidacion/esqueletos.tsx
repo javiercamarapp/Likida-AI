@@ -19,6 +19,6 @@ function EsqTarjeta({ children }: { children: ReactNode }) {
   return <section className="card mt" aria-hidden="true"><div className="card-h"><h3><Barra a="m" /></h3></div><div className="card-b">{children}</div></section>;
 }
 /** «Todas las bitácoras por estado»: la barra, los seis grupos y el total. */
-export const EsqReparto = () => <EsqTarjeta><i className="sk-esq-bloque" data-alto="l" /></EsqTarjeta>;
+export const EsqReparto = () => <EsqTarjeta><i className="sk-esq-bloque" style={{ height: 264 }} /></EsqTarjeta>;
 /** «Neto enviado»: el selector de periodo y sus barras. */
 export const EsqNeto = () => <EsqTarjeta><i className="sk-esq-bloque" data-alto="l" /></EsqTarjeta>;
