@@ -1,5 +1,15 @@
 # Conectar WhatsApp (Meta) — guía para Likida
 
+> **Orden de hoy (27-dic-2026) para conectar el número definitivo.** Lo de abajo explica cada valor y nació con el número de prueba.
+>
+> 1. En el Administrador de WhatsApp, agregar el número y capturar el código que llega **al celular** (SMS o llamada). El número no puede
+>    seguir activo en la app normal de WhatsApp.
+> 2. Token permanente (§3), webhook con el campo `messages` (§5) y las cinco variables en el entorno de producción.
+> 3. Plantillas: son por cuenta de WhatsApp Business. Comprobar contra Meta, en solo lectura, que están aprobadas en ESA cuenta:
+>    `node scripts/correr-ts.mjs scripts/verificar-plantillas-meta.ts --consultar`. Inventario: `docs/operacion/plantillas-meta.md`.
+> 4. Dar de alta la línea de la flota: `docs/operacion/conectar-linea-whatsapp.md` (primero `--dry-run`, luego `--activar`).
+> 5. Probar con un teléfono propio: escribir al número y contestar desde el panel.
+
 Son cinco valores y un webhook. La parte que se atora casi siempre es el **token
 permanente** y el **número de prueba**: los dos están explicados abajo con su
 trampa.
