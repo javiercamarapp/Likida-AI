@@ -175,6 +175,7 @@ export default async function PaginaViajes({
   return (
     <VistaViajes
       tr={tr}
+      vis={await getT('vis_operacion')}
       filas={filas}
       filtro={filtro}
       conteos={conteos ?? { total: null, abiertos: null, enCuadre: null, liquidados: null, escalados: null }}

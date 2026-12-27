@@ -103,7 +103,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
 
   return (
     <>
-      <VistaViajesEnVivo t={tx}
+      <VistaViajesEnVivo t={tx} vis={await getT('vis_operacion')}
         tablero={tablero}
         filtros={{ terminalId, clienteId, soloExcepciones }}
         catalogo={{ terminales: entrada.terminales, clientes: entrada.clientes }}

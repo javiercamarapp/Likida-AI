@@ -1,11 +1,13 @@
 import { numero, fechaMx, mxn } from '@/lib/formato';
 import { BotonEnlace, Chips, FilaKpi, FilaLista, Insignia, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Franja, suman, type ParteFranja } from '@/app/ui-proto/visual/graficas-visual';
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { FichaViaje } from '@/lib/likida/viajes_ficha';
 import { PillAviso, PillEstatusViaje } from './pills';
 import { ImportarViajes, type AccionImportar } from './importar';
 import { CajonForma, CajonUrl, Paginas } from './capas-url';
 import { Buscador, MarcoViajes, ocultosDe } from './marco-viajes';
+import { VIS_ES, type TrVis } from './vis';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
 export type FiltroViajes = 'todos' | 'abiertos' | 'en_cuadre' | 'liquidados' | 'escalados';
@@ -113,10 +115,10 @@ function CajonViaje({ v, ficha, destinos, sufijo, verDinero, hrefCerrar, tr }: {
  * VIAJES con la composición del prototipo (`core/pages/viajes.js`) y solo lo esencial de `22` §7: 4 cifras, chips con conteo, búsqueda,
  * tabla (Viaje, Fecha, Ruta, Operador, Cliente, Estado) y el cajón del viaje. Sin vales ni gráficas: no hay dato que las respalde.
  */
-export function VistaViajes({ tr = TR_OPERACION_ES,
+export function VistaViajes({ tr = TR_OPERACION_ES, vis = VIS_ES,
   filas, filtro, conteos, porRevisar, sufijo, importar, puedeImportar, puedeCrear = false, verDinero, q, cursor, siguiente, hayMas, porPagina, ver = null,
   ficha = null, destinos = { cartaPorte: null, peajes: null, despacho: null }, pestanas,
-}: { tr?: TrOperacion;
+}: { tr?: TrOperacion; vis?: TrVis;
   filas: FilaRegistroViaje[];
   filtro: FiltroViajes;
   /** Un conteo que no se pudo leer es `null`: se pinta «sin dato», NUNCA 0. */
@@ -156,6 +158,14 @@ export function VistaViajes({ tr = TR_OPERACION_ES,
     : t('viajes.pie.pagina', { n: numero(filas.length, idioma) });
   const sd = <SinDato texto={t('vj.sindato')} />;
   const noLeyo = t('vj.noleyo');
+  // La franja solo existe si los tres estados se leyeron y suman el total del registro.
+  const { total, abiertos, enCuadre, liquidados } = conteos;
+  const partes: ParteFranja[] = total === null || abiertos === null || enCuadre === null || liquidados === null ? [] : [
+    { etiqueta: vis.t('vj.franja.ruta'), valor: abiertos, tono: 'tinta', href: hrefRegistro(sufijo, { f: 'abiertos', q }) },
+    { etiqueta: vis.t('vj.franja.cuadre'), valor: enCuadre, tono: 'medio', href: hrefRegistro(sufijo, { f: 'en_cuadre', q }) },
+    { etiqueta: vis.t('vj.franja.liquidados'), valor: liquidados, tono: 'claro', href: hrefRegistro(sufijo, { f: 'liquidados', q }) },
+  ];
+  const hayFranja = total !== null && total > 0 && partes.length > 0 && suman(partes.map((p) => p.valor), total);
 
   return (
     <MarcoViajes titulo={t('viajes.titulo')} sub={t('vj.sub')} pestanas={pestanas} tr={tr}
@@ -172,15 +182,17 @@ export function VistaViajes({ tr = TR_OPERACION_ES,
         </>
       )}>
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('vj.kpi.ruta')} valor={<Cifra valor={conteos.abiertos} info="viajes.abiertos" />} sub={conteos.abiertos === null ? noLeyo : t('vj.kpi.ruta.sub')} />
-        <Kpi etiqueta={t('vj.kpi.sinliquidar')} valor={<Cifra valor={sinLiquidar} info="viajes.sin_liquidar" />}
+        <Kpi tono="dark" etiqueta={t('vj.kpi.ruta')} icono="truck" valor={<Cifra valor={conteos.abiertos} info="viajes.abiertos" />} sub={conteos.abiertos === null ? noLeyo : t('vj.kpi.ruta.sub')} />
+        <Kpi etiqueta={t('vj.kpi.sinliquidar')} icono="clock" valor={<Cifra valor={sinLiquidar} info="viajes.sin_liquidar" />}
           sub={sinLiquidar === null ? noLeyo : t('vj.kpi.sinliquidar.sub', { n: numero(conteos.enCuadre!, idioma) })} />
-        <Kpi etiqueta={t('vj.kpi.liquidados')} valor={<Cifra valor={conteos.liquidados} info="viajes.liquidados" />}
+        <Kpi etiqueta={t('vj.kpi.liquidados')} icono="checkc" valor={<Cifra valor={conteos.liquidados} info="viajes.liquidados" />}
           sub={conteos.total === null ? noLeyo : t('vj.kpi.liquidados.sub', { n: numero(conteos.total, idioma) })} />
-        <Kpi etiqueta={t('vj.kpi.revisar')} href={porRevisar.href}
+        <Kpi etiqueta={t('vj.kpi.revisar')} icono="alert" href={porRevisar.href}
           valor={<Cifra valor={porRevisar.n} info={porRevisar.tipo === 'huerfanos' ? 'viajes.por_revisar' : 'viajes.escalados'} />}
           sub={porRevisar.n === null ? noLeyo : t(porRevisar.tipo === 'huerfanos' ? 'vj.kpi.revisar.huerfanos' : 'vj.kpi.revisar.escalados')} />
       </FilaKpi>
+
+      {hayFranja ? <Tarjeta clase="mt" titulo={vis.t('vj.franja')}><Franja partes={partes} aria={vis.t('vj.franja')} formato={(v) => numero(v, idioma)} /></Tarjeta> : null}
 
       <div className="toolbar mt">
         <Chips etiqueta={t('viajes.filtros')} items={(Object.keys(ROTULO_FILTRO) as FiltroViajes[]).map((f) => ({

@@ -6,6 +6,8 @@ import { ETIQUETA_DESTINO, type TareaAbierta } from '@/lib/likida/orquestador/es
 import { textoAntiguedad, type FilaViaje, type TableroViajes, type TipoExcepcionViaje } from '@/lib/likida/orquestador/tablero_viajes';
 import { tieneSenal, type NivelFrescura } from '@/lib/likida/orquestador/enganche_gps';
 import type { TextosMapa } from '@/app/ui-v2/mapa/mapa-tipos';
+import { Puntos } from '@/app/ui-proto/visual/graficas-visual';
+import { VIS_ES, type TrVis } from '../viajes/vis';
 import { ActualizarSolo } from './actualizar_solo';
 import { PillSemaforo } from '../viajes/pills';
 import { InsigniaEstado } from '../viajes/marco-viajes';
@@ -169,7 +171,10 @@ export function TareasAbiertas({ tareas, accion, ocultos, aviso = null, errorLec
   );
 }
 
-export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocultos, pregunta, tareas, notificaciones, idioma = 'es', totalEnCurso, sinSeguimiento = 0, t = T_RESTO_ES }: {
+/** Lo más que `Puntos` dibuja: uno por viaje. */
+const MAX_PUNTOS = 60;
+
+export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocultos, pregunta, tareas, notificaciones, idioma = 'es', totalEnCurso, sinSeguimiento = 0, t = T_RESTO_ES, vis = VIS_ES }: {
   tablero: TableroViajes;
   filtros: FiltrosVistaViajes;
   catalogo: CatalogoVista;
@@ -184,7 +189,7 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
   /** Los viajes en curso contados en la base (los mismos que el Inicio). `null` = no se pudo contar; sin él se usa el conteo del tablero. */
   totalEnCurso?: number | null;
   /** Viajes en curso que el tablero del conductor aún no sigue: se dice en vez de negar el viaje. */
-  sinSeguimiento?: number; t?: TResto;
+  sinSeguimiento?: number; t?: TResto; vis?: TrVis;
 }) {
   const hayFiltro = Boolean(filtros.terminalId || filtros.clienteId || filtros.soloExcepciones);
   const filas = tablero.filas;
@@ -194,9 +199,11 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
   // «Sin señal» es de los viajes que el tablero sigue sin posición o con una obsoleta (el mismo criterio del Inicio); si el GPS no se pudo leer no se afirma ninguno.
   const sinSenal = filas.filter((f) => !tieneSenal(f.posicion?.frescura)).length;
   const vacio = filas.length === 0;
+  // Un punto por viaje sobre la lista; con más de 60 no caben y el conteo se queda en la frase del encabezado.
+  const conPuntos = tablero.gpsDisponible && !vacio && filas.length <= MAX_PUNTOS;
   const sub = vacio && n === 0 && !hayFiltro ? t('vv.sub.vacio') : [
     t('vv.sub.ruta', { n: numero(n, idioma) }),
-    tablero.gpsDisponible && !vacio ? t('vv.sub.sin_senal', { n: numero(sinSenal, idioma) }) : null,
+    tablero.gpsDisponible && !vacio && !conPuntos ? t('vv.sub.sin_senal', { n: numero(sinSenal, idioma) }) : null,
   ].filter(Boolean).join(' · ');
   return (
     <div className="vv anim">
@@ -215,6 +222,11 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
         </TarjetaProto>
       ) : (
         <EnVivo idioma={idioma} camiones={camiones}
+          cabeza={conPuntos ? (
+            <Puntos aria={vis.t('vv.aria')} partes={[
+              { etiqueta: vis.t('vv.con'), valor: filas.length - sinSenal, tono: 'tinta' }, { etiqueta: vis.t('vv.sin'), valor: sinSenal, tono: 'alerta' },
+            ]} />
+          ) : null}
           filas={filas.map((f) => filaEnVivo(f, tablero.gpsDisponible, masVieja, t))}
           textos={{
             lista: t('op.viajes_en_vivo_y_su_estado'), masVieja: t('vv.mas_vieja'), nota: t('ini.mapa.nota', { n: numero(camiones.length, idioma) }),

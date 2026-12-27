@@ -3,6 +3,7 @@ import type { TableroOperacion, ViajeSinAsignar, CargaOperador } from '@/lib/lik
 import type { Pagina, ViajeEnCursoRow } from '@/lib/likida/repo_paginado';
 import { numero, fechaMx } from '@/lib/formato';
 import { FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Recorrido } from '@/app/ui-proto/visual/graficas-visual';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { FormaViaje, type AccionCrearViaje } from '../forma-viaje';
 import type { BuscarCatalogo } from '../combo-catalogo';
@@ -12,6 +13,7 @@ import { CajonForma, Paginas } from '../viajes/capas-url';
 import { Buscador, MarcoViajes, ocultosDe } from '../viajes/marco-viajes';
 import { fraseDespacho } from '../frases-operacion';
 import './despacho.css';
+import { VIS_ES, type TrVis } from '../viajes/vis';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
 /** Tope de "Por asignar" — declarado en pantalla cuando recorta. "En curso"
@@ -39,10 +41,10 @@ function hrefPaginaActivos(sufijo: string, folioPedido: string, pagina: number):
  * El encargado captura sólo operación. Los campos financieros y comerciales
  * se ofrecen únicamente a quien tiene permiso de dinero.
  */
-export function VistaDespacho({ tr = TR_OPERACION_ES,
+export function VistaDespacho({ tr = TR_OPERACION_ES, vis = VIS_ES,
   tablero, sinAsignar, totalSinAsignar, activos, sufijo, folioPedido, buscarCatalogo, totalOperadores, totalClientes, totalUnidades,
   puedeCapturarDinero = false, puedeCapturarAnticipo = false, topeAnticipo, topeAnticipoOrigen, carga, crear, asignarYAvisar, asignarUnidadViaje, reenviarAviso, pestanas,
-}: { tr?: TrOperacion;
+}: { tr?: TrOperacion; vis?: TrVis;
   puedeCapturarDinero?: boolean;
   /** Quien despacha captura anticipo aunque no vea dinero (E1-B). */
   puedeCapturarAnticipo?: boolean;
@@ -110,6 +112,10 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
   // Un tablero que no se pudo leer no pinta ceros: cada cifra dice «sin dato».
   const frase = fraseDespacho({ activos: tablero?.viajesActivos ?? null, porAsignar: totalSinAsignar ?? sinAsignar.length, sinUnidad: tablero?.sinUnidad ?? null }, tr);
   const noLeyo = t('vj.noleyo');
+  // Los tres pasos de un viaje activo con lo que falta en cada uno; el primero con pendientes es el que sigue. Sin viajes o sin lectura, no se pinta.
+  const porAsignar = totalSinAsignar ?? sinAsignar.length;
+  const faltan = tablero && (tablero.viajesActivos > 0 || porAsignar > 0) ? [porAsignar, tablero.sinUnidad, tablero.podPendientes] : null;
+  const sigue = faltan?.findIndex((n) => n > 0) ?? -1;
   const pagina = (p: number) => hrefPaginaActivos(sufijo, folioPedido, p);
 
   return (
@@ -121,13 +127,22 @@ export function VistaDespacho({ tr = TR_OPERACION_ES,
         </CajonForma>
       )}>
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('dsp.cifra.activos')} valor={<Cifra valor={tablero?.viajesActivos} info="despacho.viajes_activos" />}
-          sub={tablero ? `${t('dsp.cifra.pod')}: ${numero(tablero.podPendientes, idioma)}` : noLeyo} />
-        <Kpi etiqueta={t('dsp.cifra.sinunidad')} valor={<Cifra valor={tablero?.sinUnidad} info="despacho.sin_unidad" />} sub={tablero ? t('dsp.p.sinunidad.sub') : noLeyo} />
-        <Kpi etiqueta={t('dsp.cifra.libres')} valor={<Cifra valor={tablero?.unidadesDisponibles} info="despacho.unidades_libres" />}
+        <Kpi tono="dark" etiqueta={t('dsp.cifra.activos')} icono="route" valor={<Cifra valor={tablero?.viajesActivos} info="despacho.viajes_activos" />}
+          sub={tablero ? vis.t('dsp.activos.sub') : noLeyo} />
+        <Kpi etiqueta={t('dsp.cifra.sinunidad')} icono="truck" valor={<Cifra valor={tablero?.sinUnidad} info="despacho.sin_unidad" />} sub={tablero ? t('dsp.p.sinunidad.sub') : noLeyo} />
+        <Kpi etiqueta={t('dsp.cifra.libres')} icono="key" valor={<Cifra valor={tablero?.unidadesDisponibles} info="despacho.unidades_libres" />}
           sub={tablero ? `${t('dsp.cifra.taller')}: ${numero(tablero.unidadesEnTaller, idioma)}` : noLeyo} />
-        <Kpi etiqueta={t('dsp.cifra.incidencias')} valor={<Cifra valor={tablero?.incidenciasAbiertas} info="despacho.incidencias" />} sub={tablero ? t('dsp.p.incidencias.sub') : noLeyo} />
+        <Kpi etiqueta={t('dsp.cifra.incidencias')} icono="alert" valor={<Cifra valor={tablero?.incidenciasAbiertas} info="despacho.incidencias" />} sub={tablero ? t('dsp.p.incidencias.sub') : noLeyo} />
       </FilaKpi>
+
+      {faltan ? (
+        <Tarjeta clase="mt" titulo={vis.t('dsp.sigue')}>
+          <Recorrido aria={vis.t('dsp.sigue')} hitos={(['dsp.sigue.operador', 'dsp.sigue.unidad', 'dsp.sigue.evidencia'] as const).map((clave, i) => ({
+            etiqueta: vis.t(clave), detalle: faltan[i] > 0 ? vis.tp('dsp.sigue.faltan', faltan[i], { n: numero(faltan[i], idioma) }) : vis.t('dsp.sigue.listo'),
+            estado: faltan[i] === 0 ? 'hecho' : i === sigue ? 'ahora' : 'falta',
+          }))} />
+        </Tarjeta>
+      ) : null}
 
       <div className="mt">
         <Rejilla cols="g21">

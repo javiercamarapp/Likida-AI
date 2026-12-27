@@ -417,6 +417,7 @@ export default async function PaginaDespacho({
   return (
     <VistaDespacho
       tr={tr}
+      vis={await getT('vis_operacion')}
       pestanas={pestanasViajes({ activa: 'despacho', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
       puedeCapturarDinero={puedeCapturarDinero}
       puedeCapturarAnticipo={puedeCapturarAnticipo}
