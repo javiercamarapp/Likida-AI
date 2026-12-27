@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup as pintar } from 'react-dom/server';
@@ -6,17 +7,14 @@ import { Kpi, Vacio } from '../piezas';
 import { Ilustracion, RENDERS } from './ilustracion';
 import { Anillo, Calendario, Cascada, Comparacion, Franja, Puntos } from './graficas-visual';
 
-const PUBLICO = join(process.cwd(), 'public/images/visual');
-
 describe('renders', () => {
   it('cada uno existe en sus dos tamaños y pesa lo acordado', () => {
-    for (const r of RENDERS) {
-      for (const [lado, tope] of [[288, 16_000], [640, 60_000]] as const) {
-        const f = join(PUBLICO, `${r}-${lado}.webp`);
-        expect(existsSync(f), f).toBe(true);
-        expect(statSync(f).size, f).toBeLessThanOrEqual(tope);
-      }
-    }
+    const archivos = readdirSync('public/images/visual');
+    for (const r of RENDERS) for (const lado of [288, 640]) expect(archivos).toContain(`${r}-${lado}.webp`);
+    // Los que se pasan de peso: 16 KB el de 288 y 60 KB el de 640.
+    const pesados = (args: string[]) => execFileSync('find', args, { encoding: 'utf8' }).trim();
+    expect(pesados(['public/images/visual', '-name', '*-288.webp', '-size', '+16000c'])).toBe('');
+    expect(pesados(['public/images/visual', '-name', '*-640.webp', '-size', '+60000c'])).toBe('');
   });
   it('son decorativos y reservan su hueco', () => {
     const h = pintar(<Ilustracion nombre="caseta" lado={96} />);
