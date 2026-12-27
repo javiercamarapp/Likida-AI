@@ -20,7 +20,8 @@ import { reporteReclamacion } from '../peajes/bitacora_conciliada';
 import { JornadaIlegible, leerJornadas } from '../jornada/repo';
 import { hoyMx } from '@/lib/formato';
 import { cargarTablero } from '../vigia/repo';
-import { estadoLatidos } from '@/lib/admin/salud';
+import { detalleLatidos, esApagadoPorInterruptor } from '@/lib/admin/salud';
+import { leerInterruptor } from '../interruptores';
 import { registrarFuentesReales, type Fuentes, type ResultadoCrearEscalacion } from './fuentes';
 import { AGENTES_VIGILADOS, type CorridaVista, type EntradaSalud, type LatidoVisto } from './salud_agentes';
 import { MOTIVO_EMERGENCIA, PATRON_FOLIO, llaveDedupe, type Destino, type Motivo, type TareaAbierta } from './escalamiento';
@@ -147,14 +148,16 @@ export function crearFuentesReales(): Fuentes {
 
     async salud(tenantId, ahora) {
       const nombres = [...new Set(AGENTES_VIGILADOS.map((a) => a.corridas).filter((x): x is string => !!x))];
-      const [lat, corridas, vFall, bProb] = await Promise.all([
-        sinFallar('latidos', estadoLatidos(ahora.getTime())),
+      const [lat, corridas, vFall, bProb, palancaCobranza] = await Promise.all([
+        sinFallar('latidos', detalleLatidos(ahora.getTime())),
         Promise.all(nombres.map(async (n) => [n, await sinFallar(`corridas:${n}`, ultimasCorridas(tenantId, n as AgenteConCorridas, 3))] as const)),
         sinFallar('vigia_fallidos', vigiaFallidos24h(tenantId, ahora)),
         sinFallar('buzon_entregas', entregasBuzon(tenantId, ahora)),
+        // Cobranza corre dentro de `escalar`: con su palanca apagada ese cron sigue latiendo «ok», así que se pregunta aparte.
+        leerInterruptor('agente:cobranza'),
       ]);
       const latidos: Record<string, LatidoVisto> | null = lat === null ? null
-        : Object.fromEntries(Object.entries(lat).map(([k, v]) => [k, { estado: v.estado, haceMin: v.haceMin, ultimoEstado: v.ultimoEstado }]));
+        : Object.fromEntries(Object.entries(lat).map(([k, v]) => [k, { estado: v.estado, haceMin: v.haceMin, ultimoEstado: v.ultimoEstado, apagado: esApagadoPorInterruptor(v.ultimoEstado, v.detalle) }]));
       // Qué agentes USA esta flota: el latido es global y sin esto un fallo transitorio de un cron abre tareas en todas las flotas.
       const usa: Record<string, boolean> = {};
       const corridasDe = new Map(corridas);
@@ -178,7 +181,7 @@ export function crearFuentesReales(): Fuentes {
         salida[n] = lista === null ? null : lista.map((c) => ({ estado: c.estado, inicio: c.inicio, fin: c.fin, error: c.error }));
       }
       return {
-        ahora, latidos, corridas: salida, usa,
+        ahora, latidos, corridas: salida, usa, apagados: palancaCobranza === 'apagado' ? ['cobranza'] : [],
         enviosSinSalir: {
           vigiaFallidos24h: vFall,
           buzonEntregasConProblema: bProb === null ? null : (bProb.porEstado.fallida ?? 0) + (bProb.porEstado.rebotada ?? 0),

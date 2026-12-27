@@ -234,3 +234,44 @@ describe('anti-rebote: una falla que va y viene no abre, cierra y reabre con un 
     expect(await barrerSaludDeFlota(T, AHORA, deps)).toMatchObject({ abiertas: 0, yaAbiertas: 1, enfriadas: 0 });
   });
 });
+
+// A85-AGE-01 / A85-AGE-02 (auditoría 85, 27-dic-2026).
+describe('un agente apagado a propósito no es «al día» ni cierra tareas', () => {
+  const apagado: LatidoVisto = { estado: 'ok', haceMin: 3, ultimoEstado: 'saltado', apagado: true };
+  const todoApagado = (): EntradaSalud => sana({ latidos: Object.fromEntries(Object.keys(sana().latidos!).map((k) => [k, apagado])) });
+
+  it('con el interruptor global apagado todos se reportan «apagado» y nadie cuenta como sano', () => {
+    const r = resumirSalud(todoApagado());
+    expect(r.agentes.every((a) => a.estado === 'apagado')).toBe(true);
+    expect(r.apagados).toBe(AGENTES_VIGILADOS.length);
+    expect(planBarrido(todoApagado())).toEqual({ abrir: [], sanos: [] });
+  });
+
+  it('el barrido NO cierra con «se resolvió solo» la tarea de un agente que se apagó', async () => {
+    const vencido = sana({ latidos: { ...sana().latidos!, gps: { estado: 'vencido', haceMin: 40, ultimoEstado: 'ok' } } });
+    const m = armar([vencido, todoApagado()]);
+    await barrerSaludDeFlota(T, AHORA, m.deps);
+    const r = await barrerSaludDeFlota(T, AHORA, m.deps);
+    expect(r.cerradas).toBe(0);
+    expect([...m.abiertas.keys()]).toContain('barrido:gps');
+  });
+
+  it('la palanca de cobranza apaga solo a cobranza, aunque `escalar` siga latiendo', () => {
+    const r = resumirSalud(sana({ apagados: ['cobranza'] }));
+    expect(r.agentes.filter((a) => a.estado === 'apagado').map((a) => a.agente)).toEqual(['cobranza']);
+    expect(planBarrido(sana({ apagados: ['cobranza'] })).sanos).not.toContain('cobranza');
+  });
+
+  it('un salto que no declara interruptor sigue sin contar como apagado', () => {
+    const e = sana({ latidos: { ...sana().latidos!, gps: { estado: 'ok', haceMin: 3, ultimoEstado: 'saltado', apagado: false } } });
+    expect(resumirSalud(e).agentes.find((a) => a.agente === 'gps')!.estado).toBe('al_dia');
+  });
+});
+
+describe('cobranza se vigila con el cron que de verdad la despacha', () => {
+  it('`escalar` vencido es falla de cobranza; el runner no', () => {
+    const con = (cron: string) => planBarrido(sana({ latidos: { ...sana().latidos!, [cron]: { estado: 'vencido', haceMin: 300, ultimoEstado: 'ok' } } })).abrir.map((a) => a.agente);
+    expect(con('escalar')).toContain('cobranza');
+    expect(con('runner')).not.toContain('cobranza');
+  });
+});
