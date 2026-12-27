@@ -412,18 +412,18 @@ export function CifrasDesgloses({ cifras, contexto, hrefSinCorreo, tr = TR_ES }:
   const desde30 = hoyMx(new Date(Date.parse(inicioDiaMx(hoyMx())) - 29 * 24 * 3600 * 1000));
   return (
     <FilaKpi>
-      <Kpi tono="dark" etiqueta={tx('rest.recibidos_hoy')} valor={<Cifra valor={fichas.recibidosHoy} info="desgloses.lista" />}
+      <Kpi tono="dark" icono="receipt" etiqueta={tx('rest.recibidos_hoy')} valor={<Cifra valor={fichas.recibidosHoy} info="desgloses.lista" />}
         sub={fichas.recibidosHoy === null ? noContado : tx('rest.desgloses_que_llegaron_hoy_del_sistema')} />
-      <Kpi etiqueta={tx('liqp.k.entregadas')} valor={<Cifra valor={pct?.pct ?? null} formato="pct" info="desgloses.lista" />}
+      <Kpi icono="send" etiqueta={tx('liqp.k.entregadas')} valor={<Cifra valor={pct?.pct ?? null} formato="pct" info="desgloses.lista" />}
         href={`${query(contexto, [['des_estado', 'entregado'], ['des_desde', desde30]])}#desgloses`}
         sub={pct ? tx('liqp.k.entregadas_sub', { e: numero(fichas.entregados ?? 0), s: numero(fichas.enviados ?? 0), t: numero(pct.de), r: numero(fichas.rebotados ?? 0) })
           : fichas.entregados === null ? noContado : tx('liqp.k.sin_correos_30')} />
-      <Kpi etiqueta={tx('liqp.k.retenidas')} valor={<Cifra valor={retenidas?.esperan ?? null} info="atencion.abiertas" />}
+      <Kpi icono="pause" etiqueta={tx('liqp.k.retenidas')} valor={<Cifra valor={retenidas?.esperan ?? null} info="atencion.abiertas" />}
         href={`${query(contexto, [['des_estado', 'retenido']])}#desgloses`}
         // Decisión 3 del dueño: los retenidos por póliza provisional se cuentan aparte; sin ese conteo no se dice nada.
         sub={fichas.polizaProvisional ? tx('f26d2.liq.nota_retenidos_provisional', { n: numero(fichas.polizaProvisional) })
           : retenidas === null ? noContado : tx('liqp.k.retenidas_sub', { n: numero(retenidas.historicas) })} />
-      <Kpi etiqueta={tx('liqp.k.sin_correo')} valor={<Cifra valor={sinCorreo} info="desgloses.lista" />} href={hrefSinCorreo}
+      <Kpi icono="mail" etiqueta={tx('liqp.k.sin_correo')} valor={<Cifra valor={sinCorreo} info="desgloses.lista" />} href={hrefSinCorreo}
         sub={sinCorreo === null ? noContado : tx('liqp.k.sin_correo_sub')} />
     </FilaKpi>
   );

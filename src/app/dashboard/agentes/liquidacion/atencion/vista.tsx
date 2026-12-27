@@ -15,6 +15,8 @@ import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, Boton } from '../../piezas/basicas';
 import { BotonConfirmar, CampoTextarea } from '../../piezas/cliente';
 import { CajonBoton, CajonUrl } from '../cajon-url';
+import { Franja, type ParteFranja } from '@/app/ui-proto/visual/graficas-visual';
+import { trVisual } from '../tr-visual';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -232,6 +234,31 @@ function TarjetaItem({ i, hrefDetalle, decidir, tx }: { i: ItemAtencion; hrefDet
   );
 }
 
+const MIN_PARA_REPARTO = 4;
+
+/** De qué están hechas las de esta página: cada una cuenta una vez, por su primer motivo. Con pocas, o con un motivo ya filtrado, no dice nada nuevo. */
+function PorMotivo({ items, filtro, contexto, tr }: { items: readonly ItemAtencion[]; filtro: FiltroAtencion; contexto: Array<[string, string]>; tr: TrAgentes }) {
+  if (filtro.motivo || items.length < MIN_PARA_REPARTO) return null;
+  const v = trVisual(tr.idioma);
+  const cuenta = new Map<TipoMotivo, number>();
+  for (const i of items) { const m = i.motivos[0]?.tipo ?? 'otro'; cuenta.set(m, (cuenta.get(m) ?? 0) + 1); }
+  if (cuenta.size < 2) return null;
+  const orden = [...cuenta].sort((a, b) => b[1] - a[1]);
+  const visibles = orden.length > 3 ? orden.slice(0, 2) : orden;
+  const resto = orden.slice(visibles.length).reduce((a, [, n]) => a + n, 0);
+  const tonos = ['tinta', 'medio', 'claro'] as const;
+  const partes: ParteFranja[] = visibles.map(([m, n], k) => ({
+    etiqueta: rotuloMotivoFiltro(m, tr.t), valor: n, tono: tonos[k], href: `${RUTA_ATENCION}${query(contexto, paramsDeFiltro({ ...filtro, motivo: m }))}#bandeja`,
+  }));
+  if (resto > 0) partes.push({ etiqueta: v('liq.atn.demas'), valor: resto, tono: 'claro' });
+  return (
+    <Tarjeta titulo={v('liq.atn.titulo')}>
+      <Franja partes={partes} total={items.length} aria={v('liq.atn.titulo')} formato={(x) => numero(x, tr.idioma)} />
+      <p className="muted sm liqp-pie">{v('liq.atn.pie', { n: numero(items.length, tr.idioma) })}</p>
+    </Tarjeta>
+  );
+}
+
 export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, tr = TR_ES, liberarEnBloque, decidir }: PropsVistaAtencion) {
   const { t: tx } = tr;
   const params = paramsDeFiltro(filtro);
@@ -241,9 +268,9 @@ export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, tr 
     <>
       {mensaje ? <div className="liqp-avisos"><Aviso tono={mensaje.tono === 'ok' ? 'ok' : 'error'}>{mensaje.texto}</Aviso></div> : null}
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={tx('atn.est.sin_revisar')} valor={<Cifra valor={r?.sinRevisar ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_sin_revisar')} />
-        <Kpi etiqueta={tx('liqp.atn.k_pendientes')} valor={<Cifra valor={r?.pendientes ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_pendientes_sub')} />
-        <Kpi etiqueta={tx('liqp.atn.k_historicas')} valor={<Cifra valor={r?.historicas ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_historicas_sub')} />
+        <Kpi tono="dark" icono="alert" etiqueta={tx('atn.est.sin_revisar')} valor={<Cifra valor={r?.sinRevisar ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_sin_revisar')} />
+        <Kpi icono="clock" etiqueta={tx('liqp.atn.k_pendientes')} valor={<Cifra valor={r?.pendientes ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_pendientes_sub')} />
+        <Kpi icono="book" etiqueta={tx('liqp.atn.k_historicas')} valor={<Cifra valor={r?.historicas ?? null} info="atencion.abiertas" />} sub={tx('liqp.atn.k_historicas_sub')} />
       </FilaKpi>
       <Filtros filtro={filtro} contexto={contexto} tx={tx} />
       {detalle}
@@ -258,6 +285,7 @@ export function VistaAtencion({ lectura, filtro, contexto, detalle, mensaje, tr 
             <Tarjeta><Vacio icono="checkc" titulo={tx('atn.vacio.titulo')} sub={tx('atn.vacio.texto')} /></Tarjeta>
           ) : (
             <>
+              <PorMotivo items={lectura.items} filtro={filtro} contexto={contexto} tr={tr} />
               {lectura.items.map((i) => <TarjetaItem key={i.clave} i={i} hrefDetalle={`${enPagina(lectura.pagina, [['det', i.clave]])}#detalle-atencion`} decidir={decidir} tx={tx} />)}
               <div className="row">
                 <span className="muted sm">{tx('atn.pagina', { pagina: lectura.pagina, paginas: lectura.paginas, total: numero(lectura.filtradas) })}</span>

@@ -82,3 +82,17 @@
 .liqp .ag-aviso{flex-wrap:wrap}
 .liqp .ag-aviso__txt{flex:1 1 220px}
 }
+
+/* Capa visual: el reparto por estado junto al neto por día, con su barra y la marca de color de cada renglón. */
+.liqp-par>.mt{margin-top:0}
+.liqp-par>:is(.card,section):only-child{grid-column:1/-1}
+.liqp-par:not(:has(>*)){display:none}
+@media (max-width:900px){.liqp-par{grid-template-columns:minmax(0,1fr)}}
+.liqp-franja{margin-bottom:8px}
+.cuadre th>.liqp-marca{display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:3px}
+/* Con pocos días o meses, las barras guardan un ancho de barra en vez de llenar la tarjeta. */
+.liqp-neto,.liqp-ana{--barras-2:170px;--barras-4:300px;--barras-7:480px}
+:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+7)){max-width:var(--barras-7)}
+:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+4)){max-width:var(--barras-4)}
+:is(.liqp-neto,.liqp-ana) .chart-caja:has(.chart-dias>span:first-child:nth-last-child(-n+2)){max-width:var(--barras-2)}
+@media (max-width:700px){:is(.liqp,.liqp-ana) :is(.vz-franja-l,.cuadre th) a{display:inline-flex;align-items:center;min-height:44px}}
