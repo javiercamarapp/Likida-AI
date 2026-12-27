@@ -1006,6 +1006,7 @@ export const resto = {
   'ini.mapa.acercar': 'Acercar',
   'ini.mapa.alejar': 'Alejar',
   'ini.mapa.norte': 'Orientar al norte',
+  'ini.mapa.sin_mapa': 'Este equipo no puede dibujar el mapa. Estas son las unidades con posición medida.',
   'ini.mapa.sin_fondo': 'No se pudo cargar el fondo del mapa; las posiciones sí son las medidas.',
   'op.res.sin_viajes_recientes': 'Aún no hay viajes registrados en tu flota.',
   'op.res.col_folio': 'Folio',

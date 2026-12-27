@@ -33,6 +33,7 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
   const [tres, setTres] = useState(false);
   const [rumbo, setRumbo] = useState(0);
   const [sinFondo, setSinFondo] = useState(false);
+  const [sinMapa, setSinMapa] = useState(false);
   const estado = useRef({ estilo, tres });
   useEffect(() => { estado.current = { estilo, tres }; }, [estilo, tres]);
 
@@ -40,7 +41,8 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
   useEffect(() => {
     if (!contenedor.current) return;
     if (maplibregl.getWorkerUrl() !== URL_WORKER_MAPLIBRE) maplibregl.setWorkerUrl(URL_WORKER_MAPLIBRE);
-    const m = new maplibregl.Map({
+    let m: MapaMl;
+    try { m = new maplibregl.Map({
       container: contenedor.current,
       style: estiloDe('claro'),
       center: [-102.5, 23.6],
@@ -50,7 +52,11 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
       locale: gestos ? textosDeGestos(gestos) : {},
       dragRotate: true,
       maxPitch: 70,
-    });
+    }); } catch {
+      // Sin WebGL2 el constructor lanza y tiraba la página entera: se dice aquí y lo demás sigue. Fuera del cuerpo del efecto para no encadenar renders.
+      const aviso = requestAnimationFrame(() => setSinMapa(true));
+      return () => cancelAnimationFrame(aviso);
+    }
     mapa.current = m;
     m.on('rotate', () => setRumbo(m.getBearing()));
     // En un mapa angosto los créditos abiertos tapan el conteo: arrancan plegados en su botón (i), que los abre.
@@ -186,6 +192,12 @@ export default function MapaSeguimientoLienzo({ camiones, rutas, nota, etiqueta,
   };
 
   const noche = esNoche(estilo);
+  if (sinMapa) return (
+    <div className="rv-mapa__sin" role="region" aria-label={etiqueta}>
+      <p role="status">{textos.sinMapa}</p>
+      <ul>{camiones.map((c) => <li key={c.id}><b>{c.etiqueta}</b>{c.detalle ? <span>{c.detalle}</span> : null}</li>)}</ul>
+    </div>
+  );
   return (
     <>
     <div className={`rv-mapa${noche ? ' rv-mapa--noche' : ''}`}>

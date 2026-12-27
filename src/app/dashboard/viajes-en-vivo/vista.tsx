@@ -47,7 +47,7 @@ export function textosMapa(t: TResto): TextosMapa {
   return {
     estilos: { claro: t('ini.mapa.claro'), mapa: t('ini.mapa.mapa'), oscuro: t('ini.mapa.oscuro'), satelite: t('ini.mapa.satelite') },
     grupoEstilos: t('ini.mapa.grupo_estilos'), grupoControles: t('ini.mapa.grupo_controles'),
-    acercar: t('ini.mapa.acercar'), alejar: t('ini.mapa.alejar'), norte: t('ini.mapa.norte'), sinFondo: t('ini.mapa.sin_fondo'),
+    acercar: t('ini.mapa.acercar'), alejar: t('ini.mapa.alejar'), norte: t('ini.mapa.norte'), sinFondo: t('ini.mapa.sin_fondo'), sinMapa: t('ini.mapa.sin_mapa'),
   };
 }
 

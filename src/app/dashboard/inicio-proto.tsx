@@ -325,7 +325,7 @@ export async function InicioProto({
     const textos: TextosMapa = {
       estilos: { claro: tr('ini.mapa.claro'), mapa: tr('ini.mapa.mapa'), oscuro: tr('ini.mapa.oscuro'), satelite: tr('ini.mapa.satelite') },
       grupoEstilos: tr('ini.mapa.grupo_estilos'), grupoControles: tr('ini.mapa.grupo_controles'),
-      acercar: tr('ini.mapa.acercar'), alejar: tr('ini.mapa.alejar'), norte: tr('ini.mapa.norte'), sinFondo: tr('ini.mapa.sin_fondo'),
+      acercar: tr('ini.mapa.acercar'), alejar: tr('ini.mapa.alejar'), norte: tr('ini.mapa.norte'), sinFondo: tr('ini.mapa.sin_fondo'), sinMapa: tr('ini.mapa.sin_mapa'),
     };
     const pie = tr('ini.mapa.pie', { n: n(mapa.camiones.length), total: n(mapa.conUnidad), horas: HORAS_POSICION_VIGENTE });
     mapaCard = (
