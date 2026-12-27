@@ -185,11 +185,21 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
     </>
   ) : undefined;
 
+  // `clasificarVigencia` redacta en español (también para avisos y correos); en otro idioma la lista dice lo mismo con los textos de la ficha.
+  const rotuloTraducido = (u: UnidadRow) => {
+    const d = u.diasAlVencimiento;
+    if (d === null) return t('un.cifra.sinpapeles');
+    // El mismo criterio de `getUnidades`: el papel con la fecha más próxima de los tres.
+    const [papel] = ([[u.polizaVence, vis.t('un.pap.poliza')], [u.permisoSictVence, vis.t('un.pap.sict')], [u.verificacionVence, vis.t('un.pap.verificacion')]] as const)
+      .filter(([f]) => f).sort(([a], [b]) => (a! < b! ? -1 : 1)).map(([, nombre]) => nombre);
+    const n = { n: numero(Math.abs(d), idioma) };
+    return `${papel ?? ''}: ${d === 0 ? vis.t('un.pap.hoy') : d < 0 ? vis.tp('un.pap.vencido', -d, n) : vis.tp('un.pap.vence', d, n)}`;
+  };
   const papeles = (u: UnidadRow) => {
     const v = clasificarVigencia(u.diasAlVencimiento, u.queVence);
-    return <InsigniaEstado tono={TONO_VIGENCIA[v.estado]}>{v.rotulo}</InsigniaEstado>;
+    return <InsigniaEstado tono={TONO_VIGENCIA[v.estado]}>{idioma === 'es' ? v.rotulo : rotuloTraducido(u)}</InsigniaEstado>;
   };
-  const estado = (u: UnidadRow) => <InsigniaEstado tono={TONO_ESTADO[u.estado] ?? 'neutral'}>{ESTADO_UNIDAD[u.estado] ?? u.estado}</InsigniaEstado>;
+  const estado = (u: UnidadRow) => <InsigniaEstado tono={TONO_ESTADO[u.estado] ?? 'neutral'}>{u.estado in ESTADO_UNIDAD ? vis.t(`un.estado.${u.estado as 'disponible' | 'en_ruta' | 'taller' | 'baja'}`) : u.estado}</InsigniaEstado>;
   const taller_ = (u: UnidadRow) => (u.ordenesAbiertas > 0
     ? <InsigniaEstado tono="warn">{tp('un.orden', u.ordenesAbiertas)}</InsigniaEstado> : <span className="muted">{t('un.sinordenes')}</span>);
   // La FECHA y no «al día»: `gps_visto_en` puede ser de hace tres semanas, y «conectado» a secas taparía justo a la unidad que dejó de reportar.

@@ -36,21 +36,21 @@ export function TablaCartaPorte({ filas, sufijo, hrefViaje, vacio, procesar }: {
   return (
     <>
       <div className="tbl-w">
-        <table className="tbl" aria-label={tx('cpp.tabla')}>
-          <thead><tr>{(['documento', 'cliente', 'viaje', 'estado', 'falta'] as const).map((c) => <th key={c} scope="col">{tx(`cpp.col.${c}`)}</th>)}</tr></thead>
+        <table className="tbl tbl-m" role="table" aria-label={tx('cpp.tabla')}>
+          <thead role="rowgroup"><tr role="row">{(['documento', 'cliente', 'viaje', 'estado', 'falta'] as const).map((c) => <th key={c} scope="col" role="columnheader">{tx(`cpp.col.${c}`)}</th>)}</tr></thead>
           <FilasQueAbren>
             {filas.map((f) => (
-              <tr key={f.clave} data-href={f.tipo === 'documento' ? undefined : hrefViaje[f.id]} className={f.tipo === 'documento' ? 'cpp-fila' : undefined} data-elegida={f.clave === elegida ? '' : undefined}
+              <tr key={f.clave} role="row" data-href={f.tipo === 'documento' ? undefined : hrefViaje[f.id]} className={f.tipo === 'documento' ? 'cpp-fila' : undefined} data-elegida={f.clave === elegida ? '' : undefined}
                 onFocus={() => eleccion?.elegir(f.clave)} onClick={(e) => { if (!elige(e, f.clave) && f.tipo === 'documento') setAbierta(f.clave); }}>
-                <td className="cpp-doc">
+                <td role="cell" className="cpp-doc m-a">
                   {f.tipo === 'documento'
                     ? <button type="button" className="cpp-abrir" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setAbierta(f.clave); }}><b>{f.documento}</b></button>
                     : <Link className="cpp-abrir" href={hrefViaje[f.id]} scroll={false}><b>{f.documento}</b></Link>}
                 </td>
-                <td>{f.cliente ?? <SinDato />}</td>
-                <td className="nowrap">{f.viaje ?? <SinDato />}</td>
-                <td><Insignia tono={f.tono}>{f.estado}</Insignia></td>
-                <td className="cpp-falta">{f.falta ? <span className="sm">{f.falta}</span> : <span className="muted">{tx('cpp.f.nada')}</span>}</td>
+                <td role="cell" className="m-c">{f.cliente ?? <SinDato />}</td>
+                <td role="cell" className="nowrap m-d">{f.viaje ?? <SinDato />}</td>
+                <td role="cell" className="m-b"><Insignia tono={f.tono}>{f.estado}</Insignia></td>
+                <td role="cell" className="cpp-falta">{f.falta ? <span className="sm">{f.falta}</span> : <span className="muted">{tx('cpp.f.nada')}</span>}</td>
               </tr>
             ))}
           </FilasQueAbren>
