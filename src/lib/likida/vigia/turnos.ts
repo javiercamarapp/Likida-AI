@@ -123,6 +123,11 @@ export function festivosOficialesMx(anio: number): FestivoSugerido[] {
   return lista.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
+/** ¿La fecha 'YYYY-MM-DD' es descanso obligatorio en México? El calendario es de ley: no depende de la flota ni de la base. */
+export function esFestivoOficialMx(fecha: string): boolean {
+  return festivosOficialesMx(Number(fecha.slice(0, 4))).some((x) => x.fecha === fecha);
+}
+
 /** Valida una fecha 'YYYY-MM-DD' real (rechaza 2026-02-30). */
 export function esFechaValida(v: unknown): v is string {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;

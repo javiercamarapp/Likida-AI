@@ -61,6 +61,14 @@ describe('el aviso al encargado', () => {
     expect(eventos.filter((e) => e.detalle.accion === 'aviso_atencion').map((e) => e.liquidacionId).sort()).toEqual(['1', '2']);
   });
 
+  it('con el plan en pausa no se intenta el correo ni se marca como avisada; al reactivarse, sale', async () => {
+    const { d, eventos, correos } = doble({ retenidas: [fila('1')] });
+    expect(await avisarAtencionFlota(T, { ...d, planDetenido: async () => true })).toEqual({ estado: 'plan_detenido', bitacoras: 1 });
+    expect(correos).toEqual([]);
+    expect(eventos).toEqual([]);
+    expect(await avisarAtencionFlota(T, { ...d, planDetenido: async () => false })).toMatchObject({ estado: 'enviado', bitacoras: 1 });
+  });
+
   it('SIN importes: ni el neto ni signos de dinero en el asunto o el cuerpo', async () => {
     const { d, correos } = doble({ retenidas: [fila('1', { neto: -98765.43 })] });
     await avisarAtencionFlota(T, d);

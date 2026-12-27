@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  turnoActual, recibeAhora, filtrarPorTurno, horaLocal, esNoche, festivosOficialesMx, esFechaValida, aTurnoDirector, TURNOS_DIRECTOR,
+  turnoActual, recibeAhora, filtrarPorTurno, horaLocal, esNoche, festivosOficialesMx, esFestivoOficialMx, esFechaValida, aTurnoDirector, TURNOS_DIRECTOR,
   type TurnoDirector,
 } from './turnos';
 
@@ -140,5 +140,12 @@ describe('festivos oficiales de México (sugerencia)', () => {
     expect(esFechaValida('16/09/2026')).toBe(false);
     expect(esFechaValida(20260916)).toBe(false);
     expect(esFechaValida('2028-02-29')).toBe(true);
+  });
+});
+
+describe('esFestivoOficialMx', () => {
+  it('reconoce los descansos de ley, incluidos los que se mueven al lunes, y no los días de al lado', () => {
+    for (const d of ['2026-12-25', '2027-01-01', '2027-02-01', '2027-03-15', '2027-05-01', '2027-09-16', '2026-11-16', '2030-10-01']) expect(esFestivoOficialMx(d), d).toBe(true);
+    for (const d of ['2026-12-24', '2026-12-26', '2027-02-05', '2027-12-12', '2027-10-01']) expect(esFestivoOficialMx(d), d).toBe(false);
   });
 });
