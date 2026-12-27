@@ -132,10 +132,10 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
       <PestanasBo grupo="facturas" activa={BASE} t={tb} />
 
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tb('fac.por_cobrar')} valor={<CifraBo valor={deudaEntera ? deuda!.montoPorCobrar : null} formato="money" sinDato={sd} />} sub={subDe(deudaEntera ? porCobrar!.total : null, porCobrar !== null)} />
-        <Kpi etiqueta={tb('fac.vencido')} valor={<CifraBo valor={deudaEntera ? deuda!.montoVencido : null} formato="money" sinDato={sd} />} sub={subDe(deudaEntera ? deuda!.vencidas : null, porCobrar !== null)} />
-        <Kpi etiqueta={tb('fac.cobrado_mes')} valor={<CifraBo valor={delMes ? suma(delMes.cobradas) : null} formato="money" sinDato={sd} />} sub={subDe(delMes ? delMes.cobradas.length : null, todas !== null)} />
-        <Kpi etiqueta={tb('fac.facturado_mes')} valor={<CifraBo valor={delMes ? suma(delMes.facturadas) : null} formato="money" sinDato={sd} />} sub={subDe(delMes ? delMes.facturadas.length : null, todas !== null)} />
+        <Kpi icono="wallet" tono="dark" etiqueta={tb('fac.por_cobrar')} valor={<CifraBo valor={deudaEntera ? deuda!.montoPorCobrar : null} formato="money" sinDato={sd} />} sub={subDe(deudaEntera ? porCobrar!.total : null, porCobrar !== null)} />
+        <Kpi icono="alert" etiqueta={tb('fac.vencido')} valor={<CifraBo valor={deudaEntera ? deuda!.montoVencido : null} formato="money" sinDato={sd} />} sub={subDe(deudaEntera ? deuda!.vencidas : null, porCobrar !== null)} />
+        <Kpi icono="checkc" etiqueta={tb('fac.cobrado_mes')} valor={<CifraBo valor={delMes ? suma(delMes.cobradas) : null} formato="money" sinDato={sd} />} sub={subDe(delMes ? delMes.cobradas.length : null, todas !== null)} />
+        <Kpi icono="invoice" etiqueta={tb('fac.facturado_mes')} valor={<CifraBo valor={delMes ? suma(delMes.facturadas) : null} formato="money" sinDato={sd} />} sub={subDe(delMes ? delMes.facturadas.length : null, todas !== null)} />
       </FilaKpi>
 
       {alReves ? <div className="card soft mt" role="alert"><div className="card-b"><Insignia tono="alerta">{t('facturas.el_rango_esta_al')}</Insignia> <span className="muted">{t('facturas.la_fecha_desde_es')}</span></div></div> : null}

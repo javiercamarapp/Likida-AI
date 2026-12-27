@@ -116,9 +116,9 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
       {falla ? <div className="card soft mb" role="alert"><div className="card-b"><Insignia tono="critico">{t('gastos.aviso_error_titulo')}</Insignia> <span className="muted">{t('gastos.aviso_error')}</span></div></div> : null}
 
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={tb('gas.gastado')} valor={<CifraBo valor={resumen ? resumen.totalCent / 100 : null} formato="money" sinDato={sd} />} sub={resumen ? tb('gas.gastado_sub', { n: numero(resumen.n) }) : sinLeer} />
-        <Kpi etiqueta={t('gastos.c_sin_comprobante')} valor={<CifraBo valor={resumen ? resumen.sinComprobante : null} sinDato={sd} />} sub={resumen ? tb('gas.sin_comprobante_sub') : sinLeer} />
-        <Kpi
+        <Kpi icono="receipt" tono="dark" etiqueta={tb('gas.gastado')} valor={<CifraBo valor={resumen ? resumen.totalCent / 100 : null} formato="money" sinDato={sd} />} sub={resumen ? tb('gas.gastado_sub', { n: numero(resumen.n) }) : sinLeer} />
+        <Kpi icono="doc" etiqueta={t('gastos.c_sin_comprobante')} valor={<CifraBo valor={resumen ? resumen.sinComprobante : null} sinDato={sd} />} sub={resumen ? tb('gas.sin_comprobante_sub') : sinLeer} />
+        <Kpi icono="swap"
           etiqueta={tb('gas.mov_sin_conciliar')} valor={<CifraBo valor={conciliables ? conciliables.length : null} sinDato={sd} />} href="/admin/back-office/contabilidad?tab=conciliacion&ver_mov=sin"
           sub={conciliables ? tb('gas.mov_sub') : movs.estado === 'no_disponible' ? t('bo.no_disponible') : tb('comun.no_se_pudo_leer')}
         />
