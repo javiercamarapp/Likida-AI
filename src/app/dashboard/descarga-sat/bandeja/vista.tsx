@@ -234,10 +234,10 @@ export async function PanelBandeja({
       // (por separado, como allá) y lo ya resuelto. Cuatro celdas también parejan la rejilla de 2 columnas del móvil (con 3 quedaba una celda vacía).
       // `null` = la consulta de conteos se cayó: «—», nunca un 0 que nadie midió.
       cifras={([
-        { etiqueta: tr('descargaSat.bandeja.vista.cifraDescargados'), info: 'descarga_sat.bajados', valor: c === null ? null : c.descargados, nota: tr('descargaSat.bandeja.vista.cifraDescargadosNota') },
-        { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), info: 'descarga_sat.ambiguos', valor: c === null ? null : c.ambiguos, nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
-        { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), info: 'descarga_sat.disponibles', valor: c === null ? null : c.disponibles, nota: tr('descargaSat.vista.puedeSerUnGasto') },
-        { etiqueta: tr('descargaSat.bandeja.vista.cifraResueltos'), info: 'descarga_sat.casados', valor: c === null ? null : c.casados + c.ignorados, nota: tr('descargaSat.bandeja.vista.cifraResueltosNota') },
+        { etiqueta: tr('descargaSat.bandeja.vista.cifraDescargados'), placa: 'download', info: 'descarga_sat.bajados', valor: c === null ? null : c.descargados, nota: tr('descargaSat.bandeja.vista.cifraDescargadosNota') },
+        { etiqueta: tr('descargaSat.vista.esperanQueTuDecidas'), placa: 'alert', info: 'descarga_sat.ambiguos', valor: c === null ? null : c.ambiguos, nota: tr('descargaSat.vista.variosGastosEmpatanLikida') },
+        { etiqueta: tr('descargaSat.vista.sinGastoQueLes'), placa: 'search', info: 'descarga_sat.disponibles', valor: c === null ? null : c.disponibles, nota: tr('descargaSat.vista.puedeSerUnGasto') },
+        { etiqueta: tr('descargaSat.bandeja.vista.cifraResueltos'), placa: 'checkc', info: 'descarga_sat.casados', valor: c === null ? null : c.casados + c.ignorados, nota: tr('descargaSat.bandeja.vista.cifraResueltosNota') },
       ] as PropsCifra[]).map((x): PropsCifra => ({
         ...x, 
         ...(x.valor === null ? { estado: 'vacio' as const, mensaje: tr('descargaSat.bandeja.vista.noSePudoLeer', { error: '' }) } : {}),

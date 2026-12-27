@@ -64,4 +64,4 @@ export function BotonEnvio({ etiqueta, pendiente, intencion, variante = 'primari
   );
 }
 
-export const ETIQUETA = 'block text-[11px] font-medium mb-1.5';
+export const ETIQUETA = 'block text-[12px] font-medium mb-1.5';

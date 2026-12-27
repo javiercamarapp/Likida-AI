@@ -1,7 +1,7 @@
 /* Documentos de clientes · solo lo que las piezas del sistema no traen. */
 .rv-doc__nota { margin: 0; font-size: 12px; color: var(--muted); }
 .rv-doc__detalles { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
-.rv-doc__sub { display: block; font-size: 11px; color: var(--faint); }
+.rv-doc__sub { display: block; font-size: 12px; color: var(--faint); }
 .rv-doc__sub--tenue { color: var(--muted); }
 .rv-doc__archivo { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .rv-doc__selecta { user-select: all; }
@@ -11,7 +11,7 @@
 .rv-doc__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 12px; }
 .rv-doc__lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .rv-doc__enlaces { display: flex; flex-wrap: wrap; gap: 8px; }
-.rv-doc__pie { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 11px; color: var(--faint); }
+.rv-doc__pie { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; color: var(--faint); }
 .rv-doc__pie svg { flex: none; margin-top: 2px; }
 .rv-doc__forma { display: grid; gap: 12px; }
 .rv-doc__codigo { font-variant-numeric: tabular-nums; }
