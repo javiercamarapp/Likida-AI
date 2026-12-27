@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { procesoSuspendido } from './presupuesto';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ¿LA FLOTA MANDA LA NÓMINA DE SUS OPERADORES POR CORREO? — señal del aviso.
@@ -24,13 +25,15 @@ import { logger } from '@/lib/logger';
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function senalNominaPorCorreo(tenantId: string): Promise<boolean> {
+  const inicio = Date.now();
   try {
     // Import dinámico: `repo_correo` depende de módulos que a su vez importan `repo.ts`.
     const { leerConfigCorreo } = await import('./liquidacion_externa/repo_correo');
     const l = await leerConfigCorreo(tenantId);
     return l.ok && (l.valor.canal === 'correo' || l.valor.canal === 'ambos');
   } catch (e) {
-    logger.error('aviso.senal_nomina_no_medible', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    // Congelada a media consulta (la pidió el sondeo de arranque): no es una falla de la base.
+    (procesoSuspendido(inicio) ? logger.info : logger.error)('aviso.senal_nomina_no_medible', { tenantId, err: e instanceof Error ? e.message : String(e) });
     return false;
   }
 }

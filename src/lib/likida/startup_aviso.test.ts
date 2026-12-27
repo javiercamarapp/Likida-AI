@@ -131,6 +131,21 @@ describe('no puede tumbar el arranque', () => {
     expect(logger.warn).toHaveBeenCalledWith('startup.aviso_privacidad_skip', expect.anything());
   });
 
+  // 27-dic-2026: Vercel congela la instancia al responder; el sondeo sin esperar despierta con la siguiente petición y su tope vence en el acto.
+  it('si la instancia se congeló a media consulta, no acusa a la base: queda en info', async () => {
+    vi.useFakeTimers();
+    try {
+      getDatosResponsable.mockImplementation(async () => { vi.setSystemTime(Date.now() + 5 * 60_000); throw new Error('getDatosResponsable: TimeoutError: The operation was aborted due to timeout'); });
+      await verificarAvisoDePrivacidad();
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith('startup.sondeo_interrumpido', { sondeo: 'aviso_privacidad', transcurridoMs: 300_000 });
+      // Con el proceso vivo (el tope venció a los 8 s), sigue siendo aviso.
+      getDatosResponsable.mockImplementation(async () => { vi.setSystemTime(Date.now() + 8_100); throw new Error('TimeoutError: timeout'); });
+      await verificarAvisoDePrivacidad();
+      expect(logger.warn).toHaveBeenCalledWith('startup.aviso_privacidad_skip', expect.anything());
+    } finally { vi.useRealTimers(); }
+  });
+
   // C20 (auditoría 30-nov-2026): una DEMO_TENANT_ID que no resuelve es un hueco de CONFIGURACIÓN (el panel ya enseña
   // AvisoSinFlota), no una falla: como error llenaba Sentry y los logs (883 en 7 días, una por arranque en frío) y tapaba los reales.
   it('C20: DEMO_TENANT_ID sin flota se avisa como warn, no como error', async () => {

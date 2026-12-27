@@ -279,6 +279,19 @@ export async function acotada<T>(consulta: PromiseLike<T>, etiqueta: string): Pr
 }
 
 /**
+ * ¿El proceso estuvo SUSPENDIDO mientras se esperaba una consulta de `acotada`?
+ *
+ * Vercel congela la instancia al terminar de responder; lo que quedó sin esperar
+ * (los sondeos de arranque) despierta con la siguiente petición, y su
+ * `AbortSignal.timeout` vence en el acto: el error dice «timeout» aunque la base
+ * nunca haya fallado. Con el proceso vivo ninguna consulta pasa de su tope más la
+ * gracia, así que un tiempo de pared bastante mayor solo puede ser una congelación.
+ */
+export function procesoSuspendido(desdeMs: number, ahoraMs: number = Date.now()): boolean {
+  return ahoraMs - desdeMs > TOPE_CONSULTA_MS + 2 * GRACIA_TOPE_MS;
+}
+
+/**
  * Presupuesto de la invocación del webhook, en ms.
  *
  * TIENE QUE COINCIDIR con el `maxDuration` de

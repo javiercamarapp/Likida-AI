@@ -10,7 +10,7 @@ import { revisarAvisoIntegral, type DatosIntegral, type SenalGps } from './priva
 import { urlAvisoAlojada } from './privacidad_liga';
 import { senalNominaPorCorreo } from './privacidad_nomina';
 import { CONECTORES_GPS } from './conectores/gps';
-import { acotada } from './presupuesto';
+import { acotada, procesoSuspendido } from './presupuesto';
 import { traerTodo, conteo } from './pg';
 import type { Gasto, Liquidacion, Viaje, Operador, Diferencia } from '@/types/likida';
 import type { CodigoPendiente, VeredictoDeCodigo } from './intake/emparejar';
@@ -1541,6 +1541,9 @@ const IDS_GPS_AVISO: readonly string[] = CONECTORES_GPS.map((c) => c.id);
  * sería callarle un tratamiento a una flota que sí lo tiene.
  */
 export async function senalGpsFlota(tenantId: string): Promise<SenalGps> {
+  const inicio = Date.now();
+  // Congelada a media consulta (la pidió el sondeo de arranque): no es una falla de la base. El valor devuelto es el mismo.
+  const registrar = (err: string) => (procesoSuspendido(inicio) ? logger.info : logger.error)('aviso.senal_gps_no_medible', { tenantId, err });
   try {
     const { count, error } = await acotada(supabaseAdmin()
       .from('conector_credencial')
@@ -1549,13 +1552,13 @@ export async function senalGpsFlota(tenantId: string): Promise<SenalGps> {
       .eq('activo', true)
       .in('conector_id', IDS_GPS_AVISO), 'aviso.senal_gps');
     if (error) {
-      logger.error('aviso.senal_gps_no_medible', { tenantId, err: error.message });
+      registrar(error.message);
       return 'no_medible';
     }
     if (count == null) return 'no_medible';
     return count > 0 ? 'conectado' : 'sin_conector';
   } catch (e) {
-    logger.error('aviso.senal_gps_no_medible', { tenantId, err: e instanceof Error ? e.message : String(e) });
+    registrar(e instanceof Error ? e.message : String(e));
     return 'no_medible';
   }
 }
