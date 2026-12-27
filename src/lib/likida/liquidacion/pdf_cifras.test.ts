@@ -160,10 +160,16 @@ describe('el PDF imprime las cifras del motor, no otras', () => {
   it('cada comprobante imprime SU monto, no el de otro renglón', async () => {
     const rs = await delPdf();
     // La tabla dibuja concepto → folio → fecha → estado → monto en la misma `y`.
+    // Debajo viene la franja «EN QUÉ SE FUE», que repite el nombre del concepto con su suma: la tabla es lo que queda arriba de ella.
+    const franja = rs.find((r) => r.texto === 'EN QUÉ SE FUE');
+    expect(franja).toBeDefined();
     const montosDeTabla = rs
-      .filter((r) => /^(Combustible|Hospedaje)$/.test(r.texto))
+      .filter((r) => r.y > franja!.y && /^(Combustible|Hospedaje)$/.test(r.texto))
       .map((r) => rs.filter((o) => o.y === r.y).map((o) => comoMonto(o.texto)).find((n) => n !== null && n !== undefined));
     expect(montosDeTabla).toEqual([4000, 812.5]);
+    const montosDeFranja = rs.filter((r) => r.y < franja!.y && /^(Combustible|Hospedaje)$/.test(r.texto));
+    expect(montosDeFranja).toHaveLength(2);
+    expect(rs.filter((r) => montosDeFranja.some((f) => f.y === r.y)).map((r) => comoMonto(r.texto)).filter((n) => n !== null).sort()).toEqual([4000, 812.5].sort());
   });
 });
 

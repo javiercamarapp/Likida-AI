@@ -137,6 +137,11 @@ export interface Correo {
   parrafos: string[];
   /** Renglones de datos (etiqueta → valor). */
   datos?: Array<[string, string]>;
+  /**
+   * Una gráfica de barras cuando el correo trae cifras comparables (cuántas por motivo, días por bitácora). `texto` es el valor ya
+   * formateado: se lee aunque el cliente de correo no pinte la barra. Sin positivos no se dibuja.
+   */
+  barras?: { titulo: string; filas: Array<{ etiqueta: string; valor: number; texto: string }> };
   boton?: Boton;
   /**
    * El código de un solo uso, cuando el correo lleva uno. Se pinta en mono,
@@ -212,12 +217,32 @@ export function aTextoPlano(c: Correo): string {
     lineas.push('');
     for (const [k, v] of c.datos) lineas.push(`${k}: ${v}`);
   }
+  if (c.barras?.filas.length) lineas.push('', c.barras.titulo, ...c.barras.filas.map((f) => `${f.etiqueta}: ${f.texto}`));
   if (c.codigo) lineas.push('', `${trCorreo(c.idioma).t('pl.codigo')}: ${c.codigo}`);
   if (c.boton) lineas.push('', `${c.boton.texto}: ${c.boton.href}`);
   if (c.nota) lineas.push('', c.nota);
   lineas.push('', '—', c.porQueLoRecibes, `Likida · ${base()}`);
   if (c.bajaHref) lineas.push('', `${trCorreo(c.idioma).t('pl.baja.texto')}: ${c.bajaHref}`);
   return lineas.join('\n');
+}
+
+/** Barras hechas con celdas y `bgcolor`: lo único que Outlook, Gmail y el modo sin imágenes pintan igual. */
+function tablaBarras(b: Correo['barras']): string {
+  const filas = (b?.filas ?? []).filter((f) => Number.isFinite(f.valor) && f.valor > 0).slice(0, 8);
+  if (!b || filas.length === 0) return '';
+  const mx = Math.max(...filas.map((f) => f.valor));
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:26px 0 4px 0;">
+        <tr><td colspan="2" style="padding:0 0 10px 0;font-family:${SANS};font-size:13px;line-height:18px;font-weight:600;color:${C.tinta};">${esc(b.titulo)}</td></tr>
+${filas.map((f, n) => {
+    const pct = Math.max(3, Math.round((f.valor / mx) * 100));
+    const barra = `<td width="${pct}%" height="10" bgcolor="${n === 0 ? C.marca : '#85858d'}" style="height:10px;border-radius:5px;font-size:0;line-height:0;">&nbsp;</td>`;
+    return `        <tr>
+          <td style="padding:6px 0 4px 0;font-family:${SANS};font-size:13px;line-height:18px;color:${C.muted};">${esc(f.etiqueta)}</td>
+          <td align="right" style="padding:6px 0 4px 12px;font-family:${SANS};font-size:13px;line-height:18px;font-weight:600;color:${C.tinta};white-space:nowrap;">${esc(f.texto)}</td>
+        </tr>
+        <tr><td colspan="2" style="padding:0 0 6px 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr>${barra}${pct < 100 ? `<td width="${100 - pct}%" height="10" bgcolor="${C.linea}" style="height:10px;font-size:0;line-height:0;">&nbsp;</td>` : ''}</tr></table></td></tr>`;
+  }).join('\n')}
+      </table>`;
 }
 
 /** Cómo viaja el logo. Son dos mundos distintos y no hay uno que sirva para
@@ -371,6 +396,7 @@ ${c.datos.map(([k, v], n) => {
       ${parrafos}
       ${codigo}
       ${datos}
+      ${tablaBarras(c.barras)}
       ${boton}
       ${ligaLiteral}
       ${nota}

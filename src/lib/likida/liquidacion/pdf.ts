@@ -7,6 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { sanearWinAnsi } from './winansi';
+import { agrupar, altoFranja, cuadraFranja, franjaPdf, renderEncabezado } from './pdf_visual';
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { resumenOmitidos, filasImprimibles } from './omitidos';
 import { filasDeducibilidad } from './deducibilidad';
@@ -238,6 +239,7 @@ export async function generarLiquidacionPDF(
     // cliente en su propio documento.
     text('Procesado por Likida', M, y - 13, 7.5, font, MUTED);
   }
+  await renderEncabezado(doc, page, 595.28 - M - 150, y - 16);
   right('LIQUIDACIÓN DE VIAJE', 595.28 - M, y + 5, 9, bold, MUTED);
   // El folio en su CHIP: caja de superficie con borde de pelo — el dato que
   // el contralor busca primero, con jerarquía propia.
@@ -326,6 +328,25 @@ export async function generarLiquidacionPDF(
   y -= 4;
   rule(y);
   y -= 22;
+
+  // ─── En qué se fue: el total comprobado, repartido por concepto ─────────────
+  {
+    const porConcepto = new Map<string, number>();
+    for (const g of filas) {
+      const k = etiquetaConcepto(g.concepto, g.ocrExtra as Record<string, unknown> | undefined);
+      porConcepto.set(k, Math.round(((porConcepto.get(k) ?? 0) + g.monto) * 100) / 100);
+    }
+    const partes = agrupar([...porConcepto].map(([etiqueta, valor]) => ({ etiqueta, valor, texto: mxn(valor) })), mxn);
+    if (cuadraFranja(partes, liq.totalComprobado)) {
+      asegurar(altoFranja(partes.length) + 30);
+      seccionTitulo('EN QUÉ SE FUE');
+      y += 8;
+      franjaPdf(page, { x: M, y, ancho: 595.28 - 2 * M, partes, font, bold, limpiar: (s, a) => cortar(s, a, font, 8) });
+      y -= altoFranja(partes.length) + 6;
+      rule(y);
+      y -= 22;
+    }
+  }
 
   // ─── Totales ────────────────────────────────────────────────────────────────
   // El bloque de totales + desglose no se parte: o cabe entero o se va a la
