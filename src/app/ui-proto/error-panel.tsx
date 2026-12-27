@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useT } from '@/lib/i18n/proveedor';
 import { errores as erroresEs } from '@/lib/i18n/es/errores';
 import { esErrorFlotaCambio } from '@/lib/auth/flota_cambio';
+import { esErrorVerComoSoloLectura } from '@/lib/auth/ver_como_digest';
 import { Boton, BotonEnlace, EncabezadoPagina, Tarjeta } from '@/app/ui-proto/piezas';
 import { useRecuperacionChunk } from '@/app/ui-v2/componentes/recuperar-chunk';
 
@@ -26,7 +27,8 @@ const SALIDA: Record<VarianteError, { href: string; clave: 'accion.inicio' | 'ac
  * del log del servidor. Esa línea se registra aquí (solo digest y nombre del error) con el nombre de evento que pasa el segmento.
  *
  * Casos: (1) la flota cambió bajo la pantalla (MX-002) → «recarga», no «reintentar», porque reintentar repetiría la flota vieja;
- * (2) código viejo tras un despliegue (ChunkLoadError) → recarga sola una vez y, si no, ofrece «Recargar»; (3) cualquier otro fallo.
+ * (2) código viejo tras un despliegue (ChunkLoadError) → recarga sola una vez y, si no, ofrece «Recargar»; (3) un superadmin quiso
+ * guardar en la flota de un cliente («ver como» es de solo lectura) → lo dice y ofrece volver a la pantalla; (4) cualquier otro fallo.
  */
 export function ErrorPanel({ error, reset, variante, evento }: {
   error: Error & { digest?: string };
@@ -52,6 +54,18 @@ export function ErrorPanel({ error, reset, variante, evento }: {
         <Tarjeta>
           <p className="mb">{t('flota.cuerpo')}</p>
           <Boton variante="p" icono="refresh" onClick={() => window.location.reload()}>{t('accion.recargar')}</Boton>
+        </Tarjeta>
+      </div>
+    );
+  }
+
+  if (esErrorVerComoSoloLectura(error)) {
+    return (
+      <div role="alert">
+        <EncabezadoPagina titulo={t('solo_lectura.titulo')} />
+        <Tarjeta>
+          <p className="mb">{t('solo_lectura.cuerpo')}</p>
+          <Boton variante="p" onClick={() => window.location.reload()}>{t('solo_lectura.volver')}</Boton>
         </Tarjeta>
       </div>
     );
