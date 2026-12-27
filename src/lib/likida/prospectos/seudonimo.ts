@@ -52,7 +52,7 @@ const AREAS_DE_CARGO: ReadonlyArray<readonly [string, RegExp]> = [
   ['dirección general o dueño de la empresa', /direct\w* (?:general|ejecutiv)|gerente general|\bceo\b|president|due[ñn][oa]|propietari|fundador|titular|\bsoci[oa]\b|permisionari|representante legal/i],
   ['operaciones', /operaci|operativ|operations/i],
   ['tráfico y logística', /tr[aá]fico|log[ií]stic/i],
-  ['administración y finanzas', /administra|finan|contab|contador|contralor|\bcfo\b/i],
+  ['administración y finanzas', /finan|administra|contab|contador|contralor|\bcfo\b/i],
   ['área comercial', /comercial|ventas/i],
   ['recursos humanos', /recursos humanos|\brh\b/i],
   ['flota y mantenimiento', /mantenimiento|flota/i],
