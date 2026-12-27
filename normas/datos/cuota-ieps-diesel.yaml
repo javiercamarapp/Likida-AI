@@ -46,7 +46,18 @@
 #     invitaba a multiplicarlo por los litros: 500 × 5.0874 = $2,543.70, 2.2× de
 #     más) es el recorte que la SHCP le aplica a la cuota completa. Se conserva
 #     solo para el chequeo aritmético: reducción + disminuida = cuota completa.
+# CIERRE DE 2026 (capturado el 27-dic-2026, sin revisión de un fiscalista):
+#   · Del 12-sep al 20-nov-2026 la SHCP dio el 100% de estímulo y la cuota
+#     disminuida fue $0.0000. CERO ES UNA CUOTA REAL, no un dato que falta:
+#     con la lectura (B) esas diez semanas no dejan estímulo que acreditar.
+#   · El último periodo de 2026 es CORTO (sábado 26 a jueves 31-dic) porque la
+#     cuota completa cambia el 1-ene. Su acuerdo salió en la edición MATUTINA
+#     del jueves 24-dic, no en la vespertina del viernes.
+#   · La cuota completa es POR AÑO: una fila de 2027 debe sumar 7.6483.
+#   · Se omitió el «estímulo complementario» (art. Cuarto de los acuerdos): es
+#     una cantidad distinta y no forma parte de reducción + disminuida.
 cuota_completa_lif_2026: 7.3634   # $/litro, diésel (LIEPS 2o-I-D-1-c vía Acuerdo 179/2025)
+cuota_completa_lif_2027: 7.6483   # $/litro, diésel, desde 1-ene-2027 (Acuerdo 189/2026, DOF 22-dic-2026, codNota 5808625; factor 1.0387)
 semanas:
   - vigencia: 2026-07-25 a 2026-07-31
     porcentaje_estimulo: 71.58
@@ -83,3 +94,83 @@ semanas:
     reduccion_shcp_por_litro: 6.6847
     cuota_disminuida_por_litro: 0.6787
     fuente: { dof: 2026-09-04, edicion: vespertina, codNota: 5798037 }
+  - vigencia: 2026-09-12 a 2026-09-18
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-09-11, edicion: vespertina, codNota: 5798737 }
+  - vigencia: 2026-09-19 a 2026-09-25
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-09-18, edicion: vespertina, codNota: 5799117 }
+  - vigencia: 2026-09-26 a 2026-10-02
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-09-25, edicion: vespertina, codNota: 5799679 }
+  - vigencia: 2026-10-03 a 2026-10-09
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-10-02, edicion: vespertina, codNota: 5800257 }
+  - vigencia: 2026-10-10 a 2026-10-16
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-10-09, edicion: vespertina, codNota: 5800917 }
+  - vigencia: 2026-10-17 a 2026-10-23
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-10-16, edicion: vespertina, codNota: 5801457 }
+  - vigencia: 2026-10-24 a 2026-10-30
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-10-23, edicion: vespertina, codNota: 5802082 }
+  - vigencia: 2026-10-31 a 2026-11-06
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-10-30, edicion: vespertina, codNota: 5802697 }
+  - vigencia: 2026-11-07 a 2026-11-13
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-11-06, edicion: vespertina, codNota: 5803257 }
+  - vigencia: 2026-11-14 a 2026-11-20
+    porcentaje_estimulo: 100.00
+    reduccion_shcp_por_litro: 7.3634
+    cuota_disminuida_por_litro: 0.0000
+    fuente: { dof: 2026-11-13, edicion: vespertina, codNota: 5803840 }
+  - vigencia: 2026-11-21 a 2026-11-27
+    porcentaje_estimulo: 89.16
+    reduccion_shcp_por_litro: 6.5653
+    cuota_disminuida_por_litro: 0.7981
+    fuente: { dof: 2026-11-20, edicion: vespertina, codNota: 5804577 }
+  - vigencia: 2026-11-28 a 2026-12-04
+    porcentaje_estimulo: 73.77
+    reduccion_shcp_por_litro: 5.4323
+    cuota_disminuida_por_litro: 1.9311
+    fuente: { dof: 2026-11-27, edicion: vespertina, codNota: 5805811 }
+  - vigencia: 2026-12-05 a 2026-12-11
+    porcentaje_estimulo: 71.42
+    reduccion_shcp_por_litro: 5.2586
+    cuota_disminuida_por_litro: 2.1048
+    fuente: { dof: 2026-12-04, edicion: vespertina, codNota: 5806737 }
+  - vigencia: 2026-12-12 a 2026-12-18
+    porcentaje_estimulo: 52.80
+    reduccion_shcp_por_litro: 3.8879
+    cuota_disminuida_por_litro: 3.4755
+    fuente: { dof: 2026-12-11, edicion: vespertina, codNota: 5807497 }
+  - vigencia: 2026-12-19 a 2026-12-25
+    porcentaje_estimulo: 43.32
+    reduccion_shcp_por_litro: 3.1897
+    cuota_disminuida_por_litro: 4.1737
+    fuente: { dof: 2026-12-18, edicion: vespertina, codNota: 5808220 }
+  - vigencia: 2026-12-26 a 2026-12-31
+    porcentaje_estimulo: 47.12
+    reduccion_shcp_por_litro: 3.4698
+    cuota_disminuida_por_litro: 3.8936
+    fuente: { dof: 2026-12-24, edicion: matutina, codNota: 5808905 }
