@@ -3,6 +3,8 @@ import { aHoras, type Asiento } from '@/lib/likida/jornada/modelo';
 import type { PoliticaFlota, Veredicto } from '@/lib/likida/jornada/riesgo';
 import type { SemanaEvaluada, VentanaSemanas } from '@/lib/likida/jornada/semanas';
 import { BotonEnlace, Insignia, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Calendario, type DiaCalor } from '@/app/ui-proto/visual/graficas-visual';
+import { VIS_ES, type TrVis } from '../../viajes/vis';
 import { AvisoCompacto, EstadoError } from '../../agentes/piezas';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 import { BotonAgregarMarca, BotonDia, type AccionesJornada, type FilaJornada } from './jornada-formas';
@@ -22,10 +24,19 @@ export interface PropsVistaJornada {
   hrefCsv: string | null;
   hrefPolitica: string | null;
   tr?: TrOperacion;
+  /** Los textos de la capa visual; sin él, español. */
+  vis?: TrVis;
+}
+
+/** Todos los días de la ventana, de `desde` a `hasta` (AAAA-MM-DD, ambos incluidos). */
+function diasDe(desde: string, hasta: string): string[] {
+  const dias: string[] = [];
+  for (let ms = Date.parse(`${desde}T00:00:00Z`); ms <= Date.parse(`${hasta}T00:00:00Z`); ms += 86_400_000) dias.push(new Date(ms).toISOString().slice(0, 10));
+  return dias;
 }
 
 /** La jornada de UN operador: sus días de las últimas semanas, y cada semana completa contra el tope del año. */
-export function VistaJornadaOperador({ lectura, ventana, acciones, otroPatio, hrefVentana, hrefCsv, hrefPolitica, tr = TR_OPERACION_ES }: PropsVistaJornada) {
+export function VistaJornadaOperador({ lectura, ventana, acciones, otroPatio, hrefVentana, hrefCsv, hrefPolitica, tr = TR_OPERACION_ES, vis = VIS_ES }: PropsVistaJornada) {
   const { t, tp, idioma } = tr;
   const n = (v: number) => numero(v, idioma);
   const horas = (h: number) => t('opj.horas', { h: n(h) });
@@ -44,6 +55,15 @@ export function VistaJornadaOperador({ lectura, ventana, acciones, otroPatio, hr
     return brutas === null ? <span className="muted">{t('opj.no_calcula')}</span>
       : <>{horas(brutas)}<span className="muted sm liqp-ayuda">{t('opj.sin_descanso')}</span></>;
   };
+
+  // Un cuadro por día de la ventana. Con la lectura recortada no se dibuja: un día que no llegó se leería como «sin registro».
+  const jornadas = new Map((lectura?.filas ?? []).map((f) => [f.dia, f.jornada]));
+  const dias: DiaCalor[] = !lectura || lectura.truncada || lectura.filas.length === 0 ? [] : diasDe(ventana.desde, ventana.hasta).map((dia) => {
+    const j = jornadas.get(dia);
+    const valor = j ? aHoras(j.minutosEfectivos) ?? aHoras(j.minutosBrutos) : null;
+    const corto = fechaCorta(dia, idioma);
+    return { dia, valor, texto: !j ? vis.t('opj.cal.vacio', { dia: corto }) : valor === null ? vis.t('opj.cal.nd', { dia: corto }) : vis.t('opj.cal.dia', { dia: corto, horas: horas(valor) }) };
+  });
 
   const pol = lectura?.politica ?? null;
   const umbrales = pol === null ? [] : [
@@ -64,6 +84,13 @@ export function VistaJornadaOperador({ lectura, ventana, acciones, otroPatio, hr
         {lectura === null ? <div className="liqp-pad"><EstadoError reintentar>{t('opj.error')}</EstadoError></div> : (
           <>
             {lectura.truncada ? <div className="liqp-pad"><AvisoCompacto tono="warn" resumen={t('opj.truncada')} /></div> : null}
+            {dias.length > 0 ? (
+              <div className="liqp-pad">
+                <p className="muted sm mb">{vis.t('opj.cal')}</p>
+                <Calendario dias={dias} iniciales={([1, 2, 3, 4, 5, 6, 7] as const).map((n) => vis.t(`dia.${n}`))} aria={vis.t('opj.cal')}
+                  leyenda={{ menos: vis.t('opj.cal.menos'), mas: vis.t('opj.cal.mas'), sinDato: vis.t('opj.cal.sin') }} />
+              </div>
+            ) : null}
             {lectura.filas.length === 0 ? <Vacio icono="clock" titulo={t('opj.vacio')} sub={t('opj.vacio.texto')} /> : (
               <Tabla etiqueta={t('opj.titulo')}
                 columnas={[

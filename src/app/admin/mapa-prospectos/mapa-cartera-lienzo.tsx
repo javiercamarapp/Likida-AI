@@ -302,7 +302,7 @@ export default function MapaCarteraLienzo({ puntos, ciudades, elegido = null, on
         {porCiudad ? <span><i className="cer-muestra" data-nivel="alto" />{textos.leyendaCiudades}</span>
           : NIVELES_PUNTAJE.map((n) => <span key={n}><i className="cer-muestra" data-nivel={n} />{textos.niveles?.[n]}</span>)}
       </div>
-      {sinFondo || sinMapa ? <div className="cer-sin-fondo" role="status">{textos.sinFondo}</div> : null}
+      {sinFondo || sinMapa ? <div className="cer-sin-fondo" role="status">{sinMapa ? textos.sinMapa : textos.sinFondo}</div> : null}
     </div>
   );
 }

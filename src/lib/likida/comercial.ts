@@ -35,7 +35,7 @@ import { acotada } from './presupuesto';
 // que falla si aparece otra copia. Dos redondeos distintos hacen que la misma
 // cifra fiscal se lea diferente en dos pantallas, y eso se lee como dos
 // cálculos distintos.
-import { round2 } from '@/lib/formato';
+import { fechaHoraMx, round2 } from '@/lib/formato';
 import { datoInvalido } from './errores';
 
 // ── Forma del jsonb: fail-closed ───────────────────────────────────────────
@@ -760,5 +760,14 @@ export async function abrirTicket(
   if (error) throw new Error(`abrirTicket: ${error.message}`);
   const id = (data as { id?: unknown } | null)?.id;
   if (!id) throw new Error('abrirTicket: el insert no devolvió id');
+
+  // Aviso al equipo de Likida cuando lo abre el CLIENTE (`abiertoPor` null = lo abrimos nosotros). `avisarTicketNuevo` existía sin
+  // llamador: el ticket se guardaba y nadie se enteraba. Mismo patrón que `responderTicket`: nunca lanza y el import es dinámico.
+  if (abiertoPor !== null) {
+    try {
+      const { avisarTicketNuevo } = await import('./soporte-avisos');
+      await avisarTicketNuevo({ ticketId: String(id), tenantId, asunto, prioridad, venceEn: fechaHoraMx(venceEn.toISOString()) });
+    } catch { /* el ticket ya quedó escrito; el aviso deja su propio log */ }
+  }
   return id as string;
 }

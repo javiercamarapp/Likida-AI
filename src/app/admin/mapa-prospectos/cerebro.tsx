@@ -195,7 +195,7 @@ export function textosDelMapa(tx: EstadoCartera['tx'], idioma: EstadoCartera['id
   return {
     estilos: { claro: tx('cer17.estilo_claro'), mapa: tx('cer17.estilo_mapa'), oscuro: tx('cer17.estilo_oscuro'), satelite: tx('cer17.estilo_satelite') },
     grupoEstilos: tx('cer17.grupo_estilos'), grupoControles: tx('cer17.grupo_controles'),
-    acercar: tx('a1r4.acercar'), alejar: tx('a1r4.alejar'), norte: tx('cer17.norte'), sinFondo: tx('cer17.sin_fondo'),
+    acercar: tx('a1r4.acercar'), alejar: tx('a1r4.alejar'), norte: tx('cer17.norte'), sinFondo: tx('cer17.sin_fondo'), sinMapa: tx('cer17.sin_mapa'),
     ciudad: (c) => tx('ven21.ciudad_n', { ciudad: c.nombre, n: numero(c.n, idioma) }),
   };
 }

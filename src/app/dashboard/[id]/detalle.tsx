@@ -1,5 +1,7 @@
 import '../agentes/liquidacion/proto.css';
+import './detalle.css';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Cascada, suman, type PasoCascada } from '@/app/ui-proto/visual/graficas-visual';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, BotonEnlace, Casilla, Disclosure, FormaConAviso, type ResultadoAccion, type TonoEstado } from '../agentes/piezas';
 import type { LiquidacionDetalle } from '@/lib/likida/analytics';
@@ -10,6 +12,7 @@ import { mxn, litros, fechaMx, fechaCorta } from '@/lib/formato';
 import { trEs, type Tr } from '@/lib/i18n/dinero_tr';
 import { rico } from '@/lib/i18n/rico';
 import type { BuscarCatalogo } from '../combo-catalogo';
+import { VIS_ES, type TrVis } from '../viajes/vis';
 import { PanelRevision, type GastoAjustable } from './revision-panel';
 import { FormaReasignar } from './reasignar-forma';
 import { PanelDiferencias } from './diferencias-panel';
@@ -17,7 +20,7 @@ import { ReabrirForma } from './reabrir-forma';
 import type { RevisionDetalle } from '@/lib/likida/revision';
 import type { DecisionesLiquidacion } from '@/lib/likida/diferencia_decision';
 import {
-  LineaDeTiempo, PillRenglon, estadoRenglon, etiquetaFormaPago, plural, TIPOS_TOPE, TONO_INSIGNIA, type Hito,
+  PillRenglon, RecorridoViaje, estadoRenglon, etiquetaFormaPago, plural, TIPOS_TOPE, TONO_INSIGNIA, type Hito,
 } from './vista';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -28,9 +31,12 @@ import {
 // temporal (CLAUDE.md §Cómo se verifica) sin montar un login — y lo que se
 // mira es el componente REAL, no una copia.
 //
-// Orden de lectura: encabezado → avisos que ponen en duda lo demás → cifras → ficha y línea de tiempo → acreditable → diferencias →
+// Orden de lectura: encabezado → avisos que ponen en duda lo demás → cifras → recorrido → ficha y cascada → acreditable → diferencias →
 // comprobantes → firma → reabrir → leyenda.
 // ═══════════════════════════════════════════════════════════════════════════
+
+/** Cuántos conceptos caben en la cascada antes de juntar los chicos en «Otros conceptos». */
+const MAX_CONCEPTOS = 5;
 
 export interface PropsDetalle {
   d: LiquidacionDetalle;
@@ -94,9 +100,11 @@ export interface PropsDetalle {
   };
   /** El traductor del namespace «dinero» (la página lo obtiene con `getT`); sin él, español. */
   tr?: Tr;
+  /** Los textos de la capa visual (`getT('vis_operacion')`); sin él, español. */
+  vis?: TrVis;
 }
 
-export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, decisiones, tr = trEs }: PropsDetalle) {
+export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, decisiones, tr = trEs, vis = VIS_ES }: PropsDetalle) {
   // LA FOTO DEL TICKET SE GUARDA (CFF art. 30, conservación 5 años) PERO NO SE
   // ENSEÑA AQUÍ. El aviso de privacidad (privacidad.ts:498) le promete al
   // operador que un dato sensible que aparezca por accidente en su ticket "no
@@ -143,6 +151,7 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
   const excedenteTope = difsTope.reduce((s, df) => s + (df.monto > 0 ? df.monto : 0), 0);
   const comprobantes = (n: number) => plural(tr, 'liquidacion.detalle.nComprobantes', n);
 
+  const firma = revision?.estado ?? null;
   const hitos: Hito[] = [
     { etiqueta: tr('liquidacion.detalle.hitoAvisado'), cuando: d.viaje.avisadoEn, pendiente: tr('liquidacion.detalle.hitoAvisadoVacio') },
     { etiqueta: tr('liquidacion.detalle.hitoAcepto'), cuando: d.viaje.aceptadoEn, pendiente: tr('liquidacion.detalle.hitoAceptoVacio') },
@@ -163,7 +172,24 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
     d.pdfPath
       ? { etiqueta: tr('liquidacion.detalle.hitoPdf'), cuando: null, textoSinHora: tr('liquidacion.detalle.hitoPdfListo') }
       : { etiqueta: tr('liquidacion.detalle.hitoPdf'), cuando: null, pendiente: tr('liquidacion.detalle.hitoPdfVacio') },
+    // La firma solo aparece si su estado se pudo leer; pendiente es lo que sigue, no un sello perdido.
+    ...(firma ? [{
+      etiqueta: vis.t('det.firma'), cuando: firma.revisadaEn, pendiente: vis.t(`det.firma.${firma.revision}`),
+      nota: firma.revisadaEn ? vis.t(`det.firma.${firma.revision}`) : undefined,
+      estado: firma.revision === 'pendiente' ? 'ahora' as const : firma.revision === 'rechazada' ? 'alerta' as const : 'hecho' as const,
+    }] : []),
   ];
+
+  // ── La cascada: anticipo − cada concepto = saldo ── Con los renglones a la vista solo si suman el total guardado; si no, un solo paso.
+  const porConcepto = new Map<string, number>();
+  for (const g of d.gastos) porConcepto.set(etiqueta(g), (porConcepto.get(etiqueta(g)) ?? 0) + g.monto);
+  const conceptos = [...porConcepto].map(([nombre, valor]) => ({ etiqueta: nombre, valor: -valor })).sort((a, b) => a.valor - b.valor);
+  const detallada = d.comprobantesCuadran && conceptos.length > 0 && suman(conceptos.map((c) => -c.valor), d.totalComprobado);
+  const resto = conceptos.slice(MAX_CONCEPTOS);
+  const pasos: PasoCascada[] = !detallada ? [{ etiqueta: vis.t('det.comprobado'), valor: -d.totalComprobado }]
+    : resto.length > 1 ? [...conceptos.slice(0, MAX_CONCEPTOS), { etiqueta: vis.t('det.resto'), valor: resto.reduce((s, c) => s + c.valor, 0) }]
+      : conceptos;
+  const hayCascada = (d.totalAnticipo !== 0 || d.totalComprobado !== 0) && suman([d.totalAnticipo, ...pasos.map((p) => p.valor)], d.diferencia);
 
   const ruta = d.viaje.origen && d.viaje.destino
     ? `${d.viaje.origen} → ${d.viaje.destino}`
@@ -185,6 +211,7 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             {wa && (
               <BotonEnlace href={wa} target="_blank" rel="noopener noreferrer" icono={<Icono nombre="chat" />}>{tr('liquidacion.detalle.verWhatsapp')}</BotonEnlace>
             )}
+            {revision?.accion && revision.estado.firmable ? <BotonEnlace variante={pdfHref ? 'secondary' : 'primary'} href="#firma">{vis.t('det.ir_a_firmar')}</BotonEnlace> : null}
             {/* El PDF existía, estaba autenticado y no había forma de llegar a él (auditoría 5, frontend, MEDIO 5). */}
             {pdfHref && <BotonEnlace variante="primary" href={pdfHref} icono={<Icono nombre="download" />}>{tr('liquidacion.detalle.descargarPdf')}</BotonEnlace>}
           </>
@@ -206,18 +233,23 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
 
       {/* «—» cuando no se puede cruzar: nada se rellena con un cero que nadie midió. */}
       <FilaKpi columnas={4}>
-        <Kpi tono="dark" etiqueta={tr('liquidacion.detalle.comprobado')} valor={mxn(d.totalComprobado)}
+        <Kpi tono="dark" etiqueta={tr('liquidacion.detalle.comprobado')} icono="receipt" valor={mxn(d.totalComprobado)}
           sub={d.comprobantesCuadran ? plural(tr, 'liquidacion.detalle.comprobadoValidos', d.gastos.length) : tr('liquidacion.detalle.comprobadoPersistido')} />
-        <Kpi etiqueta={tr('liquidacion.detalle.anticipo')} valor={mxn(d.totalAnticipo)} sub={tr('liquidacion.detalle.anticipoNota')} />
-        <Kpi etiqueta={tr('liquidacion.detalle.diferencia')}
+        <Kpi etiqueta={tr('liquidacion.detalle.anticipo')} icono="wallet" valor={mxn(d.totalAnticipo)} sub={tr('liquidacion.detalle.anticipoNota')} />
+        <Kpi etiqueta={tr('liquidacion.detalle.diferencia')} icono="swap"
           valor={d.diferencia === 0 ? tr('liquidacion.detalle.cuadraExacto') : <span className={d.diferencia < 0 ? 'liqp-neg' : undefined}>{mxn(Math.abs(d.diferencia))}</span>}
           sub={d.diferencia === 0 ? tr('liquidacion.detalle.cuadraNota') : d.diferencia > 0 ? tr('liquidacion.detalle.sobranteNota') : tr('liquidacion.detalle.faltanteNota')} />
-        <Kpi etiqueta={tr('liquidacion.detalle.sinCfdi')} valor={difsSinCfdi.length === 0 ? mxn(0) : sinCfdiCruzable ? mxn(montoSinCfdi) : '—'}
+        <Kpi etiqueta={tr('liquidacion.detalle.sinCfdi')} icono="doc" valor={difsSinCfdi.length === 0 ? mxn(0) : sinCfdiCruzable ? mxn(montoSinCfdi) : '—'}
           sub={difsSinCfdi.length === 0 ? tr('liquidacion.detalle.sinCfdiTodoTrae')
             : sinCfdiCruzable ? plural(tr, 'liquidacion.detalle.sinCfdiNota', idsSinCfdi.size) : plural(tr, 'liquidacion.detalle.sinCfdiNoCruzable', difsSinCfdi.length)} />
       </FilaKpi>
 
-      <div className="grid g2 mt">
+      <Tarjeta clase="mt" titulo={vis.t('base.titulo')}>
+        <RecorridoViaje hitos={hitos} aria={vis.t('base.titulo')} tr={tr} />
+        <p className="muted sm mt-s">{tr('liquidacion.detalle.lineaNota')}</p>
+      </Tarjeta>
+
+      <div className={hayCascada ? 'grid g2 mt' : 'mt'}>
         <Tarjeta titulo={tr('liquidacion.detalle.fichaTitulo')}>
           <dl className="liqp-datos">
             <div><dt>{tr('liquidacion.detalle.operador')}</dt><dd>{d.operadorNombre}</dd></div>
@@ -236,10 +268,13 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             </div>
           )}
         </Tarjeta>
-        <Tarjeta titulo={tr('liquidacion.detalle.lineaTitulo')}>
-          <LineaDeTiempo hitos={hitos} tr={tr} />
-          <p className="muted sm">{tr('liquidacion.detalle.lineaNota')}</p>
-        </Tarjeta>
+        {hayCascada ? (
+          <Tarjeta titulo={vis.t('det.dinero')}>
+            <Cascada aria={vis.t('det.dinero.aria')} formato={(v) => mxn(v)} inicio={{ etiqueta: vis.t('det.anticipo'), valor: d.totalAnticipo }} pasos={pasos}
+              fin={{ etiqueta: vis.t(d.diferencia > 0 ? 'det.sobrante' : d.diferencia < 0 ? 'det.faltante' : 'det.saldo'), valor: d.diferencia, texto: mxn(Math.abs(d.diferencia)) }} />
+            <p className="muted sm mt-s">{vis.t(d.pdfPath ? 'det.dinero.nota' : 'det.dinero.nota_sin_pdf')}</p>
+          </Tarjeta>
+        ) : null}
       </div>
 
       {/* ── Acreditable ── Litros, no pesos: el estímulo del LIF 20-A es cuota semanal del DOF × litros y esa cuota no la tenemos. `ieps` solo
@@ -296,8 +331,8 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
           <>
             <Tabla etiqueta={tr('liquidacion.detalle.renglonesTabla')}
               columnas={[
-                { titulo: tr('liquidacion.detalle.colConcepto') }, { titulo: tr('liquidacion.detalle.colFolio') }, { titulo: tr('liquidacion.detalle.colFecha') },
-                { titulo: tr('liquidacion.detalle.colFormaPago') }, { titulo: tr('liquidacion.detalle.colMonto'), num: true }, { titulo: tr('liquidacion.detalle.colEstado') },
+                { titulo: tr('liquidacion.detalle.colConcepto'), movil: 'a' }, { titulo: tr('liquidacion.detalle.colFolio') }, { titulo: tr('liquidacion.detalle.colFecha'), movil: 'c' },
+                { titulo: tr('liquidacion.detalle.colFormaPago') }, { titulo: tr('liquidacion.detalle.colMonto'), num: true, movil: 'b' }, { titulo: tr('liquidacion.detalle.colEstado'), movil: 'd' },
               ]}
               filas={d.gastos.map((g, i) => ({
                 clave: g.id ?? `${i}-${g.concepto}`,
@@ -315,13 +350,13 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             </div>
           </>
         )}
-        {!d.comprobantesCuadran && d.gastos.length > 0 && <p className="muted sm liqp-pad">{tr('liquidacion.detalle.noCuadran', { total: mxn(d.totalComprobado) })}</p>}
+        {!d.comprobantesCuadran && d.gastos.length > 0 && <p className="muted sm liqp-pad">{tr(Math.abs(sumaRenglones - d.totalComprobado) < 0.005 ? 'liquidacion.detalle.noCuadranIguales' : 'liquidacion.detalle.noCuadran', { total: mxn(d.totalComprobado) })}</p>}
       </Tarjeta>
 
       {/* La firma va ANTES de «reabrir»: es lo que se hace todos los días; reabrir es lo excepcional y destructivo. */}
       {revision && (
-        <PanelRevision estado={revision.estado} gastos={revision.gastos}
-          accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} confirmarLitros={revision.confirmarLitros ?? null} />
+        <div id="firma" className="liqp-ancla"><PanelRevision estado={revision.estado} gastos={revision.gastos}
+          accion={revision.accion} folio={d.folio} corregir={revision.corregir ?? null} confirmarLitros={revision.confirmarLitros ?? null} /></div>
       )}
 
       {reabrir && (

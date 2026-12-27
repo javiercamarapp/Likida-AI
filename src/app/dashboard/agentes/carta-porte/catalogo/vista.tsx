@@ -460,20 +460,20 @@ export function VistaCatalogo({ clientes, clienteId, catalogo, datos = null, dis
         </>
       )}
       cifras={elegido !== null && !lecturaFallida && catalogo !== null ? [
-        { etiqueta: tx('f26d.catalogo.productos'), valor: `${fmtNumero(catalogo.productos.length)}${catalogo.truncado ? '+' : ''}` },
-        { etiqueta: tx('f26d.catalogo.partes'), valor: `${fmtNumero(catalogo.partes.length)}${catalogo.truncado ? '+' : ''}` },
+        { placa: 'box', etiqueta: tx('f26d.catalogo.productos'), valor: `${fmtNumero(catalogo.productos.length)}${catalogo.truncado ? '+' : ''}` },
+        { placa: 'users', etiqueta: tx('f26d.catalogo.partes'), valor: `${fmtNumero(catalogo.partes.length)}${catalogo.truncado ? '+' : ''}` },
       ] : undefined}
       etiquetaCifras={tx('rest.catalogo_del_cliente')}
     >
       {clientes.length === 0 && (
         <Tarjeta titulo={tx('rest.catalogo_del_cliente')} info="carta_porte_catalogo.productos">
-          <VacioAgente titulo={tx('rest.aun_no_hay_clientes_en_tu')} />
+          <VacioAgente render="expediente" titulo={tx('rest.aun_no_hay_clientes_en_tu')} />
         </Tarjeta>
       )}
       {elegido === null ? (
         clientes.length > 0 && (
           <Tarjeta titulo={tx('rest.catalogo_del_cliente')} info="carta_porte_catalogo.productos">
-            <VacioAgente titulo={tx('rest.elige_un_cliente_para_ver_y')} />
+            <VacioAgente render="expediente" titulo={tx('rest.elige_un_cliente_para_ver_y')} />
           </Tarjeta>
         )
       ) : lecturaFallida || catalogo === null ? (

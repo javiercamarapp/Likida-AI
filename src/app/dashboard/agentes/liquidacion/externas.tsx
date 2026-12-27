@@ -4,6 +4,7 @@ import {
   type TonoEstado,
 } from '../piezas';
 import { FilaKpi, Kpi } from '@/app/ui-proto/piezas';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { Truck, Download, RefreshCw, FileText, FileSpreadsheet, Send, Settings2 } from 'lucide-react';
 import { fechaCorta, numero, hoyMx, fechaHoraMx } from '@/lib/formato';
 import './proto.css';
@@ -135,11 +136,11 @@ function textoImportacion(m: 'importada' | 'importacion_error', imp: ExternasPro
 }
 
 /** Una cifra de «Liquidaciones externas»: `null` = no se pudo contar («—» con su leyenda), jamás un cero que parezca medición. */
-function CifraExterna({ etiqueta, valor, alerta, ayuda, href, primera, tx }: {
-  etiqueta: string; valor: number | null; alerta?: boolean; ayuda: string; href: string; primera?: boolean; tx: TAgentes;
+function CifraExterna({ icono, etiqueta, valor, alerta, ayuda, href, primera, tx }: {
+  icono: NombreIcono; etiqueta: string; valor: number | null; alerta?: boolean; ayuda: string; href: string; primera?: boolean; tx: TAgentes;
 }) {
   const mal = Boolean(alerta && valor);
-  return <Kpi etiqueta={etiqueta} href={href} tono={primera ? 'dark' : undefined} sub={valor === null ? tx('conductores.vista.no_se_pudo_contar') : ayuda}
+  return <Kpi icono={icono} etiqueta={etiqueta} href={href} tono={primera ? 'dark' : undefined} sub={valor === null ? tx('conductores.vista.no_se_pudo_contar') : ayuda}
     valor={<span data-tono={mal ? 'bad' : undefined} className={mal && !primera ? 'liqp-neg' : undefined}>{valor === null ? '—' : numero(valor)}</span>} />;
 }
 
@@ -200,10 +201,10 @@ export async function SeccionExternas(p: ExternasProps) {
 
       {/* ── Las fichas: lo que pide a una persona, primero ── */}
       <FilaKpi>
-        <CifraExterna primera alerta tx={tx} etiqueta={tx('rest.no_coincide')} valor={fichas.noCoincide} ayuda={tx('rest.el_chofer_dice_que_su_liquidacion')} href={query(p.contexto, [['ext_estado', 'no_coincide']])} />
-        <CifraExterna alerta tx={tx} etiqueta={tx('rest.fallaron')} valor={fichas.porEstado.fallida} ayuda={rotuloEstado(tx).fallida.ayuda} href={query(p.contexto, [['ext_estado', 'fallida']])} />
-        <CifraExterna tx={tx} etiqueta={tx('rest.pendientes')} valor={fichas.porEstado.pendiente} ayuda={rotuloEstado(tx).pendiente.ayuda} href={query(p.contexto, [['ext_estado', 'pendiente']])} />
-        <CifraExterna tx={tx} etiqueta={tx('rest.enviadas')} valor={fichas.porEstado.enviada} ayuda={rotuloEstado(tx).enviada.ayuda} href={query(p.contexto, [['ext_estado', 'enviada']])} />
+        <CifraExterna icono="alert" primera alerta tx={tx} etiqueta={tx('rest.no_coincide')} valor={fichas.noCoincide} ayuda={tx('rest.el_chofer_dice_que_su_liquidacion')} href={query(p.contexto, [['ext_estado', 'no_coincide']])} />
+        <CifraExterna icono="ban" alerta tx={tx} etiqueta={tx('rest.fallaron')} valor={fichas.porEstado.fallida} ayuda={rotuloEstado(tx).fallida.ayuda} href={query(p.contexto, [['ext_estado', 'fallida']])} />
+        <CifraExterna icono="clock" tx={tx} etiqueta={tx('rest.pendientes')} valor={fichas.porEstado.pendiente} ayuda={rotuloEstado(tx).pendiente.ayuda} href={query(p.contexto, [['ext_estado', 'pendiente']])} />
+        <CifraExterna icono="send" tx={tx} etiqueta={tx('rest.enviadas')} valor={fichas.porEstado.enviada} ayuda={rotuloEstado(tx).enviada.ayuda} href={query(p.contexto, [['ext_estado', 'enviada']])} />
       </FilaKpi>
       {/* Fase 4a: cuatro cifras a la vista; «en cola» y «con respuesta» quedan plegadas, con el mismo enlace a su lista. */}
       <details className="liqp-mas" data-testid="externas-mas">

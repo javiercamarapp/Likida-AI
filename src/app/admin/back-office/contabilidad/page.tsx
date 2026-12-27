@@ -6,6 +6,7 @@ import { hoyMx, mxn, mxnEntero, numero, porcentaje } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Pila, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Cascada } from '@/app/ui-proto/visual/graficas-visual';
 import { Icono } from '@/app/ui-proto/iconos';
 import { BotonCapa } from '../../bo/capas-bo';
 import { CifraBo } from '../../bo/cifra-bo';
@@ -135,6 +136,7 @@ function Cabecera({ sub, activa, acciones, t, tb }: { sub: string; activa: strin
 export default async function ContabilidadPage({ searchParams }: { searchParams?: Promise<ParamsPagina> }) {
   const { t, tp, idioma } = await getT('admin_backoffice');
   const { t: tb } = await getT('admin_bo');
+  const { t: tv } = await getT('vis_admin');
   // La puerta de la PÁGINA, no solo la del layout: lo que se lee aquí es contabilidad de la empresa, con service role.
   await requireSuperadmin();
   const hoy = hoyMx();
@@ -211,10 +213,10 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
       ) : null}
 
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={tb('con.ingresos')} valor={<CifraBo valor={cent(conMovimientos?.ingresosCent)} formato="money" sinDato={sd} />} sub={subResultado} />
-        <Kpi etiqueta={tb('con.gastos')} valor={<CifraBo valor={cent(conMovimientos ? conMovimientos.costosCent + conMovimientos.gastosCent : undefined)} formato="money" sinDato={sd} />} sub={conMovimientos ? tb('con.gastos_sub') : subResultado} />
-        <Kpi etiqueta={tb('con.utilidad')} valor={<CifraBo valor={cent(conMovimientos?.resultadoCent)} formato="money" sinDato={sd} />} sub={conMovimientos ? t('contab.cifra_resultado_nota') : subResultado} />
-        <Kpi
+        <Kpi icono="coins" tono="dark" etiqueta={tb('con.ingresos')} valor={<CifraBo valor={cent(conMovimientos?.ingresosCent)} formato="money" sinDato={sd} />} sub={subResultado} />
+        <Kpi icono="receipt" etiqueta={tb('con.gastos')} valor={<CifraBo valor={cent(conMovimientos ? conMovimientos.costosCent + conMovimientos.gastosCent : undefined)} formato="money" sinDato={sd} />} sub={conMovimientos ? tb('con.gastos_sub') : subResultado} />
+        <Kpi icono="chartbar" etiqueta={tb('con.utilidad')} valor={<CifraBo valor={cent(conMovimientos?.resultadoCent)} formato="money" sinDato={sd} />} sub={conMovimientos ? t('contab.cifra_resultado_nota') : subResultado} />
+        <Kpi icono="cal"
           etiqueta={tb('con.por_vencer')} valor={<CifraBo valor={candado.bloqueado || !resumen ? null : resumen.porVencer} sinDato={sd} />} href={`${BASE}?tab=calendario`}
           sub={candado.bloqueado ? t('calendario.aun_no_aplica') : resumen ? tb('con.vencidas', { n: numero(resumen.vencidas) }) : sinLectura(lecturaCalendario, t).mensaje}
         />
@@ -223,6 +225,17 @@ export default async function ContabilidadPage({ searchParams }: { searchParams?
       <SelectorMeses base={BASE} sp={sp} activo={ventana} t={tb} />
       <Reparto conGrafica={(serie?.length ?? 0) >= 2}>
         <Pila>
+          {/* Del ingreso a la utilidad, con el mismo estado de resultados de las cifras de arriba. */}
+          {conMovimientos ? (
+            <Tarjeta titulo={tv('conta.cascada', { mes: etiquetaPeriodo })}>
+              <Cascada
+                aria={tv('conta.cascada', { mes: etiquetaPeriodo })} formato={(v) => mxnEntero(v)}
+                inicio={{ etiqueta: tb('con.ingresos'), valor: aPesos(conMovimientos.ingresosCent) }}
+                pasos={[{ etiqueta: tv('conta.costos'), valor: 0 - aPesos(conMovimientos.costosCent) }, { etiqueta: tv('conta.gastos'), valor: 0 - aPesos(conMovimientos.gastosCent) }]}
+                fin={{ etiqueta: tb('con.utilidad'), valor: aPesos(conMovimientos.resultadoCent) }}
+              />
+            </Tarjeta>
+          ) : null}
           <GraficaMes
             titulo={tb('con.grafica')} formato={mxnEntero} idioma={idioma} t={tb} leyenda={{ barra: tb('con.ley_ingresos'), linea: tb('con.ley_gastos') }}
             puntos={libro.estado === 'no_disponible' || cuentas.estado === 'no_disponible' ? [] : serie && serie.map((x) => ({ periodo: x.periodo, barra: aPesos(x.r.ingresosCent), linea: aPesos(x.r.costosCent + x.r.gastosCent) }))}

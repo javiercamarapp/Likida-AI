@@ -199,9 +199,9 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
           <>
             {solicitudes.length > 0 ? (
               <FilaKpi columnas={3}>
-                <Kpi etiqueta={t('compliance.por_responder')} valor={<CifraBo valor={pendientes.length} sinDato={tb('comun.sin_dato')} />} />
-                <Kpi etiqueta={t('compliance.vencen_pronto')} valor={<CifraBo valor={lectura.pendientesVencen} sinDato={tb('comun.sin_dato')} />} sub={t('compliance.plazo_en_5_dias_habiles_o')} />
-                <Kpi etiqueta={t('compliance.kpi_resueltas')} valor={<CifraBo valor={resueltas.length} sinDato={tb('comun.sin_dato')} />} />
+                <Kpi icono="mail" etiqueta={t('compliance.por_responder')} valor={<CifraBo valor={pendientes.length} sinDato={tb('comun.sin_dato')} />} />
+                <Kpi icono="clock" etiqueta={t('compliance.vencen_pronto')} valor={<CifraBo valor={lectura.pendientesVencen} sinDato={tb('comun.sin_dato')} />} sub={t('compliance.plazo_en_5_dias_habiles_o')} />
+                <Kpi icono="checkc" etiqueta={t('compliance.kpi_resueltas')} valor={<CifraBo valor={resueltas.length} sinDato={tb('comun.sin_dato')} />} />
               </FilaKpi>
             ) : null}
             {pendientes.length === 0 ? (

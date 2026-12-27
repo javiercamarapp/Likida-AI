@@ -69,9 +69,9 @@ export default async function EscalacionesPage({ searchParams }: { searchParams?
       <PestanasBo grupo="bandeja" activa={BASE} conteos={{ '/admin/aprobaciones': cola?.pendientes, [BASE]: total, '/admin/soporte': bandeja.conteos.ticketsAbiertos }} t={tb} />
 
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={t('escalaciones.kpi_por_resolver')} valor={<CifraBo valor={total} sinDato={sd} />} sub={total === null ? noLeido : tb('ban.escalaciones_sub')} />
-        <Kpi etiqueta={tb('esc.vencidas')} valor={<CifraBo valor={vencidas} sinDato={sd} />} sub={vencidas === null ? noLeido : tb('esc.vencidas_sub')} />
-        <Kpi etiqueta={tb('tic.abiertos')} valor={<CifraBo valor={bandeja.conteos.ticketsAbiertos} sinDato={sd} />} sub={bandeja.conteos.ticketsAbiertos === null ? noLeido : tb('tab.tickets')} href="/admin/soporte" />
+        <Kpi icono="flag" tono="dark" etiqueta={t('escalaciones.kpi_por_resolver')} valor={<CifraBo valor={total} sinDato={sd} />} sub={total === null ? noLeido : tb('ban.escalaciones_sub')} />
+        <Kpi icono="alert" etiqueta={tb('esc.vencidas')} valor={<CifraBo valor={vencidas} sinDato={sd} />} sub={vencidas === null ? noLeido : tb('esc.vencidas_sub')} />
+        <Kpi icono="chat" etiqueta={tb('tic.abiertos')} valor={<CifraBo valor={bandeja.conteos.ticketsAbiertos} sinDato={sd} />} sub={bandeja.conteos.ticketsAbiertos === null ? noLeido : tb('tab.tickets')} href="/admin/soporte" />
       </FilaKpi>
 
       {ilegibles.map((f) => (

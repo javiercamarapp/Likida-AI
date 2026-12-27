@@ -9,6 +9,8 @@ import {
   type ColumnaBase, Disclosure, EstadoVacio, FilaTarjetas, PantallaAgente, type PropsCifra, StatusChip, TablaBase, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { TR_ES, rico, rotuloDiasTr, type TrAgentes, type TAgentes } from '../i18n-agentes';
+import { Franja } from '@/app/ui-proto/visual/graficas-visual';
+import { trVisual } from '../liquidacion/tr-visual';
 
 export interface ExtraAgenteCobranza {
   /** ¿AHORA MISMO está dentro de su ventana de contacto? (calculado en el
@@ -57,10 +59,10 @@ export function VistaAgenteCobranza({ pestanas,
   const ventana = `${rotuloDiasTr(config.diasSemana, tx)} · ${config.horaInicio}–${config.horaFin} ${tx('comun.horas_sufijo')}`;
 
   const cifras: PropsCifra[] = ([
-    { info: 'cobranza.para_contactar', etiqueta: tx('cobranza.vista.para_contactar'), valor: numero(cola.paraContactar.length), nota: tx('cobranza.vista.alcanzaron_un_tier_sin_contacto'), tono: cola.paraContactar.length > 0 ? 'warn' : undefined },
-    { info: 'cobranza.no_puede_contactar', etiqueta: tx('cobranza.vista.no_puede_contactar'), valor: numero(cola.sinTelefono.length), nota: tx('cobranza.vista.sin_telefono_capturado'), tono: cola.sinTelefono.length > 0 ? 'warn' : undefined },
-    { info: 'cobranza.viajes_vigilados', etiqueta: tx('cobranza.vista.viajes_vigilados'), valor: numero(cola.vigilados), nota: tx('cobranza.vista.abiertos_o_en_cuadre') },
-    { info: 'cobranza.estado', etiqueta: tx('cobranza.vista.estado'), valor: config.activo ? tx('cobranza.vista.activo') : tx('cobranza.vista.pausado'), nota: ventana, tono: config.activo ? undefined : 'warn' },
+    { placa: 'send', info: 'cobranza.para_contactar', etiqueta: tx('cobranza.vista.para_contactar'), valor: numero(cola.paraContactar.length), nota: tx('cobranza.vista.alcanzaron_un_tier_sin_contacto'), tono: cola.paraContactar.length > 0 ? 'warn' : undefined },
+    { placa: 'phone', info: 'cobranza.no_puede_contactar', etiqueta: tx('cobranza.vista.no_puede_contactar'), valor: numero(cola.sinTelefono.length), nota: tx('cobranza.vista.sin_telefono_capturado'), tono: cola.sinTelefono.length > 0 ? 'warn' : undefined },
+    { placa: 'truck', info: 'cobranza.viajes_vigilados', etiqueta: tx('cobranza.vista.viajes_vigilados'), valor: numero(cola.vigilados), nota: tx('cobranza.vista.abiertos_o_en_cuadre') },
+    { placa: 'agent', info: 'cobranza.estado', etiqueta: tx('cobranza.vista.estado'), valor: config.activo ? tx('cobranza.vista.activo') : tx('cobranza.vista.pausado'), nota: ventana, tono: config.activo ? undefined : 'warn' },
   ] as PropsCifra[]);
 
   // Rediseño (Fase 4b): la frase del día dice las cifras de hoy y el estado del agente (antes, dos chips que repetían la cifra «Estado»);
@@ -113,7 +115,10 @@ export function VistaAgenteCobranza({ pestanas,
             <EstadoVacio titulo={tx('cobranza.vista.nadie_con_comprobantes_atrasados')} icono={Inbox} contenido>
               {tx('cobranza.vista.nadie_trae_comprobantes_atrasados_a', { dias: config.tiers[0] })}</EstadoVacio>
           ) : (
-            <TablaBase etiqueta={tx('cobranza.vista.viajes_en_cobranza_con_su')} columnas={columnasCola(tx)} filas={cola.paraContactar} idFila={(f) => f.viajeId} densa tarjetaMovil />
+            <>
+              <PorAviso cola={cola.paraContactar} idioma={idioma} />
+              <TablaBase etiqueta={tx('cobranza.vista.viajes_en_cobranza_con_su')} columnas={columnasCola(tx)} filas={cola.paraContactar} idFila={(f) => f.viajeId} densa tarjetaMovil />
+            </>
           )}
         </Tarjeta>
 
@@ -163,6 +168,22 @@ export function VistaAgenteCobranza({ pestanas,
       {notificaciones && <Disclosure titulo={tx('ag.co.avisos')}>{notificaciones}</Disclosure>}
       </div>
     </PantallaAgente>
+  );
+}
+
+/** La cola según el aviso que toca (los días los fija la flota). Con uno solo, o con más de tres, la tabla ya lo dice mejor. */
+function PorAviso({ cola, idioma }: { cola: readonly FilaCola[]; idioma: TrAgentes['idioma'] }) {
+  const v = trVisual(idioma);
+  const cuenta = new Map<number, number>();
+  for (const f of cola) cuenta.set(f.tier, (cuenta.get(f.tier) ?? 0) + 1);
+  if (cuenta.size < 2 || cuenta.size > 3) return null;
+  const tonos = ['tinta', 'medio', 'claro'] as const;
+  return (
+    <div className="mb">
+      <p className="ag-nota">{v('cob.dias.titulo')}</p>
+      <Franja aria={v('cob.dias.titulo')} total={cola.length} formato={(x) => numero(x, idioma)}
+        partes={[...cuenta].sort((a, b) => b[0] - a[0]).map(([dias, n], i) => ({ etiqueta: v('cob.dias.tramo', { dias: numero(dias, idioma) }), valor: n, tono: tonos[i] }))} />
+    </div>
   );
 }
 

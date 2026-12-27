@@ -78,7 +78,7 @@ export function MedicionCorrida({ medicion, error, fotos, viva }: {
             {/* ── Los números de arriba ─────────────────────────────────────── */}
             <div className="qa-texto">
               <FilaKpi columnas={5}>
-                <Kpi
+                <Kpi icono="target"
                   etiqueta={t('qa_medicion_corrida.exactitud_global')}
                   valor={pct(medicion.global.exactitud) ?? sinMedir}
                   sub={medicion.global.exactitud === null
@@ -89,19 +89,19 @@ export function MedicionCorrida({ medicion, error, fotos, viva }: {
                     fallan igual de caro (un folio mal es un timbrado fallido; una
                     sucursal a medias, una etiqueta), y promediarlos escondería a
                     los dos. La vara por campo es la MISMA de siempre. */}
-                <Kpi
+                <Kpi icono="doc"
                   etiqueta={t('qa_medicion_corrida.fiscales_descriptivos')}
                   valor={<>{pct(medicion.fiscales.exactitud) ?? sinMedir} · {pct(medicion.descriptivos.exactitud) ?? sinMedir}</>}
                   sub={t('qa_medicion_corrida.fiscales_rfc_folio_monto_fecha_medidos', { numero: numero(medicion.fiscales.medidos, idioma), numero2: numero(medicion.descriptivos.medidos, idioma) })}
                 />
-                <Kpi
+                <Kpi icono="alert"
                   etiqueta={t('qa_medicion_corrida.el_campo_que_peor_se_lee')}
                   valor={peorCampo === null ? sinMedir : NOMBRE_CLAVE_VERDAD[peorCampo.clave]}
                   sub={peorCampo === null
                     ? t('qa_medicion_corrida.sin_campos_medidos_todavia')
                     : t('qa_medicion_corrida.fallos_de_este_numero_vale_mas', { porcentaje: porcentaje(peorCampo.exactitud! * 100, 1, idioma), numero: numero(peorCampo.mal, idioma), numero2: numero(peorCampo.medidos, idioma) })}
                 />
-                <Kpi
+                <Kpi icono="ban"
                   etiqueta={t('qa_medicion_corrida.papeles_que_no_son_comprobante')}
                   valor={medicion.negativos.fotos === 0 ? t('qa_medicion_corrida.ninguno_en_la_corrida') : t('qa_medicion_corrida.de_con_alucinacion', { numero: numero(medicion.negativos.conAlucinacion, idioma), numero2: numero(medicion.negativos.fotos, idioma) })}
                   sub={medicion.negativos.fotos === 0
@@ -110,7 +110,7 @@ export function MedicionCorrida({ medicion, error, fotos, viva }: {
                       ? t('qa_medicion_corrida.los_rechazo_todos_el_veredicto_correcto')
                       : t('qa_medicion_corrida.campo_s_inventados_sobre_papeles_sin', { numero: numero(medicion.negativos.camposAlucinados, idioma) })}
                 />
-                <Kpi etiqueta={t('qa_medicion_corrida.fuera_del_denominador')} valor={numero(medicion.global.noMedidos, idioma)} sub={t('qa_medicion_corrida.campos_sin_vara_ilegibles_fallo_tecnico')} />
+                <Kpi icono="sliders" etiqueta={t('qa_medicion_corrida.fuera_del_denominador')} valor={numero(medicion.global.noMedidos, idioma)} sub={t('qa_medicion_corrida.campos_sin_vara_ilegibles_fallo_tecnico')} />
               </FilaKpi>
             </div>
 

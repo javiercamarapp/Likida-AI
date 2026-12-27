@@ -77,11 +77,11 @@ describe('detalle de liquidación · montos', () => {
     expect(h).toContain('$6,000.00');
     expect(h).toContain('$5,200.00');
     expect(h).toContain('$800.00');
-    expect(h).toMatch(/sobrante · a favor de la empresa/);
+    expect(h).toMatch(/a favor de la empresa · comprobó menos que su anticipo/);
   });
 
   it('faltante: a favor del operador; cero: «Cuadra exacto»', () => {
-    expect(pintar({}, { ...D, diferencia: -250 })).toMatch(/faltante · a favor del operador/);
+    expect(pintar({}, { ...D, diferencia: -250 })).toMatch(/a favor del operador · comprobó más que su anticipo/);
     const cero = pintar({}, { ...D, diferencia: 0 });
     expect(cero).toContain('Cuadra exacto');
     expect(cero).toContain('anticipo = comprobado');

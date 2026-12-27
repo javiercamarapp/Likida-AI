@@ -12,6 +12,8 @@ import {
   type TonoEstado, VacioAgente,
 } from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { trVisCuenta } from '@/app/dashboard/agentes/vis-cuenta-tr';
+import { Franja, Puntos, type TonoParte } from '@/app/ui-proto/visual/graficas-visual';
 import { SinDato } from '@/app/ui-proto/piezas';
 import { rico as ricoT } from '@/lib/i18n/rico';
 import { trBCompleto, trDashboardBEs } from '@/lib/i18n/tr_dashboard_b';
@@ -42,6 +44,14 @@ const semaforoTr = (tx: TAgentes = TR_ES.t): Record<Semaforo, { etiqueta: string
   completo: { etiqueta: tx('rest.completo'), tono: 'neutral' },
 });
 export const ORDEN_SEMAFORO: Semaforo[] = ['sin_reporte', 'atrasado', 'a_tiempo', 'sin_ancla', 'completo'];
+const PARTE_SEMAFORO: Record<Semaforo, TonoParte> = { sin_reporte: 'critico', atrasado: 'alerta', a_tiempo: 'ok', sin_ancla: 'claro', completo: 'tinta' };
+
+/** Un punto por viaje (franja si pasan de 60), contado de las mismas filas de la tabla: con la lista incompleta o ya filtrada por estado no se dibuja. */
+function ViajesPorEstado({ filas, tr }: { filas: readonly FilaUrgencia[]; tr: TrAgentes }) {
+  const partes = ORDEN_SEMAFORO.map((s) => ({ etiqueta: semaforoTr(tr.t)[s].etiqueta, valor: filas.filter((x) => x.fila.semaforo === s).length, tono: PARTE_SEMAFORO[s] })).filter((p) => p.valor > 0);
+  const aria = trVisCuenta(tr.idioma)('tablero.puntos');
+  return <div className="mb">{filas.length > 60 ? <Franja partes={partes} total={filas.length} aria={aria} /> : <Puntos partes={partes} aria={aria} />}</div>;
+}
 
 const excepcion = (tx: TAgentes = TR_ES.t, tb: TB = trDashboardBEs): Record<TipoExcepcion, string> => ({
   escalado_sin_atender: tx('rest.escalado_sin_atender'), sin_reporte: tx('rest.sin_reporte'), atrasado: tx('rest.atrasado'), sin_coincidencia: tx('rest.ubicacion_sin_coincidencia_2'),
@@ -525,13 +535,16 @@ export function TableroHitos({
       {(filas.length > 0 || hayFiltros) && <FiltrosTablero tr={tr} f={filtros} catalogos={catalogos} ocultos={ocultos} accionUrl={accionUrl} />}
       <Tarjeta titulo={tx('ag.cd.tabla')} info="conductores_tablero.viajes_en_curso">
         {filas.length === 0 ? (
-          <VacioAgente icono={MapPinOff} titulo={hayFiltros ? tx('rest.ningun_viaje_en_curso_cumple_esos') : tx('f26d5.cd.sin_viajes_titulo')}>
+          <VacioAgente icono={MapPinOff} render={hayFiltros ? undefined : 'ruta'} titulo={hayFiltros ? tx('rest.ningun_viaje_en_curso_cumple_esos') : tx('f26d5.cd.sin_viajes_titulo')}>
             {hayFiltros ? null : textoSinViajes(tx)}
           </VacioAgente>
         ) : (
+          <>
+          {!filtros.semaforo && !tablero.hayMas && filas.length > 1 && <ViajesPorEstado filas={filas} tr={tr} />}
           <TablaLista<FilaUrgencia> etiqueta={tx('ag.cd.tabla')} columnas={columnas} filas={filas} idFila={(x) => x.fila.viaje.id}
             base={accionUrl} params={params} paginacion={{ tamano: VIAJES_POR_PAGINA }}
             pie={tablero.hayMas || tablero.sinGps ? <>{tablero.hayMas ? tx('rest.hay_mas_viajes_en_curso_de') : null}{tablero.hayMas && tablero.sinGps ? ' ' : null}{tablero.sinGps ? textoSinGps(tx) : null}</> : undefined} />
+          </>
         )}
       </Tarjeta>
       {episodios !== undefined && <EpisodiosSenalVida tr={tr} episodios={episodios} hayMas={hayMasEpisodios} />}

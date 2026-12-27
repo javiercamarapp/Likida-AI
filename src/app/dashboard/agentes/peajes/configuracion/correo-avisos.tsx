@@ -27,7 +27,7 @@ export function SeccionCorreoAvisos({ datos, tr = TR_ES }: { datos: CorreoAvisos
   return (
     <div id="correo-avisos">
     <Tarjeta titulo={tx('rest.avisos_de_peajes_por_correo')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.a_que_correos_llega_el_aviso'), { b: (c) => <b>{c}</b> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.a_que_correos_llega_el_aviso'), { b: (c) => <b>{c}</b> })}</p>
 
       {config === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_la_configuracion_6')}</p>
@@ -36,21 +36,21 @@ export function SeccionCorreoAvisos({ datos, tr = TR_ES }: { datos: CorreoAvisos
       ) : (
         <div className="space-y-4">
           <form action={acciones.guardar} className="space-y-3" id="correo-avisos-guardar">
-            <label className="block">{ricoT(tx('rest.e0_correos_que_reciben_el_aviso', { maxDestinatariosCorreoAvisos: MAX_DESTINATARIOS_CORREO_AVISOS }), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<textarea name="correo_destinatarios" defaultValue={config.destinatarios.join('\n')} rows={4} maxLength={4000}
+            <label className="block">{ricoT(tx('rest.e0_correos_que_reciben_el_aviso', { maxDestinatariosCorreoAvisos: MAX_DESTINATARIOS_CORREO_AVISOS }), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<textarea name="correo_destinatarios" defaultValue={config.destinatarios.join('\n')} rows={4} maxLength={4000}
                 placeholder="nombre@empresa.com" className="w-full max-w-[420px] mt-0.5 inp" />
             </label>
-            <label className="block">{ricoT(tx('rest.e0_fecha_de_corte_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="correo_corte" defaultValue={config.noEnviarAntes ?? ''} className="w-[170px] mt-0.5 inp"
-                aria-label={tx('rest.fecha_de_corte_no_se_avisa')} />{ricoT(tx('rest.e0_no_se_avisa_de_archivos'), { e0: (c) => <span className="block text-[11px] mt-0.5 rv-pj-c-faint">{c}</span> })}</label>
+            <label className="block">{ricoT(tx('rest.e0_fecha_de_corte_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input type="date" name="correo_corte" defaultValue={config.noEnviarAntes ?? ''} className="w-[170px] mt-0.5 inp"
+                aria-label={tx('rest.fecha_de_corte_no_se_avisa')} />{ricoT(tx('rest.e0_no_se_avisa_de_archivos'), { e0: (c) => <span className="block text-[12px] mt-0.5 rv-pj-c-faint">{c}</span> })}</label>
             <label className="flex items-start gap-2 text-[12px]">
               <input type="checkbox" name="correo_activo" value="1" defaultChecked={config.activo} className="mt-0.5" />
-              <span>{ricoT(tx('rest.e0_mandar_los_avisos_por_correo'), { e0: (c) => <span className="font-medium">{c}</span>, e1: (c) => <span className="block text-[11px] rv-pj-c-faint">{c}</span> })}</span>
+              <span>{ricoT(tx('rest.e0_mandar_los_avisos_por_correo'), { e0: (c) => <span className="font-medium">{c}</span>, e1: (c) => <span className="block text-[12px] rv-pj-c-faint">{c}</span> })}</span>
             </label>
             <Boton type="submit" variante="primary" tamano="sm">{tx('rest.guardar_avisos_por_correo')}</Boton>
           </form>
 
           <form action={acciones.enviarPrueba} className="space-y-1" id="correo-avisos-prueba">
             <Boton type="submit" variante="secondary" tamano="sm">{tx('rest.enviar_correo_de_prueba')}</Boton>
-            <p className="text-[11px] rv-pj-c-faint">{tx('rest.manda_un_correo_de_ejemplo_a')}{!servicioActivo && tx('rest.ahora_mismo_el_envio_de_correos')}
+            <p className="text-[12px] rv-pj-c-faint">{tx('rest.manda_un_correo_de_ejemplo_a')}{!servicioActivo && tx('rest.ahora_mismo_el_envio_de_correos')}
             </p>
           </form>
         </div>

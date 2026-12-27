@@ -26,6 +26,10 @@ import type { correo as correoEs } from './es/correo';
 import type { mensajes as mensajesEs } from './es/mensajes';
 import type { resto as restoEs } from './es/resto';
 import type { proto as protoEs } from './es/proto';
+import type { vis_operacion as vis_operacionEs } from './es/vis_operacion';
+import type { vis_dinero as vis_dineroEs } from './es/vis_dinero';
+import type { vis_cuenta as vis_cuentaEs } from './es/vis_cuenta';
+import type { vis_admin as vis_adminEs } from './es/vis_admin';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CATÁLOGO DE NAMESPACES — el único lugar donde se registra un diccionario nuevo.
@@ -67,6 +71,10 @@ export interface Diccionarios {
   mensajes: typeof mensajesEs;
   resto: typeof restoEs;
   proto: typeof protoEs;
+  vis_operacion: typeof vis_operacionEs;
+  vis_dinero: typeof vis_dineroEs;
+  vis_cuenta: typeof vis_cuentaEs;
+  vis_admin: typeof vis_adminEs;
 }
 export type Namespace = keyof Diccionarios;
 
@@ -74,7 +82,7 @@ export type Namespace = keyof Diccionarios;
 export type DiccionarioDe<N extends Namespace> = { readonly [K in keyof Diccionarios[N]]: string };
 export type ClaveDe<N extends Namespace> = keyof Diccionarios[N] & string;
 
-export const NAMESPACES = ['shell', 'errores', 'graficas', 'avisos', 'monitoreo', 'fuentes', 'login', 'operacion', 'dinero', 'agentes', 'admin_inicio', 'admin_agentes', 'admin_flotas', 'admin_dinero', 'admin_sistema', 'admin_backoffice', 'admin_bo', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'admin_resto', 'publico', 'correo', 'mensajes', 'resto', 'proto'] as const satisfies readonly Namespace[];
+export const NAMESPACES = ['shell', 'errores', 'graficas', 'avisos', 'monitoreo', 'fuentes', 'login', 'operacion', 'dinero', 'agentes', 'admin_inicio', 'admin_agentes', 'admin_flotas', 'admin_dinero', 'admin_sistema', 'admin_backoffice', 'admin_bo', 'dashboard_a', 'dashboard_b', 'onboarding', 'ui_comun', 'admin_resto', 'publico', 'correo', 'mensajes', 'resto', 'proto', 'vis_operacion', 'vis_dinero', 'vis_cuenta', 'vis_admin'] as const satisfies readonly Namespace[];
 
 type Cargadores = { [I in Idioma]: { [N in Namespace]: () => Promise<DiccionarioDe<N>> } };
 
@@ -103,7 +111,11 @@ export const CARGADORES: Cargadores = {
     correo: () => import('./es/correo').then((m) => m.correo),
     mensajes: () => import('./es/mensajes').then((m) => m.mensajes),
     resto: () => import('./es/resto').then((m) => m.resto),
-    proto: () => import('./es/proto').then((m) => m.proto) },
+    proto: () => import('./es/proto').then((m) => m.proto),
+    vis_operacion: () => import('./es/vis_operacion').then((m) => m.vis_operacion),
+    vis_dinero: () => import('./es/vis_dinero').then((m) => m.vis_dinero),
+    vis_cuenta: () => import('./es/vis_cuenta').then((m) => m.vis_cuenta),
+    vis_admin: () => import('./es/vis_admin').then((m) => m.vis_admin) },
   en: { shell: () => import('./en/shell').then((m) => m.shell), errores: () => import('./en/errores').then((m) => m.errores),
     graficas: () => import('./en/graficas').then((m) => m.graficas), avisos: () => import('./en/avisos').then((m) => m.avisos),
     monitoreo: () => import('./en/monitoreo').then((m) => m.monitoreo),
@@ -128,7 +140,11 @@ export const CARGADORES: Cargadores = {
     correo: () => import('./en/correo').then((m) => m.correo),
     mensajes: () => import('./en/mensajes').then((m) => m.mensajes),
     resto: () => import('./en/resto').then((m) => m.resto),
-    proto: () => import('./en/proto').then((m) => m.proto) },
+    proto: () => import('./en/proto').then((m) => m.proto),
+    vis_operacion: () => import('./en/vis_operacion').then((m) => m.vis_operacion),
+    vis_dinero: () => import('./en/vis_dinero').then((m) => m.vis_dinero),
+    vis_cuenta: () => import('./en/vis_cuenta').then((m) => m.vis_cuenta),
+    vis_admin: () => import('./en/vis_admin').then((m) => m.vis_admin) },
 };
 
 /** Carga SOLO los namespaces pedidos, y SOLO en el idioma pedido. */

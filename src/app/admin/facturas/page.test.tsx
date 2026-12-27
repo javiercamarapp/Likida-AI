@@ -54,7 +54,7 @@ it('las cifras del mes separan lo facturado y lo cobrado, y una cancelada no es 
     FILA(4, { monto: 700, pagadaEn: '2026-10-05T15:00:00Z' }),
   ] });
   const html = await render();
-  const kpi = (nombre: string) => html.slice(html.indexOf(`>${nombre}<`), html.indexOf(`>${nombre}<`) + 260);
+  const kpi = (nombre: string) => html.slice(html.indexOf(`>${nombre}<`), html.indexOf(`>${nombre}<`) + 620);
   expect(kpi('Cobrado en el mes')).toContain('$1,000');
   expect(kpi('Facturado en el mes')).toContain('$500');
 });

@@ -60,9 +60,9 @@ export default async function ConversacionPage({
       ) : (
         <>
           <FilaKpi columnas={3}>
-            <Kpi tono="dark" etiqueta={t('ficha_conv.mensajes')} valor={numero(conversacion.turns.length)} />
-            <Kpi etiqueta={tc('conversaciones_pagina.seg_choferes')} valor={numero(deChofer)} sub={`${tc('conversaciones_pagina.seg_bot')}: ${numero(conversacion.turns.length - deChofer)}`} />
-            <Kpi etiqueta={t('ficha_conv.ultima')} valor={fechaHoraMx(conversacion.actualizadaEn)} />
+            <Kpi icono="chat" tono="dark" etiqueta={t('ficha_conv.mensajes')} valor={numero(conversacion.turns.length)} />
+            <Kpi icono="truck" etiqueta={tc('conversaciones_pagina.seg_choferes')} valor={numero(deChofer)} sub={`${tc('conversaciones_pagina.seg_bot')}: ${numero(conversacion.turns.length - deChofer)}`} />
+            <Kpi icono="clock" etiqueta={t('ficha_conv.ultima')} valor={fechaHoraMx(conversacion.actualizadaEn)} />
           </FilaKpi>
           <Tarjeta titulo={tc('conversaciones_pagina.det_historial')} clase="mt">
             {conversacion.turns.length === 0 ? <Vacio titulo={tc('conversaciones_pagina.det_vacio')} icono="wa" /> : (

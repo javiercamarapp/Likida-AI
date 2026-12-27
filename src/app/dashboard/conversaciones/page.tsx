@@ -88,8 +88,8 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
     <>
       <EncabezadoPagina titulo={t('conv.titulo')} sub={t('conv.apoyo')} />
       <FilaKpi columnas={3}>
-        <Kpi etiqueta={t('conv.hilos')} valor={total === null ? <SinDato texto={t('conv.sindato')} /> : numero(total, idioma)} sub={total === null ? t('conv.hilos.nocuenta') : undefined} />
-        <Kpi etiqueta={t('conv.mensajes.etiqueta')} valor={errorCarga === null ? numero(mensajes, idioma) : <SinDato texto={t('conv.sindato')} />} />
+        <Kpi icono="chat" etiqueta={t('conv.hilos')} valor={total === null ? <SinDato texto={t('conv.sindato')} /> : numero(total, idioma)} sub={total === null ? t('conv.hilos.nocuenta') : undefined} />
+        <Kpi icono="mail" etiqueta={t('conv.mensajes.etiqueta')} valor={errorCarga === null ? numero(mensajes, idioma) : <SinDato texto={t('conv.sindato')} />} />
       </FilaKpi>
       {errorCarga === null ? (
         <form className="toolbar mt" action={RUTA} role="search" aria-label={t('conv.filtros')}>

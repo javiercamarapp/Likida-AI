@@ -24,7 +24,7 @@ import { leerCuadre, type CuadreAnalisis } from './agentes/liquidacion/analisis/
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { AvisoSinFlota } from './sin-flota';
-import { filasAtencion, leerDatosResumen, conSufijo, type FilaAtencion } from './resumen-datos';
+import { filasAtencion, lecturasCaidas, leerDatosResumen, conSufijo, type FilaAtencion } from './resumen-datos';
 import { leerUltimasCorridas, leerViajesEnCurso } from './inicio-cinco-lectores';
 import { fichasVisiblesInicio, proximamenteDeFicha } from './inicio-agentes-estado';
 import { leerEncendidos } from '@/lib/likida/agentes/encendido';
@@ -203,29 +203,29 @@ export async function InicioProto({
   const kpis = (
     <FilaKpi>
       {!veOperacion ? (
-        <Kpi tono="acc" etiqueta={t('ini.k.enviadas')} valor={<Cifra valor={semanaActual?.enviadas ?? null} info="resumen.desgloses_enviados" />} href={enlace(RUTA_LIQ)}
+        <Kpi tono="acc" etiqueta={t('ini.k.enviadas')} icono="mail" valor={<Cifra valor={semanaActual?.enviadas ?? null} info="resumen.desgloses_enviados" />} href={enlace(RUTA_LIQ)}
           sub={semanaActual ? t('ini.k.enviadas_sub', { n: n(semanaActual.acusadas) }) : t('ini.no_se_leyo')} />
-      ) : <Kpi tono="acc" etiqueta={t('ini.k.ruta')} valor={<Cifra valor={enRuta} info="viajes.abiertos" />} href={enlace(HREF_VIVO)}
+      ) : <Kpi tono="acc" etiqueta={t('ini.k.ruta')} icono="truck" valor={<Cifra valor={enRuta} info="viajes.abiertos" />} href={enlace(HREF_VIVO)}
         sub={enRuta === null ? t('ini.no_se_leyo') : salidas !== null ? t('ini.k.ruta_sub', { n: n(salidas) }) : t('ini.k.ruta_ahora')} />}
       {veAtencion ? (
-        <Kpi etiqueta={t('ini.k.decidir')} valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
+        <Kpi etiqueta={t('ini.k.decidir')} icono="receipt" valor={<Cifra valor={porDecidir} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
           sub={porDecidir === null ? t('ini.no_se_leyo') : semanaActual && retenidas !== null
             ? t('ini.k.decidir_sub', { enviadas: n(semanaActual.enviadas), retenidas: n(retenidas) }) : t('ini.k.decidir_solo')} />
       ) : (
-        <Kpi etiqueta={t('ini.k.revisar')} valor={<Cifra valor={porRevisar} info="resumen.por_firmar" />} href={enlace(RUTA_LIQ) ?? enlace(RUTA_LIQ_OPERACION)}
+        <Kpi etiqueta={t('ini.k.revisar')} icono="receipt" valor={<Cifra valor={porRevisar} info="resumen.por_firmar" />} href={enlace(RUTA_LIQ) ?? enlace(RUTA_LIQ_OPERACION)}
           sub={porRevisar === null ? t('ini.no_se_leyo') : t('ini.k.decidir_rev')} />
       )}
       {vePeajes ? (
-        <Kpi etiqueta={t('ini.k.casetas')} valor={<Cifra valor={sinConciliar} info="resumen.casetas_sin_conciliar" />} href={enlace(RUTA_PEAJES)}
+        <Kpi etiqueta={t('ini.k.casetas')} icono="toll" valor={<Cifra valor={sinConciliar} info="resumen.casetas_sin_conciliar" />} href={enlace(RUTA_PEAJES)}
           sub={casetas === null ? t('ini.no_se_leyo') : casetas.cruces === 0 ? t('ini.k.casetas_vacio') : montoCasetas ?? t('ini.d.periodo')} />
       ) : (
-        <Kpi etiqueta={t('ini.k.escalados')} valor={<Cifra valor={d.escalados} info="resumen.viajes_escalados" />} href={enlace(RUTA_VIAJES)}
+        <Kpi etiqueta={t('ini.k.escalados')} icono="alert" valor={<Cifra valor={d.escalados} info="resumen.viajes_escalados" />} href={enlace(RUTA_VIAJES)}
           sub={d.escalados === null ? t('ini.no_se_leyo') : t('ini.k.escalados_sub')} />
       )}
       {!veOperacion ? (
-        <Kpi etiqueta={t('ini.k.retenidas')} valor={<Cifra valor={retenidas} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
+        <Kpi etiqueta={t('ini.k.retenidas')} icono="clock" valor={<Cifra valor={retenidas} info="resumen.desgloses_atencion" />} href={enlace(RUTA_ATENCION)}
           sub={retenidas === null ? t('ini.no_se_leyo') : t('ini.k.retenidas_sub')} />
-      ) : <Kpi etiqueta={t('ini.k.cp')} valor={<Cifra valor={cpPorAtender} info="resumen.carta_porte_completas" />} href={enlace(RUTA_CP)}
+      ) : <Kpi etiqueta={t('ini.k.cp')} icono="doc" valor={<Cifra valor={cpPorAtender} info="resumen.carta_porte_completas" />} href={enlace(RUTA_CP)}
         sub={cp ? t('ini.k.cp_sub', { listas: n(cp.completas), total: n(cp.total) }) : t('ini.no_se_leyo')} />}
     </FilaKpi>
   );
@@ -251,7 +251,7 @@ export async function InicioProto({
       {veAtencion && bandeja === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.l.error')} icono="receipt" /> : (
         <Tabla
           etiqueta={t('ini.k.decidir')}
-          columnas={[{ titulo: t('ini.b.liq') }, { titulo: t('ini.t.operador') }, { titulo: t('ini.b.fecha') }, { titulo: t('ini.b.neto'), num: true }]}
+          columnas={[{ titulo: t('ini.b.liq'), movil: 'c' }, { titulo: t('ini.t.operador'), movil: 'a' }, { titulo: t('ini.b.fecha'), movil: 'd' }, { titulo: t('ini.b.neto'), num: true, movil: 'b' }]}
           vacio={{ titulo: t('ini.a.vacio'), sub: t('ini.a.vacio_sub'), icono: 'checkc' }}
           filas={porResolver.map((i) => ({
             clave: i.clave, href: enlace(RUTA_ATENCION),
@@ -265,7 +265,7 @@ export async function InicioProto({
       {viajes === null ? <Vacio titulo={t('ini.sin_dato')} sub={t('ini.t.error')} icono="truck" /> : (
         <Tabla
           etiqueta={t('ini.t.titulo')}
-          columnas={[{ titulo: t('ini.t.viaje') }, { titulo: t('ini.t.ruta') }, { titulo: t('ini.t.operador') }, { titulo: <span title={t('ini.t.avance_ayuda')}>{t('ini.t.avance')}</span>, num: true }, { titulo: t('ini.t.gps') }]}
+          columnas={[{ titulo: t('ini.t.viaje'), movil: 'c' }, { titulo: t('ini.t.ruta'), movil: 'a' }, { titulo: t('ini.t.operador') }, { titulo: <span title={t('ini.t.avance_ayuda')}>{t('ini.t.avance')}</span>, num: true, movil: 'b' }, { titulo: t('ini.t.gps'), movil: 'd' }]}
           vacio={{ titulo: t('ini.t.vacio'), sub: t('ini.t.vacio_sub'), icono: 'truck' }}
           filas={abiertos.map((v) => ({
             clave: v.id, href: enlace(RUTA_VIAJES) ? conSufijo(`${RUTA_VIAJES}?q=${encodeURIComponent(v.folio)}`, sufijo) : null,
@@ -325,7 +325,7 @@ export async function InicioProto({
     const textos: TextosMapa = {
       estilos: { claro: tr('ini.mapa.claro'), mapa: tr('ini.mapa.mapa'), oscuro: tr('ini.mapa.oscuro'), satelite: tr('ini.mapa.satelite') },
       grupoEstilos: tr('ini.mapa.grupo_estilos'), grupoControles: tr('ini.mapa.grupo_controles'),
-      acercar: tr('ini.mapa.acercar'), alejar: tr('ini.mapa.alejar'), norte: tr('ini.mapa.norte'), sinFondo: tr('ini.mapa.sin_fondo'),
+      acercar: tr('ini.mapa.acercar'), alejar: tr('ini.mapa.alejar'), norte: tr('ini.mapa.norte'), sinFondo: tr('ini.mapa.sin_fondo'), sinMapa: tr('ini.mapa.sin_mapa'),
     };
     const pie = tr('ini.mapa.pie', { n: n(mapa.camiones.length), total: n(mapa.conUnidad), horas: HORAS_POSICION_VIGENTE });
     mapaCard = (
@@ -357,11 +357,21 @@ export async function InicioProto({
   for (const x of tareas) pendientes.push({ id: x.id, icono: 'clock', titulo: x.titulo, sub: x.sub, href: null });
   // «Por revisar» es el estatus que dejó el agente; con decisiones pendientes ya contadas arriba, dos números de lo mismo solo confunden.
   for (const f of filasAtencion(d, principales, sufijo, 0, { puede, fallidos }, tr)) if (!f.sinPendiente && !(f.id === 'por-revisar' && porDecidir)) pendientes.push({ id: f.id, icono: ICONO_FILA[f.severidad], titulo: f.titulo, sub: f.detalle, href: f.href });
+  // Una lectura caída no es un cero: se nombra, y mientras exista la tarjeta no afirma «Nada pendiente».
+  const caidas = lecturasCaidas([
+    { rotulo: t('ini.k.decidir'), aplica: veAtencion, valor: porDecidir },
+    { rotulo: t('ini.k.revisar'), aplica: !veAtencion, valor: porRevisar },
+    { rotulo: t('ini.k.casetas'), aplica: vePeajes, valor: sinConciliar },
+    { rotulo: t('ini.k.cp'), aplica: puede(RUTA_CP), valor: cpPorAtender },
+    { rotulo: t('ini.g.titulo'), aplica: veOperacion && mapa !== null, valor: sinSenal },
+    { rotulo: t('ini.k.escalados'), aplica: true, valor: d.escalados },
+  ]);
   const atencion = (
-    <Tarjeta titulo={t('ini.a.titulo')} accion={pendientes.length ? <Insignia tono="alerta">{t(pendientes.length === 1 ? 'ini.a.n.uno' : 'ini.a.n.otros', { n: n(pendientes.length) })}</Insignia> : null}>
-      {pendientes.length === 0 ? <Vacio titulo={t('ini.a.vacio')} sub={t('ini.a.vacio_sub')} icono="checkc" /> : (
+    <Tarjeta clase="ini-atencion" titulo={t('ini.a.titulo')} accion={pendientes.length ? <Insignia tono="alerta">{t(pendientes.length === 1 ? 'ini.a.n.uno' : 'ini.a.n.otros', { n: n(pendientes.length) })}</Insignia> : null}>
+      {pendientes.length === 0 && caidas.length === 0 ? <Vacio titulo={t('ini.a.vacio')} sub={t('ini.a.vacio_sub')} icono="checkc" /> : (
         <Lista etiqueta={t('ini.a.lista')}>
           {pendientes.map((f) => <FilaLista key={f.id} href={f.href} icono={f.icono} titulo={f.titulo} sub={f.sub} chevron={Boolean(f.href)} />)}
+          {caidas.length > 0 ? <FilaLista icono="alert" titulo={t('ini.a.caidas')} sub={t('ini.a.caidas_sub', { cuales: caidas.join(', ') })} href={null} /> : null}
         </Lista>
       )}
     </Tarjeta>
@@ -396,7 +406,7 @@ export async function InicioProto({
       {avisoFiscalPospuesto ? (
         <div className="mb"><Tarjeta variante="soft"><b>{t('ini.f.titulo')}</b> <span className="muted">{t('ini.f.texto')}</span>{puede('/dashboard/onboarding') ? <> <BotonEnlace href={conSufijo('/dashboard/onboarding', sufijo)} tam="sm">{t('ini.f.boton')}</BotonEnlace></> : null}</Tarjeta></div>
       ) : null}
-      <Rejilla cols="g21">
+      <Rejilla cols="g21" clase="ini-orden">
         <Pila>
           {kpis}
           {enVivo}

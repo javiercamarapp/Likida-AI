@@ -57,6 +57,7 @@ import { traerTodo, traerPorIds, conteo } from '../pg';
 import { logger } from '@/lib/logger';
 import { enLotes } from '../lotes';
 import { round2 } from '@/lib/formato';
+import { avisoRmf918 } from '../normas/consulta';
 import { toCsv } from '../export';
 import { leerArchivoUniversal, ArchivoNoSoportado, ArchivoDemasiadoGrande } from './archivo';
 import { MARCA_TEXTO_SOSPECHOSO } from './ocr';
@@ -1827,14 +1828,27 @@ export async function detalleDesglose(tenantId: string, desgloseId: string, limi
  * la ficha verificada `normas/rmf-2026-9.1.8.yaml`. La bitácora NUNCA afirma
  * que el estímulo proceda: dice qué produce este documento y qué corre por
  * cuenta del contribuyente.
+ *
+ * La RMF es ANUAL: los renglones que se apoyan en ella llevan el aviso de vencida cuando el ejercicio del desglose ya no lo rige
+ * (`avisoRmf918`, el mismo del PDF). Un desglose a caballo entre dos años usa el más nuevo: ahí hay cruces que la regla no cubre.
  */
-export const LEYENDAS_BITACORA_RMF_918: readonly string[] = [
-  'Bitácora de cruces conciliados contra el desglose del proveedor de peaje — el documento de la fracción II de la regla 9.1.8 de la RMF 2026: viaje (origen y destino), caseta y monto que coinciden con el desglose del sistema electrónico de pago.',
-  'Solo entran las líneas que cuadraron; las discrepancias, las líneas sin contraparte y las que quedan «por verificar» (GPS que no coincide, TAG de otra unidad, comprobante de baja confianza sin verificación independiente) NO forman parte de esta bitácora.',
-  'Este documento NO afirma que el estímulo del 50% de peaje (LIF del ejercicio, art. 20, ap. A, fr. V) proceda. Corren por cuenta del contribuyente: el aviso de marzo con inventario vehicular por buzón tributario (fr. I), pagar con TAG o sistema electrónico y conservar los estados de cuenta (fr. III), la dedicación exclusiva al autotransporte, el uso de la Red Nacional de Autopistas de Cuota, ingresos anuales menores a 300 millones de pesos en 2026 o a 250 millones en 2027 y no ser parte relacionada (LISR 179).',
-  'La base del acreditamiento es el importe pagado SIN IVA con factor 0.5 (fr. IV). Esta bitácora lista el monto conciliado del desglose; NO calcula el estímulo — eso decídelo con tu contador.',
-  'La columna posiciones_gps_dia es evidencia OPERATIVA adicional (cuántas posiciones GPS registró la unidad del viaje el día del cruce), no un requisito de la regla. «sin datos» significa GPS sin conectar o dato faltante — no invalida el cruce conciliado.',
-];
+export function leyendasBitacora918(ejercicio: number | null): readonly string[] {
+  const aviso = avisoRmf918(ejercicio);
+  return [
+    'Bitácora de cruces conciliados contra el desglose del proveedor de peaje — el documento de la fracción II de la regla 9.1.8 de la RMF 2026: viaje (origen y destino), caseta y monto que coinciden con el desglose del sistema electrónico de pago.' + aviso,
+    'Solo entran las líneas que cuadraron; las discrepancias, las líneas sin contraparte y las que quedan «por verificar» (GPS que no coincide, TAG de otra unidad, comprobante de baja confianza sin verificación independiente) NO forman parte de esta bitácora.',
+    'Este documento NO afirma que el estímulo del 50% de peaje (LIF del ejercicio, art. 20, ap. A, fr. V) proceda. Corren por cuenta del contribuyente: el aviso de marzo con inventario vehicular por buzón tributario (fr. I), pagar con TAG o sistema electrónico y conservar los estados de cuenta (fr. III), la dedicación exclusiva al autotransporte, el uso de la Red Nacional de Autopistas de Cuota, ingresos anuales menores a 300 millones de pesos en 2026 o a 250 millones en 2027 y no ser parte relacionada (LISR 179).',
+    'La base del acreditamiento es el importe pagado SIN IVA con factor 0.5 (fr. IV). Esta bitácora lista el monto conciliado del desglose; NO calcula el estímulo — eso decídelo con tu contador.' + aviso,
+    'La columna posiciones_gps_dia es evidencia OPERATIVA adicional (cuántas posiciones GPS registró la unidad del viaje el día del cruce), no un requisito de la regla. «sin datos» significa GPS sin conectar o dato faltante — no invalida el cruce conciliado.',
+  ];
+}
+
+/** El ejercicio que cubre la bitácora: el año más nuevo entre el cierre del periodo y sus cruces; `null` si nada trae fecha legible. */
+export function ejercicioDeBitacora(periodoHasta: string | null, lineas: ReadonlyArray<{ fecha: string | null }>): number | null {
+  const anios = [periodoHasta, ...lineas.map((l) => l.fecha)]
+    .map((f) => Number(/^(\d{4})-\d{2}/.exec(f ?? '')?.[1] ?? NaN)).filter(Number.isFinite);
+  return anios.length > 0 ? anios.reduce((a, b) => Math.max(a, b)) : null;
+}
 
 export interface FilaBitacora {
   viajeFolio: string;
@@ -1977,7 +1991,7 @@ export async function bitacoraRmf918(tenantId: string, desgloseId: string): Prom
     periodoDesde: (desglose.periodo_desde as string | null) ?? null,
     periodoHasta: (desglose.periodo_hasta as string | null) ?? null,
     filas: filasBitacora(lineas, viajePorId, posicionesPorUnidadDia),
-    leyendas: LEYENDAS_BITACORA_RMF_918,
+    leyendas: leyendasBitacora918(ejercicioDeBitacora(desglose.periodo_hasta as string | null, lineas)),
   };
 }
 

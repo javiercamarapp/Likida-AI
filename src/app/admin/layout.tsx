@@ -62,7 +62,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   // Idioma de la interfaz (i18n P0): cookie > preferencia del usuario > es. Solo viajan al navegador los namespaces de /admin que usan
   // componentes de cliente (`useT`); los de servidor leen el suyo con `getT` y no mandan nada.
-  const idiomaDatos = await datosParaProveedor(['shell', 'avisos', 'errores', 'graficas', 'admin_inicio', 'admin_agentes', 'admin_sistema', 'admin_dinero', 'admin_flotas', 'admin_backoffice', 'admin_resto', 'onboarding', 'ui_comun', 'resto', 'proto', 'admin_bo']);
+  const idiomaDatos = await datosParaProveedor(['shell', 'avisos', 'errores', 'graficas', 'admin_inicio', 'admin_agentes', 'admin_sistema', 'admin_dinero', 'admin_flotas', 'admin_backoffice', 'admin_resto', 'onboarding', 'ui_comun', 'vis_admin', 'resto', 'proto', 'admin_bo']);
 
   // El marco del prototipo: menú armado desde `rutas.ts`, con el conteo vivo de la Bandeja; las flotas entran al buscador (Ctrl K).
   const contadores: Record<string, number | null> = Object.fromEntries(

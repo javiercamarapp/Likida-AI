@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { hoyMx } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
-import { EncabezadoPagina, Rejilla } from '@/app/ui-proto/piezas';
+import { EncabezadoPagina, FilaKpi, Rejilla } from '@/app/ui-proto/piezas';
 import { csvBo, Descarga, PestanasBo } from '../bo/piezas-bo';
 import {
   BloqueActivacion, BloqueAlertasAdquisicion, BloqueCampanas, BloqueCifrasCrecimiento, BloqueCostoLead, BloqueEmbudoAdquisicion, filasEmbudo, fraseAdquisicion,
@@ -30,17 +30,31 @@ export default async function CrecimientoPage() {
       />
       <PestanasBo grupo="reportes" activa="/admin/crecimiento" t={tb} />
       <Suspense fallback={null}><BloqueAlertasAdquisicion /></Suspense>
-      <Suspense fallback={null}><BloqueCifrasCrecimiento /></Suspense>
+      <Suspense fallback={<EsperaCifras />}><BloqueCifrasCrecimiento /></Suspense>
       <Rejilla cols="g2" clase="mt">
-        <Suspense fallback={null}><BloqueEmbudoAdquisicion /></Suspense>
-        <Suspense fallback={null}><BloqueActivacion /></Suspense>
+        <Suspense fallback={<EsperaTarjeta />}><BloqueEmbudoAdquisicion /></Suspense>
+        <Suspense fallback={<EsperaTarjeta />}><BloqueActivacion /></Suspense>
       </Rejilla>
       <Rejilla cols="g2" clase="mt">
-        <Suspense fallback={null}><BloqueCostoLead /></Suspense>
-        <Suspense fallback={null}><BloqueCampanas /></Suspense>
+        <Suspense fallback={<EsperaTarjeta />}><BloqueCostoLead /></Suspense>
+        <Suspense fallback={<EsperaTarjeta />}><BloqueCampanas /></Suspense>
       </Rejilla>
     </>
   );
+}
+
+/** Mientras llega cada bloque se guarda su lugar, para que la página no brinque. Mismas piezas grises de las pantallas de carga. */
+function EsperaCifras() {
+  return (
+    <div aria-hidden="true">
+      <FilaKpi columnas={3}>
+        {[0, 1, 2].map((n) => <div key={n} className="kpi"><span className="kpi-l"><i className="sk-esq" data-a="m" /></span><b className="kpi-v"><i className="sk-esq" data-a="s" /></b><span className="kpi-s"><i className="sk-esq" data-a="l" /></span></div>)}
+      </FilaKpi>
+    </div>
+  );
+}
+function EsperaTarjeta() {
+  return <div className="card" aria-hidden="true"><div className="card-h"><h3><i className="sk-esq" data-a="m" /></h3></div><div className="card-b"><i className="sk-esq-bloque" data-alto="l" /></div></div>;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

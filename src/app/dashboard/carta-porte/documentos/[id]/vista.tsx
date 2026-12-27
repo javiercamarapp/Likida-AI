@@ -99,10 +99,10 @@ export function fraseEnvio(e: EnvioVista | null, tr: Tr = trEs): string {
 }
 
 function Confianza({ c, tr = trEs }: { c: number | null; tr?: Tr }) {
-  if (c === null) return <span className="text-[11px] text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.sinDato')}</span>;
+  if (c === null) return <span className="text-[12px] text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.sinDato')}</span>;
   const pct = Math.round(c * 100);
   const fg = c >= 0.9 ? 'text-[var(--ok)]' : c >= 0.8 ? 'text-[var(--warn)]' : 'text-[var(--bad)]';
-  return <span className={cx('text-[11px] font-medium cifra-mono', fg)} title={tr('cartaPorte.documentos.id.vista.queTanSeguroEsta')}>{pct} %</span>;
+  return <span className={cx('text-[12px] font-medium cifra-mono', fg)} title={tr('cartaPorte.documentos.id.vista.queTanSeguroEsta')}>{pct} %</span>;
 }
 
 function Campo({ f, editable, tr = trEs }: { f: FilaCampo; editable: boolean; tr?: Tr }) {
@@ -113,26 +113,26 @@ function Campo({ f, editable, tr = trEs }: { f: FilaCampo; editable: boolean; tr
   return (
     <div className="space-y-1" data-marca={marca.inferido ? 'inferido' : marca.bajaConfianza ? 'poco-seguro' : undefined}>
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-[11px] font-medium">{f.rotulo}{f.critico && <abbr title={tr('cartaPorte.documentos.id.vista.datoCriticoSiFalta')} className="no-underline"> *</abbr>}</label>
+        <label htmlFor={id} className="text-[12px] font-medium">{f.rotulo}{f.critico && <abbr title={tr('cartaPorte.documentos.id.vista.datoCriticoSiFalta')} className="no-underline"> *</abbr>}</label>
         <span className="flex items-center gap-1.5">
           {marca.inferido && <Chip tono="warn" tamano="estado">{tr('cartaPorte.documentos.id.vista.inferido')}</Chip>}
           {!marca.inferido && marca.bajaConfianza && <Chip tono="warn" tamano="estado">{tr('cartaPorte.documentos.id.vista.pocoSeguro')}</Chip>}
-          {f.origen && <span className="text-[11px] text-[var(--faint)]">{ROTULO_ORIGEN[f.origen]}</span>}
+          {f.origen && <span className="text-[12px] text-[var(--faint)]">{ROTULO_ORIGEN[f.origen]}</span>}
           <Confianza tr={tr} c={f.confianza} />
         </span>
       </div>
       <input id={id} name={f.nombre} defaultValue={f.valor} readOnly={!editable} autoComplete="off" spellCheck={false}
         className={cx('inp', borde)} aria-invalid={f.bloqueado || undefined} />
-      {f.evidencia && <p className="text-[11px] truncate text-[var(--faint)]" title={f.evidencia}>{tr('cartaPorte.documentos.id.vista.evidencia', { evidencia: f.evidencia })}</p>}
-      {marca.avisos.map((a) => <p key={a} className="text-[11px] text-[var(--warn)]">{a}</p>)}
-      {f.notas.map((n) => <p key={n} className="text-[11px] text-[var(--muted)]">{n}</p>)}
+      {f.evidencia && <p className="text-[12px] truncate text-[var(--faint)]" title={f.evidencia}>{tr('cartaPorte.documentos.id.vista.evidencia', { evidencia: f.evidencia })}</p>}
+      {marca.avisos.map((a) => <p key={a} className="text-[12px] text-[var(--warn)]">{a}</p>)}
+      {f.notas.map((n) => <p key={n} className="text-[12px] text-[var(--muted)]">{n}</p>)}
       {f.hallazgos.map((h) => (
-        <p key={`${h.codigo}-${h.mensaje}`} className={cx('text-[11px] flex items-start gap-1', color(h.severidad))}>
+        <p key={`${h.codigo}-${h.mensaje}`} className={cx('text-[12px] flex items-start gap-1', color(h.severidad))}>
           <TriangleAlert width={11} height={11} strokeWidth={1.75} className="mt-0.5 shrink-0" />{h.origen && <strong className="font-medium">{ROTULO_ORIGEN_HALLAZGO[h.origen]}:</strong>} {h.mensaje}
         </p>
       ))}
       {editable && f.porConfirmar && (
-        <label className="text-[11px] inline-flex items-center gap-1.5 cursor-pointer">
+        <label className="text-[12px] inline-flex items-center gap-1.5 cursor-pointer">
           <input type="checkbox" name={f.nombreConfirmar} defaultChecked={false} />
           {tr('cartaPorte.documentos.id.vista.yaLoReviseContra')}
         </label>
@@ -191,7 +191,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
           {tr('cartaPorte.documentos.id.vista.recibido', { v: ROTULO_FORMATO[doc.formato] ?? doc.formato, v2: ROTULO_CANAL[doc.canal] ?? doc.canal, v3: pesoArchivo(doc.bytes), v4: fechaHoraMx(doc.createdAt), v5: doc.remitente ? ` · de ${doc.remitente}` : '', v6: doc.asunto ? ` · «${doc.asunto}»` : '' })}
         </p>
         {meta && lecturaInterna && (
-          <p className="text-[11px] text-[var(--faint)]">
+          <p className="text-[12px] text-[var(--faint)]">
             {tr('cartaPorte.documentos.id.vista.lecturaDosPuntos')} {meta.origen === 'xml' ? tr('cartaPorte.documentos.id.vista.directaDelXmlSin') : meta.origen === 'perfil' ? tr('cartaPorte.documentos.id.vista.conElPerfilDel') : meta.origen === 'perfil+llm' ? tr('cartaPorte.documentos.id.vista.perfilDelClienteModelo') : tr('cartaPorte.documentos.id.vista.modeloNivel', { nivel: meta.nivel })}
             {lecturaInterna.modelo ? ` (${lecturaInterna.modelo})` : ''} · {usd4(lecturaInterna.costoUsd)}
             {meta.escalamientos.length > 0 ? ' ' + tr('cartaPorte.documentos.id.vista.seReleyoConUn', { v: numero(meta.escalamientos.length), v2: meta.escalamientos.length === 1 ? tr('cartaPorte.documentos.id.vista.vez') : tr('cartaPorte.documentos.id.vista.veces') }) : ''}
@@ -340,7 +340,7 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                   <div className="flex flex-wrap items-center gap-2">
                     <BotonEnvio variante="secundario" intencion="guardar" etiqueta={tr('cartaPorte.documentos.id.vista.guardarCambios')} pendiente="Guardando…" />
                     <BotonEnvio intencion="aprobar" etiqueta={tr('cartaPorte.documentos.id.vista.aprobar')} pendiente="Aprobando…" icono={<Check width={14} height={14} strokeWidth={1.75} />} />
-                    <span className="text-[11px] text-[var(--faint)]">{perfilRestringido ? tr('cartaPorte.documentos.id.vista.aprobarGuardaLoQue') : tr('cartaPorte.documentos.id.vista.aprobarGuardaLoQue2')}</span>
+                    <span className="text-[12px] text-[var(--faint)]">{perfilRestringido ? tr('cartaPorte.documentos.id.vista.aprobarGuardaLoQue') : tr('cartaPorte.documentos.id.vista.aprobarGuardaLoQue2')}</span>
                   </div>
                   <div className="flex flex-wrap items-end gap-2">
                     <div className="grow min-w-[220px]">
@@ -411,13 +411,13 @@ export function VistaRevision({ doc, revision, original, operadores, eventos, ac
                             <div>
                               <label htmlFor="referenciaTms" className={ETIQUETA}>{tr('cartaPorte.documentos.id.vista.referenciaQueTeDio')}</label>
                               <input id="referenciaTms" name="referenciaTms" maxLength={200} autoComplete="off" spellCheck={false} className="inp" />
-                              <p className="text-[11px] mt-0.5 text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.conEllaLikidaReconoce')}</p>
+                              <p className="text-[12px] mt-0.5 text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.conEllaLikidaReconoce')}</p>
                             </div>
                             <BotonEnvio variante="secundario" intencion="subido_a_mano" etiqueta={tr('cartaPorte.documentos.id.vista.yaLaSubiA')} pendiente="Marcando…" icono={<Check width={14} height={14} strokeWidth={1.75} />} />
                           </>
                         )}
                       </div>
-                      <p className="text-[11px] text-[var(--faint)]">
+                      <p className="text-[12px] text-[var(--faint)]">
                         {envio?.estado === 'subido_a_mano'
                           ? tr('cartaPorte.documentos.id.vista.marcadaComoSubidaA')
                           : tr('cartaPorte.documentos.id.vista.descargaLaPlantillaSubela')}
@@ -469,7 +469,7 @@ function BannerCatalogo({ catalogo, tr = trEs }: { catalogo: CatalogoBanner; tr?
       <p className="text-[12px] font-medium flex items-center gap-1.5">
         <BookOpen className="text-[var(--muted)]" width={14} height={14} strokeWidth={1.75} />{tr('cartaPorte.documentos.id.vista.guardarEstosDatosEn')} {catalogo.cliente}?
       </p>
-      <p className="text-[11px] text-[var(--muted)]">
+      <p className="text-[12px] text-[var(--muted)]">
         {tr('cartaPorte.documentos.id.vista.losEscribisteTuEn')}
       </p>
       <ul className="space-y-2">
@@ -506,12 +506,12 @@ function TextoOriginal({ texto, revision, tr = trEs }: { texto: string; revision
   const { lineas, recortado } = lineasDelOriginal(texto, revision);
   return (
     <>
-      <pre className="text-[11px] whitespace-pre-wrap break-words cifra-mono">
+      <pre className="text-[12px] whitespace-pre-wrap break-words cifra-mono">
         {lineas.map((l, i) => (l.resaltada
           ? <mark key={i} data-linea-resaltada className="block bg-[var(--canvas)] text-inherit">{l.texto}{'\n'}</mark>
           : <span key={i}>{l.texto}{'\n'}</span>))}
       </pre>
-      {recortado && <p className="text-[11px] text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.seMuestraSoloEl')}</p>}
+      {recortado && <p className="text-[12px] text-[var(--faint)]">{tr('cartaPorte.documentos.id.vista.seMuestraSoloEl')}</p>}
     </>
   );
 }

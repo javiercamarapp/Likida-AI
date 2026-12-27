@@ -377,7 +377,9 @@ import { join, relative } from 'node:path';
 // nombre del programa → cliente y los accesos del cron. Todo por `acotada` y con `tenant_id`.
 // Correcciones de seguridad (24-dic-2026, migs. 1048-1065): +11 archivos (377 -> 388): revocación completa de accesos y lista de invitaciones (`auth/`), respuestas de campaña por
 // confirmar (`correo/`), número por confirmar (`telefono_pendiente.ts`), consolidados en espera, reconsulta y confirmación del SAT (`intake/`, `sat_descarga/`). Todo por `acotada`.
-const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 388;
+// 27-dic-2026: 388 → 341, medido. El rediseño sumó `Array.from(` de gráficas y el conteo los tomaba por consultas; `ACCESO_DIRECTO` ya excluye los
+// `Array`/`Buffer` del lenguaje. No es holgura: baja al número real, sin ninguna consulta nueva.
+const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 341;
 // Agente 4 (Vigía), T-A4-06: +1 archivo (288 → 289), `vigia/programa/repo.ts`: el acceso a datos del programa de despacho (0795: carga, filas, cambios). Es su propio
 // `repo.ts` por frente pero la frontera de este guardia solo exime el de la raíz; todo pasa por `acotada`/`traerTodo` con `tenant_id`. Funcionalidad nueva. Un techo de integración es la SUMA de los tramos.
 // WS1 «perfil de tenant» (0770): +1 archivo y +1 llamada (288 → 289 y 1,916 → 1,917). El módulo nuevo es `lib/auth/perfil_tenant.ts`: la lectura de
@@ -835,7 +837,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 388;
 // (turnos de cola, conflictos de XML, procedencia del CFDI, topes atómicos). Por `acotada` y con `tenant_id`, o por RPC de service_role que lo recibe. No es código migrado.
 // 24-dic-2026: +1 (2877 → 2878). El freno del correo automático lee los rebotes y las quejas de los últimos 14 días en `agentes/enviador.ts` (ya contaba), por `acotada`,
 // con orden y límite. `cola_aprobacion` es de Likida, no de una flota. Funcionalidad nueva, no código migrado.
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_878;
+// 27-dic-2026: 2,878 → 2,754, medido. El rediseño sumó `Array.from(` de gráficas y el conteo los tomaba por consultas; `ACCESO_DIRECTO` ya excluye los
+// `Array`/`Buffer` del lenguaje. No es holgura: baja al número real, sin ninguna consulta nueva.
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_754;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.
@@ -967,8 +971,12 @@ function fuentesDeProduccion(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
+/** `.from(` y `.rpc(` de un cliente de datos. `Array.from(`, `Uint8Array.from(` y `Buffer.from(` son del lenguaje y NO tocan la base: contarlos subía el
+ *  techo por dibujar una gráfica y dejaba holgura para una consulta de verdad (27-dic-2026). */
+const ACCESO_DIRECTO = /(?<!\b(?:\w*Array|Buffer))\.(from|rpc)\(/g;
+
 function tieneAccesoDirecto(ruta: string): boolean {
-  return /\.(from|rpc)\(/.test(readFileSync(ruta, 'utf8'));
+  return llamadasDirectas(ruta) > 0;
 }
 
 /** Cuántas llamadas `.from(`/`.rpc(` trae un archivo — la UNIDAD que de
@@ -976,7 +984,7 @@ function tieneAccesoDirecto(ruta: string): boolean {
  *  lo hacen (ver AUDITORÍA 28 arriba). */
 function llamadasDirectas(ruta: string): number {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta sale de fuentesDeProduccion()/readdirSync sobre RAIZ_SRC, un directorio fijo del repo; ninguna entrada de usuario.
-  return (readFileSync(ruta, 'utf8').match(/\.(from|rpc)\(/g) ?? []).length;
+  return (readFileSync(ruta, 'utf8').match(ACCESO_DIRECTO) ?? []).length;
 }
 
 describe('la frontera de datos (repo.ts/pg.ts) — el número medido no puede subir en silencio', () => {

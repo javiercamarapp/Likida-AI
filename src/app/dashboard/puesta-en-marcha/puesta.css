@@ -1,16 +1,13 @@
-/* Puesta en marcha: barra de avance «N de M» y las tarjetas de paso completas en UNA columna de 780 px. El paso que le toca a la persona
+/* Puesta en marcha: bienvenida con la escena y el recorrido «N de M» y las tarjetas de paso completas en UNA columna de 780 px. El paso que le toca a la persona
    lleva borde de tinta; el color queda para los estados. */
 .rv-pem { display: flex; flex-direction: column; gap: 12px; max-width: 780px; color: var(--ink); }
 .rv-pem--listo { margin-top: var(--gap); }
 .rv-pem__cuerpo { display: flex; flex-direction: column; gap: 12px; }
-.rv-pem__avance { display: flex; align-items: center; gap: 12px; }
-.rv-pem__avance > div { display: flex; align-items: baseline; gap: 8px; }
-.rv-pem__avance-num { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.rv-pem__avance-txt { font-size: 13px; color: var(--muted); }
-.rv-pem__barra { flex: none; width: 160px; height: 6px; appearance: none; border: 0; border-radius: 999px; background: var(--line); overflow: hidden; }
-.rv-pem__barra::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
-.rv-pem__barra::-webkit-progress-value { background: var(--ink); border-radius: 999px; }
-.rv-pem__barra::-moz-progress-bar { background: var(--ink); border-radius: 999px; }
+.rv-pem__avance { display: grid; gap: 18px; padding: 18px; }
+.rv-pem__portada { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); align-items: center; gap: 20px; }
+.rv-pem__avance-num { font-size: 26px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rv-pem__avance-txt { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.rv-pem__sigue { margin-top: 10px; font-size: 14px; font-weight: 650; color: var(--ink); }
 .rv-pem__pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .rv-pem__paso { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
 .rv-pem__tarjeta[data-activo] .rv-pem__paso { border-color: var(--ink); }
@@ -57,10 +54,11 @@
 .rv-pem__listo-evidencia { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .rv-pem__listo-enlace { justify-self: end; font-size: 14px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
+  .rv-pem__portada { grid-template-columns: minmax(0, 1fr); }
+  .rv-pem__portada .vz-escena { order: -1; aspect-ratio: 2 / 1; }
   .rv-pem__paso-cab { grid-template-columns: minmax(0, 1fr); }
   .rv-pem__paso-estado { grid-column: 1; grid-row: auto; justify-content: flex-start; }
   .rv-pem__sub-item { flex-direction: column; gap: 6px; }
   .rv-pem__listo-fila { grid-template-columns: 92px minmax(0, 1fr); }
   .rv-pem__listo-enlace { grid-column: 2; justify-self: start; }
 }
-@media (prefers-reduced-motion: no-preference) { .rv-pem__barra::-webkit-progress-value { transition: width 300ms cubic-bezier(.22, 1, .36, 1); } }

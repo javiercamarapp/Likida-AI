@@ -476,6 +476,7 @@ export default async function Detalle({
   return (
     <DetalleLiquidacion
       tr={tr}
+      vis={await getT('vis_operacion')}
       d={d}
       sufijo={sufijo}
       volverA={puedeVerArea(rol, 'operacion') ? 'viajes' : 'contador'}

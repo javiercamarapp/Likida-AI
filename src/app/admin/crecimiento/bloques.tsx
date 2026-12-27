@@ -147,9 +147,9 @@ export async function BloqueCifrasCrecimiento() {
   const cifra = (v: number | null | undefined) => <CifraBo valor={v} sinDato={tb('comun.sin_dato')} />;
   return (
     <FilaKpi columnas={3}>
-      <Kpi tono="dark" etiqueta={ta('a1r4.cr_prospectos')} valor={cifra(prospectos?.total)} href="/admin/mapa-prospectos" />
-      <Kpi etiqueta={ta('a1r4.cr_flotas_alta')} valor={cifra(embudo?.altas)} sub={embudo ? ta('a1r4.cr_de_pago', { n: numero(embudo.dePago) }) : undefined} />
-      <Kpi etiqueta={ta('crecimiento_bloques.viajes_procesados')} valor={cifra(r?.viajesProcesados)} />
+      <Kpi icono="target" tono="dark" etiqueta={ta('a1r4.cr_prospectos')} valor={cifra(prospectos?.total)} href="/admin/mapa-prospectos" />
+      <Kpi icono="building" etiqueta={ta('a1r4.cr_flotas_alta')} valor={cifra(embudo?.altas)} sub={embudo ? ta('a1r4.cr_de_pago', { n: numero(embudo.dePago) }) : undefined} />
+      <Kpi icono="route" etiqueta={ta('crecimiento_bloques.viajes_procesados')} valor={cifra(r?.viajesProcesados)} />
     </FilaKpi>
   );
 }

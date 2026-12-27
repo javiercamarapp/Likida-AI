@@ -9,7 +9,7 @@
 .qa-barra::-webkit-progress-bar{background:var(--bg2)} .qa-barra::-webkit-progress-value{background:var(--ink)} .qa-barra::-moz-progress-bar{background:var(--ink)}
 .qa-gran b{font-size:28px;letter-spacing:-.03em;color:var(--ink)}
 .qa-texto .kpi-v{font-size:18px;overflow-wrap:anywhere}
-.qa-chat .msg{white-space:pre-wrap;overflow-wrap:anywhere} .qa-chat .msg b{display:block;font-size:11.5px;opacity:.75}
+.qa-chat .msg{white-space:pre-wrap;overflow-wrap:anywhere} .qa-chat .msg b{display:block;font-size:12px;opacity:.75}
 .qa-plegado>summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;list-style:none;white-space:normal;overflow-wrap:anywhere}
 .qa-plegado>summary::-webkit-details-marker{display:none}
 .qa-plegado>summary .ic{flex:none;color:var(--muted)} .qa-plegado[open]>summary .ic{transform:rotate(180deg)}

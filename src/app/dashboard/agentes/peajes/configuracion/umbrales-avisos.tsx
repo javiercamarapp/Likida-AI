@@ -30,7 +30,7 @@ export interface UmbralesAvisosVista {
 function Numero({ nombre, etiqueta, valor, min, max, paso, ancho }: { nombre: string; etiqueta: string; valor: number; min: number; max: number; paso?: number; ancho?: string }) {
   return (
     <label className="block">
-      <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{etiqueta}</span>
+      <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{etiqueta}</span>
       <input type="number" name={nombre} defaultValue={valor} min={min} max={max} step={paso ?? 1} required
         className={`${ancho ?? 'w-[110px]'} mt-0.5 inp`} />
     </label>
@@ -43,13 +43,13 @@ function Interruptor({ nombre, etiqueta, activo, nota, deshabilitado }: { nombre
       <input type="checkbox" name={nombre} value="1" defaultChecked={activo} disabled={deshabilitado} className="mt-0.5" />
       <span>
         <span className="font-medium">{etiqueta}</span>
-        {nota && <span className="block text-[11px] rv-pj-c-faint">{nota}</span>}
+        {nota && <span className="block text-[12px] rv-pj-c-faint">{nota}</span>}
       </span>
     </label>
   );
 }
 
-const SUBTITULO = 'text-[11px] font-semibold uppercase tracking-wide mb-2';
+const SUBTITULO = 'text-[12px] font-semibold uppercase tracking-wide mb-2';
 
 /**
  * UMBRALES Y AVISOS: lo que la flota decide sobre los cruces atípicos, el plazo de reclamo y a quién se avisa.
@@ -62,7 +62,7 @@ export function SeccionUmbralesAvisos({ datos, tr = TR_ES }: { datos: UmbralesAv
   return (
     <div id="umbrales-avisos">
     <Tarjeta titulo={tx('rest.umbrales_y_avisos')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.que_patrones_inusuales_se_senalan_cuanto'), { b: (c) => <b>{c}</b> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.que_patrones_inusuales_se_senalan_cuanto'), { b: (c) => <b>{c}</b> })}</p>
 
       {config === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_la_configuracion_6')}</p>
@@ -98,11 +98,11 @@ export function SeccionUmbralesAvisos({ datos, tr = TR_ES }: { datos: UmbralesAv
           <form action={acciones.guardarAvisos} className="space-y-3" id="plazo-avisos">
             {/* sin-info: rótulo de un bloque dentro de la tarjeta */}
             <h3 className={`${SUBTITULO} rv-pj-c-muted`}>{tx('rest.plazo_de_reclamo_y_recordatorios')}</h3>
-            <p className="text-[11px] rv-pj-c-faint">{ricoT(tx('rest.el_proveedor_da_un_plazo_para'), { b: (c) => <b>{c}</b> })}</p>
-            <p role="note" className="text-[11px] rv-pj-c-faint">{tx('rest.los_avisos_salen_por_whatsapp_al', { plazoMesesDefault: PLAZO_MESES_DEFAULT })}</p>
+            <p className="text-[12px] rv-pj-c-faint">{ricoT(tx('rest.el_proveedor_da_un_plazo_para'), { b: (c) => <b>{c}</b> })}</p>
+            <p role="note" className="text-[12px] rv-pj-c-faint">{tx('rest.los_avisos_salen_por_whatsapp_al', { plazoMesesDefault: PLAZO_MESES_DEFAULT })}</p>
             <div className="flex items-end gap-3 flex-wrap">
               <Numero nombre="plazo_meses" etiqueta={tx('rest.plazo_meses')} valor={config.avisos.plazo.meses} min={PLAZO_MESES_MIN} max={PLAZO_MESES_MAX} />
-              <label className="block">{ricoT(tx('rest.e0_avisar_cuantos_dias_antes_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="aviso_dias" defaultValue={config.avisos.plazo.avisoDias.join(', ')} required maxLength={40} placeholder="30, 7"
+              <label className="block">{ricoT(tx('rest.e0_avisar_cuantos_dias_antes_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="aviso_dias" defaultValue={config.avisos.plazo.avisoDias.join(', ')} required maxLength={40} placeholder="30, 7"
                   aria-label={tx('rest.dias_de_aviso_antes_del_vencimiento', { avisoDiasMax: AVISO_DIAS_MAX })}
                   className="w-[150px] mt-0.5 inp" />
               </label>
@@ -121,12 +121,12 @@ export function SeccionUmbralesAvisos({ datos, tr = TR_ES }: { datos: UmbralesAv
             {/* sin-info: rótulo de un bloque dentro de la tarjeta */}
             <h3 className={`${SUBTITULO} rv-pj-c-muted`}>{tx('rest.a_quien_se_avisa')}</h3>
             <div className="flex items-end gap-2 flex-wrap">
-              <label className="block">{ricoT(tx('rest.e0_whatsapp_10_a_15_digitos'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="telefono" defaultValue={config.telefono ?? ''} maxLength={30} placeholder={tx('rest.vacio_solo_en_pantalla')} inputMode="tel"
+              <label className="block">{ricoT(tx('rest.e0_whatsapp_10_a_15_digitos'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="telefono" defaultValue={config.telefono ?? ''} maxLength={30} placeholder={tx('rest.vacio_solo_en_pantalla')} inputMode="tel"
                   className="w-[220px] mt-0.5 inp" />
               </label>
               <Boton type="submit" variante="primary" tamano="sm">{tx('rest.guardar_destinatario')}</Boton>
             </div>
-            <p className="text-[11px] rv-pj-c-faint">
+            <p className="text-[12px] rv-pj-c-faint">
               {config.telefono
                 ? tx('rest.los_avisos_que_enciendas_llegan_a')
                 : tx('rest.sin_destinatario_nada_se_manda_por')}

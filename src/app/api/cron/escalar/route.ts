@@ -142,6 +142,7 @@ const PRESUPUESTO_REGLAS_MS = 20_000;
 const PRESUPUESTO_ORQUESTADOR_MS = 20_000;
 const PRESUPUESTO_HUERFANOS_MS = 20_000;
 const PRESUPUESTO_SALDO_IA_MS = 18_000;
+const PRESUPUESTO_SLA_SOPORTE_MS = 15_000;
 
 /** El testigo del corte individual. Un `Symbol` y no `null`/`undefined` para
  *  que un barrido que legítimamente resolviera a un valor nulo no se
@@ -589,6 +590,28 @@ async function correr(req: Request) {
       await alertarOperador('cron.huerfanos', { error, codigo });
       resultado.huerfanos = { error };
       marcarFallo('huerfanos', codigo);
+    }
+
+    // ── TICKETS DE SOPORTE CON EL PLAZO VENCIDO ─────────────────────────────
+    // `escalarSlasVencidos` (soporte-avisos.ts) existía sin llamador. Avisa al equipo de Likida UNA vez por ticket (su dedup vive en
+    // `bitacora_auditoria`); si no salió por ningún canal queda en el log y lo retoma la hora siguiente.
+    enVuelo = 'sla_soporte';
+    try {
+      const { escalarSlasVencidos } = await import('@/lib/likida/soporte-avisos');
+      const sla = await conTimeoutIndividual(escalarSlasVencidos(), PRESUPUESTO_SLA_SOPORTE_MS);
+      if (sla === CORTE_INDIVIDUAL) {
+        resultado.slaSoporte = await timeoutIndividual('sla_soporte', PRESUPUESTO_SLA_SOPORTE_MS);
+      } else {
+        logger.info('cron.sla_soporte.ok', { ...sla });
+        resultado.slaSoporte = sla;
+      }
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      const codigo = codigoDeError(e);
+      void logger.excepcion('cron.sla_soporte.error', e, { codigo });
+      await alertarOperador('cron.sla_soporte', { error, codigo });
+      resultado.slaSoporte = { error };
+      marcarFallo('sla_soporte', codigo);
     }
 
     // ── EL SALDO DE LA IA ───────────────────────────────────────────────────

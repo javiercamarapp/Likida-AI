@@ -287,17 +287,17 @@ export function VistaAvisosVigia({ pestanas, sufijo, grupos, total, hayMas = fal
       // Sin lectura de la lista, ambas dicen «sin dato»; con el tope de la bandeja la cuenta es parcial y lleva «+».
       cifras={sinNada ? undefined : [
         sinLectura || nPend === null
-          ? { etiqueta: tx('f26d2.avisos.sin_atender'), valor: null, estado: 'vacio', mensaje: tx('f26d2.avisos.sin_dato') }
-          : { etiqueta: tx('f26d2.avisos.sin_atender'), valor: nPend, tono: nPend === 0 ? 'ok' : 'warn', nota: nPend === 0 ? tx('f26d2.avisos.nadie_espera') : tx('f26d2.avisos.esperan_decision') },
+          ? { placa: 'clock', etiqueta: tx('f26d2.avisos.sin_atender'), valor: null, estado: 'vacio', mensaje: tx('f26d2.avisos.sin_dato') }
+          : { placa: 'clock', etiqueta: tx('f26d2.avisos.sin_atender'), valor: nPend, tono: nPend === 0 ? 'ok' : 'warn', nota: nPend === 0 ? tx('f26d2.avisos.nadie_espera') : tx('f26d2.avisos.esperan_decision') },
         sinLectura
-          ? { etiqueta: tx('f26d2.avisos.cargados'), valor: null, estado: 'vacio', mensaje: tx('f26d2.avisos.sin_dato') }
-          : { etiqueta: tx('f26d2.avisos.cargados'), valor: `${total}${mas}`, nota: soloPendientes ? tx('f26d2.avisos.en_vista_pendientes') : tx('f26d2.avisos.en_vista_todos') },
+          ? { placa: 'list', etiqueta: tx('f26d2.avisos.cargados'), valor: null, estado: 'vacio', mensaje: tx('f26d2.avisos.sin_dato') }
+          : { placa: 'list', etiqueta: tx('f26d2.avisos.cargados'), valor: `${total}${mas}`, nota: soloPendientes ? tx('f26d2.avisos.en_vista_pendientes') : tx('f26d2.avisos.en_vista_todos') },
       ]}
       etiquetaCifras={tx('vigia.vista.sello_avisos_de_viaje')}
     >
       <Tarjeta titulo={tx('f26d2.avisos.tarjeta')} acciones={!sinLectura && total > 0 ? <Chip tono="neutral" tamano="estado">{total}{mas}</Chip> : undefined}>
         {!sinLectura && total === 0 ? (
-          <div data-testid="vacio"><VacioAgente titulo={tx('rest.sin_avisos_que_revisar')}>{soloPendientes ? vacioPendientes(tx) : vacioTodos(tx)}</VacioAgente></div>
+          <div data-testid="vacio"><VacioAgente render="bandeja" titulo={tx('rest.sin_avisos_que_revisar')}>{soloPendientes ? vacioPendientes(tx) : vacioTodos(tx)}</VacioAgente></div>
         ) : null}
         {sinLectura ? <VacioAgente titulo={tx('f26d2.avisos.sin_lectura')}>{tx('f26d2.avisos.sin_lectura_texto')}</VacioAgente> : null}
 

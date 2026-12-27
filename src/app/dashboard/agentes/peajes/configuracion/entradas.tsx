@@ -25,7 +25,7 @@ export interface EntradasVista {
 
 function SoloAdmin({ tr = TR_ES }: { tr?: TrAgentes }) {
   const { t: tx } = tr;
-  return <p className="text-[11px] rv-pj-c-faint">{tx('rest.solo_quien_administra_la_flota_cambia_2')}</p>;
+  return <p className="text-[12px] rv-pj-c-faint">{tx('rest.solo_quien_administra_la_flota_cambia_2')}</p>;
 }
 
 const minutos = (n: number) => (n % 60 === 0 ? `${n / 60} h` : `${n} min`);
@@ -58,17 +58,17 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
           {config?.correoActivo && (
             entradas.direccionCorreo
               ? (
-                <label className="block">{ricoT(tx('rest.e0_direccion_de_tu_flota_quien'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input readOnly value={entradas.direccionCorreo} className="w-full rv-ag-num mt-0.5 inp" />
+                <label className="block">{ricoT(tx('rest.e0_direccion_de_tu_flota_quien'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{c}</span> })}<input readOnly value={entradas.direccionCorreo} className="w-full rv-ag-num mt-0.5 inp" />
                 </label>
               )
               : <p className="rv-pj-c-warn">{tx('rest.falta_configurar_el_dominio_de_correo')}</p>
           )}
           {puedeAdministrar && config?.correoActivo && (
             <form action={acciones.guardarRemitentes} className="space-y-1.5">
-              <label className="block">{ricoT(tx('rest.e0_remitentes_permitidos_correo_o_dominio'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<textarea name="remitentes" rows={3} defaultValue={config.remitentes.join('\n')} maxLength={2500} className="w-full rv-ag-num mt-0.5 inp" />
+              <label className="block">{ricoT(tx('rest.e0_remitentes_permitidos_correo_o_dominio'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{c}</span> })}<textarea name="remitentes" rows={3} defaultValue={config.remitentes.join('\n')} maxLength={2500} className="w-full rv-ag-num mt-0.5 inp" />
               </label>
               <Boton type="submit" variante="secondary" tamano="sm">{tx('rest.guardar_remitentes')}</Boton>
-              <p className="text-[11px] rv-pj-c-faint">{tx('rest.un_correo_de_otro_remitente_se')}</p>
+              <p className="text-[12px] rv-pj-c-faint">{tx('rest.un_correo_de_otro_remitente_se')}</p>
             </form>
           )}
         </div>
@@ -83,7 +83,7 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
             <div className="flex items-center gap-2 flex-wrap">
               <span className="rv-ag-num rv-pj-pill" data-tono={config.pullActivo ? 'ok' : undefined}>{config.pullActivo ? 'activo' : 'apagado'}</span>
               {config.pullActivo && <span className="rv-pj-c-muted">cada {minutos(config.pullIntervaloMin)}</span>}
-              {config.pullUltimoEn && <span className="text-[11px] rv-pj-c-faint">{tx('rest.ultima_consulta_buena_utc', { config: config.pullUltimoEn.slice(0, 16).replace('T', ' ') })}</span>}
+              {config.pullUltimoEn && <span className="text-[12px] rv-pj-c-faint">{tx('rest.ultima_consulta_buena_utc', { config: config.pullUltimoEn.slice(0, 16).replace('T', ' ') })}</span>}
               {puedeAdministrar && config.pullActivo && (
                 <form action={acciones.apagarPull}><Boton type="submit" variante="secondary" tamano="sm">{tx('rest.apagar')}</Boton></form>
               )}
@@ -91,18 +91,18 @@ export function SeccionEntradas({ entradas, acciones, tr = TR_ES }: { entradas: 
             {config.pullUltimoError && <p role="alert" className="text-[12px] rv-pj-c-bad">{tx('rest.ultima_consulta_con_problema')}{' '}{config.pullUltimoError}</p>}
             {puedeAdministrar ? (
               <form action={acciones.guardarPull} className="space-y-2">
-                <label className="block">{ricoT(tx('rest.e0_direccion_https_que_publica_los'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input name="url" type="url" required defaultValue={config.pullUrl ?? ''} placeholder="https://tms.tuflota.mx/cortes-peaje" maxLength={500} className="w-full mt-0.5 inp" />
+                <label className="block">{ricoT(tx('rest.e0_direccion_https_que_publica_los'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{c}</span> })}<input name="url" type="url" required defaultValue={config.pullUrl ?? ''} placeholder="https://tms.tuflota.mx/cortes-peaje" maxLength={500} className="w-full mt-0.5 inp" />
                 </label>
                 <div className="flex gap-2 flex-wrap items-end">
-                  <label className="block">{ricoT(tx('rest.e0_cada_minutos_15_a_1'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{c}</span> })}<input name="intervalo" type="number" min={15} max={1440} step={5} required defaultValue={config.pullIntervaloMin} className="w-28 mt-0.5 inp" />
+                  <label className="block">{ricoT(tx('rest.e0_cada_minutos_15_a_1'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{c}</span> })}<input name="intervalo" type="number" min={15} max={1440} step={5} required defaultValue={config.pullIntervaloMin} className="w-28 mt-0.5 inp" />
                   </label>
                   <label className="block flex-1 min-w-[200px]">
-                    <span className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{tx('rest.token_bearer_opcional')}{config.pullConCredencial ? tx('rest.ya_hay_uno_guardado_dejalo_vacio') : ''}</span>
+                    <span className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{tx('rest.token_bearer_opcional')}{config.pullConCredencial ? tx('rest.ya_hay_uno_guardado_dejalo_vacio') : ''}</span>
                     <input name="token" type="password" autoComplete="off" maxLength={500} disabled={!entradas.cofreConfigurado} className="w-full mt-0.5 inp" />
                   </label>
                   <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Download} />{' '}{tx('rest.guardar_y_encender')}</Boton>
                 </div>
-                {!entradas.cofreConfigurado && <p className="text-[11px] rv-pj-c-warn">{tx('rest.falta_configurar_el_cofre_de_credenciales')}</p>}
+                {!entradas.cofreConfigurado && <p className="text-[12px] rv-pj-c-warn">{tx('rest.falta_configurar_el_cofre_de_credenciales')}</p>}
               </form>
             ) : <SoloAdmin tr={tr} />}
             {puedeAdministrar && config.pullConCredencial && (

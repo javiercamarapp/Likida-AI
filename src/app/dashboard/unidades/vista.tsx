@@ -8,10 +8,12 @@ import { ImportadorMasivo, type AccionImportacion } from '../importador-masivo';
 import { AccionesEstadoUnidad, ReactivarUnidad, type AccionEstado } from './estado';
 import type { TonoEstado } from '../agentes/piezas';
 import { BotonEnlace, FilaKpi, FilaLista, Kpi, Lista, SinDato, Tabla, Tarjeta, type ItemPestana } from '@/app/ui-proto/piezas';
+import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { CajonForma, CajonUrl, Paginas } from '../viajes/capas-url';
 import { Buscador, InsigniaEstado, MarcoViajes } from '../viajes/marco-viajes';
 import './unidades.css';
+import { VIS_ES, type TrVis } from '../viajes/vis';
 import { TR_OPERACION_ES, type TrOperacion } from '@/lib/i18n/operacion_tr';
 
 /** El tono de cada estado de vigencia: vencido y sin dato NO se pintan igual (sin dato no es vigente, es sin verificar). */
@@ -84,10 +86,10 @@ const INICIAL_VACIO: UnidadCruda = {
  * de edición existe SOLO para la fila que `?editar=<id>` nombra. Las demás
  * llevan un link — que es lo que un `<details>` cerrado siempre debió ser.
  */
-export function VistaUnidades({ tr = TR_OPERACION_ES,
+export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
   pag, bajas, totalBajas, conteos, totalActivasConocido, puedeEditar, guardar, cambiarEstado, sufijo, camposOcultos, proveedoresGps,
   patios, patioDelJefe, terminalPorUnidad, editablePorUnidad, cargarUnidades, plantillaCsv, hrefPatios, taller, pestanas,
-}: { tr?: TrOperacion;
+}: { tr?: TrOperacion; vis?: TrVis;
   /** El bloque del taller (órdenes y rutinas), armado en el servidor; entra como hijo del esqueleto para no quedar fuera del marco. */
   taller?: import('react').ReactNode;
   /** La página del parque ACTIVO, ya cortada y ordenada por la base
@@ -185,6 +187,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
   const ficha = (u: UnidadRow) => [u.marca, u.modelo, u.anio].filter(Boolean).join(' · ');
   const conPatios = patios.length > 0;
   const noLeyo = t('vj.noleyo');
+  const anillo = conteos !== null && conteos.activas > 0 && conteos.vigentes <= conteos.activas ? conteos : null;
   const enlacePagina = (p: number) => urlRegistro('/dashboard/unidades', sufijo, { q: pag.q || null, p, editar: null });
   const puedeCorregir = puedeEditar && editada !== undefined && editablePorUnidad[editada.id];
 
@@ -192,14 +195,21 @@ export function VistaUnidades({ tr = TR_OPERACION_ES,
     <MarcoViajes titulo={t('un.titulo')} sub={fraseUnidades(conteos, DIAS_AVISO, tr)} acciones={acciones} pestanas={pestanas} tr={tr}>
       {/* «sin dato» y no 0 cuando no se pudo contar: un 0 aquí diría «no hay ninguna vencida». */}
       <FilaKpi>
-        <Kpi tono="dark" etiqueta={t('un.cifra.vencidos')} valor={<Cifra valor={conteos?.vencidos} info="unidades.vencidas" />} sub={conteos ? t('un.p.vencidos.sub') : noLeyo} />
-        <Kpi etiqueta={t('un.cifra.vencen', { n: DIAS_AVISO })} valor={<Cifra valor={conteos?.porVencer} info="unidades.por_vencer" />} sub={conteos ? t('un.p.vencen.sub') : noLeyo} />
-        <Kpi etiqueta={t('un.cifra.enregla')} valor={<Cifra valor={conteos?.vigentes} info="unidades.en_regla" />} sub={conteos ? t('un.p.enregla.sub', { n: numero(conteos.activas, idioma) }) : noLeyo} />
-        <Kpi etiqueta={t('un.cifra.sinpapeles')} valor={<Cifra valor={conteos?.sinDato} info="unidades.sin_papeles" />} sub={conteos ? t('un.p.sinpapeles.sub') : noLeyo} />
+        <Kpi tono="dark" etiqueta={t('un.cifra.vencidos')} icono="alert" valor={<Cifra valor={conteos?.vencidos} info="unidades.vencidas" />} sub={conteos ? t('un.p.vencidos.sub') : noLeyo} />
+        <Kpi etiqueta={t('un.cifra.vencen', { n: DIAS_AVISO })} icono="clock" valor={<Cifra valor={conteos?.porVencer} info="unidades.por_vencer" />} sub={conteos ? t('un.p.vencen.sub') : noLeyo} />
+        <Kpi etiqueta={t('un.cifra.enregla')} icono="checkc" valor={<Cifra valor={conteos?.vigentes} info="unidades.en_regla" />} sub={conteos ? t('un.p.enregla.sub', { n: numero(conteos.activas, idioma) }) : noLeyo} />
+        <Kpi etiqueta={t('un.cifra.sinpapeles')} icono="doc" valor={<Cifra valor={conteos?.sinDato} info="unidades.sin_papeles" />} sub={conteos ? t('un.p.sinpapeles.sub') : noLeyo} />
       </FilaKpi>
 
+      {anillo ? (
+        <Tarjeta clase="mt" titulo={vis.t('un.anillo')}>
+          <Anillo hecho={anillo.vigentes} total={anillo.activas} lado={112} aria={vis.t('un.anillo')}
+            sub={<><p>{vis.t('un.anillo.sub', { n: numero(anillo.vigentes, idioma), total: numero(anillo.activas, idioma) })}</p><p className="muted sm">{t('un.nota.papel')}</p></>} />
+        </Tarjeta>
+      ) : null}
+
       <div className="toolbar mt">
-        <span className="muted sm">{t('un.nota.papel')}</span>
+        {anillo ? null : <span className="muted sm">{t('un.nota.papel')}</span>}
         <span className="sp" />
         <Buscador accion="/dashboard/unidades" valor={pag.q} etiqueta={t('un.p.buscar')} placeholder={t('un.p.buscar.ph')} ocultos={camposOcultos} />
       </div>

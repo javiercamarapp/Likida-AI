@@ -10,6 +10,7 @@ import { requireSuperadmin } from '@/lib/auth/guard';
 import { leerAgenteChoferHabilitado } from '@/lib/likida/conductor/repo';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, Vacio } from '@/app/ui-proto/piezas';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { CifraBo } from '../../bo/cifra-bo';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { getResumenNegocio } from '@/lib/admin/negocio';
@@ -33,6 +34,7 @@ import { getT } from '@/lib/i18n/servidor';
 import '../../bo/bo.css';
 export const dynamic = 'force-dynamic';
 
+const ICONO_CIFRA: Record<string, NombreIcono> = { viajes: 'route', monto: 'coins', revisar: 'alert', ia: 'brain' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -44,6 +46,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export default async function PaginaFicha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ seccion?: string }> }) {
   const { t } = await getT('admin_flotas');
+  const { t: tv } = await getT('vis_admin');
   // A39-S05-01/S06-01: puerta PROPIA en el render (el layout no se re-ejecuta en una petición RSC parcial).
   await requireSuperadmin();
   const { id } = await params;
@@ -149,11 +152,11 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
     <AvisoPlanEnPausa tenantId={id} />
     <FilaKpi>
       {cifrasFicha(ficha, t).map((c, i) => (
-        <Kpi key={c.clave} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} valor={<CifraBo valor={c.valor} formato={c.formato} sinDato={t('flotas_ficha.sin_dato').toLowerCase()} />} sub={c.sub} />
+        <Kpi key={c.clave} icono={ICONO_CIFRA[c.clave]} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} valor={<CifraBo valor={c.valor} formato={c.formato} sinDato={t('flotas_ficha.sin_dato').toLowerCase()} />} sub={c.sub} />
       ))}
     </FilaKpi>
     <Ficha360
-      t={t}
+      t={t} tv={tv}
       f={ficha} seccionInicial={seccion}
       personas={personasTodas === null ? null : personasTodas.personas.filter((p) => p.tenantId === id)}
       accesoLegible={personasTodas?.accesoLegible ?? false}

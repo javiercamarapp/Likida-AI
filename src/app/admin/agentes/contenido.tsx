@@ -14,6 +14,7 @@ import { fechaHoraMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { Chips, EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio, BotonEnlace, type FilaTabla, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Franja, type TonoParte } from '@/app/ui-proto/visual/graficas-visual';
 import { getT } from '@/lib/i18n/servidor';
 import { etiquetaInterruptor } from '../observabilidad/etiquetas';
 import { CifraBo } from '../bo/cifra-bo';
@@ -25,6 +26,8 @@ import { corridaDe, haceTiempo, leerCorridas, resultadoCorrida } from './corrida
 import '../bo/bo.css';
 
 const TONO: Record<(typeof TONO_ESTADO_REAL)[EstadoReal], TonoInsignia> = { ok: 'ok', warn: 'alerta', bad: 'critico', neutral: 'gris', muted: 'gris' };
+
+const TONO_FRANJA: Record<(typeof TONO_ESTADO_REAL)[EstadoReal], TonoParte> = { ok: 'ok', warn: 'alerta', bad: 'critico', neutral: 'medio', muted: 'claro' };
 
 /** Apagar/encender la palanca de un agente, desde su propia fila (siempre con motivo). */
 export type AccionPalanca = (previo: ResultadoAccion, fd: FormData) => Promise<ResultadoAccion>;
@@ -73,6 +76,7 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
   const { t } = await getT('admin_agentes');
   const { t: tb } = await getT('admin_bo');
   const { t: ts } = await getT('admin_sistema');
+  const { t: tv } = await getT('vis_admin');
   const ahora = ahoraMs();
   const { t: tr } = await getT('agentes');
   const [agentes, interruptores, exito, consumo, insumosPendientes, parados] = await Promise.all([
@@ -123,6 +127,10 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
     { valor: '', rotulo: t('agentes_contenido.bf_todos') },
     ...(Object.keys(TONO_ESTADO_REAL) as EstadoReal[]).filter((e) => vivos.some((f) => f.real === e)).map((e) => ({ valor: e, rotulo: rotuloEstadoRealTr(e, ts) })),
   ];
+  // Los agentes vivos por estado real; las partes suman los vivos. Sin alguna de las dos lecturas no se dibuja.
+  const reparto = (Object.keys(TONO_ESTADO_REAL) as EstadoReal[])
+    .map((e) => ({ etiqueta: rotuloEstadoRealTr(e, ts), valor: vivos.filter((f) => f.real === e).length, tono: TONO_FRANJA[TONO_ESTADO_REAL[e]] }))
+    .filter((p) => p.valor > 0);
   const opcionesDepto = [
     { valor: '', rotulo: t('agentes_contenido.bf_todos_d') },
     ...DEPARTAMENTOS.filter((d) => vivos.some((f) => f.a.departamento === d.valor)).map((d) => ({ valor: d.valor as string, rotulo: d.rotulo as string })),
@@ -189,10 +197,10 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
       />
       <PestanasBo grupo="salud" activa="/admin/agentes" t={tb} />
       <FilaKpi>
-        <Kpi etiqueta={t('agentes_contenido.corriendo_de_verdad')} valor={<CifraBo valor={parados === null || interruptores === null ? null : corriendo} sinDato={sinDato} />} sub={t('agentes_contenido.de_vivos', { n: vivos.length })} />
-        <Kpi etiqueta={t('agentes_contenido.bloqueados_o_parados')} valor={<CifraBo valor={parados === null ? null : bloqueados + parados72} sinDato={sinDato} />} sub={t('agentes_contenido.h_sin_correr_o', { umbralHoras: parados?.umbralHoras ?? 72 })} />
-        <Kpi etiqueta={t('agentes_contenido.apagados')} valor={<CifraBo valor={apagados} sinDato={sinDato} />} />
-        <Kpi etiqueta={t('agentes_contenido.kpi_exito')} valor={<CifraBo valor={suma.total > 0 ? (suma.ok / suma.total) * 100 : null} formato="pct" sinDato={sinDato} />} sub={suma.total > 0 ? t('agentes_contenido.kpi_exito_nota', suma) : exito === null ? undefined : t('agentes_contenido.kpi_exito_sin')} />
+        <Kpi icono="agent" etiqueta={t('agentes_contenido.corriendo_de_verdad')} valor={<CifraBo valor={parados === null || interruptores === null ? null : corriendo} sinDato={sinDato} />} sub={t('agentes_contenido.de_vivos', { n: vivos.length })} />
+        <Kpi icono="alert" etiqueta={t('agentes_contenido.bloqueados_o_parados')} valor={<CifraBo valor={parados === null ? null : bloqueados + parados72} sinDato={sinDato} />} sub={t('agentes_contenido.h_sin_correr_o', { umbralHoras: parados?.umbralHoras ?? 72 })} />
+        <Kpi icono="ban" etiqueta={t('agentes_contenido.apagados')} valor={<CifraBo valor={apagados} sinDato={sinDato} />} />
+        <Kpi icono="checkc" etiqueta={t('agentes_contenido.kpi_exito')} valor={<CifraBo valor={suma.total > 0 ? (suma.ok / suma.total) * 100 : null} formato="pct" sinDato={sinDato} />} sub={suma.total > 0 ? t('agentes_contenido.kpi_exito_nota', suma) : exito === null ? undefined : t('agentes_contenido.kpi_exito_sin')} />
       </FilaKpi>
       {parados === null ? (
         <p className="muted mb" role="status">{t('agentes_contenido.no_se_pudo_leer_2')}</p>
@@ -215,6 +223,7 @@ export async function PanelAgentesContenido({ accionPalanca, accionConfig, param
         />
       </FiltrosBo>
       <Tarjeta variante="flush" etiqueta={t('agentes_contenido.agentes_del_catalogo')}>
+        {nFiltros === 0 && parados !== null && interruptores !== null && reparto.length > 1 ? <div className="bo-pie"><Franja partes={reparto} total={vivos.length} aria={tv('agentes.reparto')} /></div> : null}
         <Tabla
           etiqueta={t('agentes_contenido.agentes_del_catalogo')}
           columnas={[

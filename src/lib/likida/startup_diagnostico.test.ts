@@ -62,6 +62,19 @@ describe('diagnóstico de migraciones', () => {
     expect(meta.msg).not.toContain('FALTA');
   });
 
+  it('27-dic-2026: si la instancia se congeló a media verificación, queda en info y no acusa a la base; un esquema que falta sí grita', async () => {
+    vi.useFakeTimers();
+    try {
+      rpc.mockImplementation(async () => { vi.setSystemTime(Date.now() + 60_000); return { error: { code: '', message: 'TimeoutError: The operation was aborted due to timeout' } }; });
+      await verificarMigracionesCriticas();
+      expect(warn).not.toHaveBeenCalledWith('startup.migraciones_sin_verificar', expect.anything());
+      expect(info.mock.calls.filter((c) => c[0] === 'startup.sondeo_interrumpido')).toHaveLength(1);
+      rpc.mockImplementation(async () => { vi.setSystemTime(Date.now() + 60_000); return { error: { code: 'PGRST202', message: 'no existe' } }; });
+      await verificarMigracionesCriticas();
+      expect(error).toHaveBeenCalledWith('startup.migraciones', expect.anything());
+    } finally { vi.useRealTimers(); }
+  });
+
   // 14-nov-2026 ~19:00 UTC (cambio de cómputo de Supabase): la base devolvió la página HTML de Cloudflare, sin `code`.
   // El arranque dijo «FALTA la migración 0132…» con el HTML pegado en `err`, una vez por sondeo.
   it('una página HTML del proxy (sin código) es «no se pudo verificar», UNA vez por corrida y sin pegar el HTML', async () => {

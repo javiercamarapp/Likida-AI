@@ -27,7 +27,8 @@ export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   { id: 'conductor', etiqueta: 'Conductor (ciclo del chofer)', cron: 'conductor-hitos', corridas: 'conductores', pantalla: '/dashboard/agentes/conductores', destino: 'jefe_de_trafico' },
   { id: 'vigia', etiqueta: 'Servicio al cliente', cron: 'vigia', corridas: null, pantalla: '/dashboard/agentes/vigia', destino: 'mesa_de_control' },
   { id: 'buzon', etiqueta: 'Buzón de facturas', cron: 'buzon-entrega', corridas: 'facturas', pantalla: '/dashboard/agentes/facturas', destino: 'contador' },
-  { id: 'cobranza', etiqueta: 'Cobranza', cron: 'runner', corridas: 'cobranza', pantalla: '/dashboard/agentes/cobranza', destino: 'contador' },
+  // El Agente de Cobranza lo despacha `escalar` (`ejecutarCobranzaGlobal`), no el runner: vigilar el latido del runner callaba su caída (A85-AGE-02).
+  { id: 'cobranza', etiqueta: 'Cobranza', cron: 'escalar', corridas: 'cobranza', pantalla: '/dashboard/agentes/cobranza', destino: 'contador' },
   { id: 'peajes', etiqueta: 'Peajes', cron: 'peajes', corridas: 'peajes', pantalla: '/dashboard/agentes/peajes', destino: 'liquidacion' },
   { id: 'autofactura', etiqueta: 'Autofactura', cron: 'portales-vivos', corridas: null, pantalla: '/dashboard/agentes/facturas', destino: 'contador' },
   { id: 'liquidacion', etiqueta: 'Liquidación', cron: 'liquidaciones-externas', corridas: 'liquidacion', pantalla: '/dashboard/agentes/liquidacion', destino: 'liquidacion' },
@@ -56,7 +57,7 @@ export const AGENTES_VIGILADOS: readonly AgenteVigilado[] = [
   { id: 'reglas', etiqueta: 'Mis reglas (vigilancias personalizadas)', cron: 'escalar', corridas: null, pantalla: '/dashboard/reglas', destino: 'jefe_de_trafico' },
 ];
 
-export interface LatidoVisto { estado: 'ok' | 'vencido' | 'sin_latido'; haceMin: number | null; ultimoEstado: 'ok' | 'fallo' | 'saltado' | 'parcial' | null }
+export interface LatidoVisto { estado: 'ok' | 'vencido' | 'sin_latido'; haceMin: number | null; ultimoEstado: 'ok' | 'fallo' | 'saltado' | 'parcial' | null; /** El propio cron dijo que no corrió porque un interruptor está apagado. */ apagado?: boolean }
 export interface CorridaVista { estado: 'ok' | 'parcial' | 'fallo'; inicio: string; fin: string | null; error: string | null }
 
 export interface EntradaSalud {
@@ -72,11 +73,14 @@ export interface EntradaSalud {
    * Sin la llave (o sin el mapa) se asume que lo usa (comportamiento anterior).
    */
   usa?: Record<string, boolean>;
+  /** Agentes (por id) con su palanca apagada A PROPÓSITO aunque el cron que los despacha siga latiendo (cobranza dentro de `escalar`). */
+  apagados?: readonly string[];
   /** Envíos que no salieron: null = no se pudo contar. */
   enviosSinSalir: { vigiaFallidos24h: number | null; buzonEntregasConProblema: number | null };
 }
 
-export type EstadoAgente = 'al_dia' | 'con_problema' | 'sin_datos';
+/** `apagado`: una palanca lo tiene detenido a propósito. No es una falla, pero tampoco «al día»: no se midió nada (A85-AGE-01). */
+export type EstadoAgente = 'al_dia' | 'con_problema' | 'sin_datos' | 'apagado';
 
 export interface SaludAgente {
   agente: string;
@@ -95,6 +99,8 @@ export interface SaludAgente {
   fallas: string[];
   /** `true` si alguna lectura que lo respalda falló: sin lectura completa NO se puede cerrar una tarea abierta («no sé» ≠ «sano»). */
   lecturaIncompleta: boolean;
+  /** `true` si está detenido por una palanca: apagado no es «sano», así que tampoco cierra una tarea abierta. */
+  apagado: boolean;
 }
 
 const MS_MIN = 60_000;
@@ -147,13 +153,15 @@ export function resumirSalud(e: EntradaSalud) {
       hayDato = true;
       if (e.enviosSinSalir.buzonEntregasConProblema > 0) problemas.push(`${e.enviosSinSalir.buzonEntregasConProblema} entregas al contador fallaron o rebotaron`);
     }
-    const estado: EstadoAgente = problemas.length > 0 ? 'con_problema' : hayDato ? 'al_dia' : 'sin_datos';
-    return { agente: a.id, etiqueta: a.etiqueta, estado, problemas, ultimaCorrida: ultima, latido: lat ? { estado: lat.estado, haceMin: lat.haceMin } : null, ver: a.pantalla, fallas, lecturaIncompleta };
+    const apagado = lat?.apagado === true || e.apagados?.includes(a.id) === true;
+    const estado: EstadoAgente = problemas.length > 0 ? 'con_problema' : apagado ? 'apagado' : hayDato ? 'al_dia' : 'sin_datos';
+    return { agente: a.id, etiqueta: a.etiqueta, estado, problemas, ultimaCorrida: ultima, latido: lat ? { estado: lat.estado, haceMin: lat.haceMin } : null, ver: a.pantalla, fallas, lecturaIncompleta, apagado };
   });
   return {
     generadoEn: e.ahora.toISOString(),
     conProblema: agentes.filter((a) => a.estado === 'con_problema').length,
     sinDatos: agentes.filter((a) => a.estado === 'sin_datos').length,
+    apagados: agentes.filter((a) => a.estado === 'apagado').length,
     agentes,
   };
 }

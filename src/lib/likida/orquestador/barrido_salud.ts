@@ -16,6 +16,7 @@ import { AGENTES_VIGILADOS, resumirSalud, type EntradaSalud } from './salud_agen
 //    que dos barridos no abran dos. Mientras la falla siga, la tarea sigue abierta (sin recordatorios en bucle).
 //  · SE CIERRA SOLA cuando el agente vuelve a la normalidad (nota «se resolvió solo»), y nunca por una lectura ciega:
 //    si alguna fuente no se pudo leer (`lecturaIncompleta`) la tarea se queda como está. «No sé» no es «sano».
+//    Tampoco cuando el agente está APAGADO por una palanca: nadie midió que se arreglara.
 //  · Solo FALLAS (`SaludAgente.fallas`): un entorno que nunca ha latido o una corrida «a medias» no abren tareas.
 //  · El resumen es una frase fija por agente + las fallas ya recortadas; pasa por `limpiarResumen` (sin números largos,
 //    correos ni ligas) como toda tarea.
@@ -51,7 +52,7 @@ export interface DepsBarrido {
 
 export interface PlanBarrido {
   abrir: Array<TareaDeSistema & { agente: string }>;
-  /** Agentes sin falla y con lectura completa: sus tareas abiertas pueden cerrarse. */
+  /** Agentes encendidos, sin falla y con lectura completa: sus tareas abiertas pueden cerrarse. */
   sanos: string[];
 }
 
@@ -64,7 +65,7 @@ export function planBarrido(entrada: EntradaSalud): PlanBarrido {
     if (a.fallas.length > 0) {
       const resumen = limpiarResumen(`${a.etiqueta}: ${a.fallas.join('; ')}. Revísalo en ${a.ver}.`);
       plan.abrir.push({ agente: a.agente, destino: destinoDe.get(a.agente) ?? 'mesa_de_control', resumen, dedupe: llaveBarrido(a.agente) });
-    } else if (!a.lecturaIncompleta) {
+    } else if (!a.lecturaIncompleta && !a.apagado) {
       plan.sanos.push(a.agente);
     }
   }

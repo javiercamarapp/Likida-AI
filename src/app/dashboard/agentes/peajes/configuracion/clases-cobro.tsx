@@ -25,7 +25,7 @@ export function SeccionClasesCobro({ datos, tr = TR_ES }: { datos: ClasesCobroVi
   return (
     <div id="clases-cobro">
     <Tarjeta titulo={tx('rest.clases_del_cobro_utilitarios_y_clase')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.la_revision_espera_clase_3_y'), { b: (c) => <b>{c}</b> })}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{ricoT(tx('rest.la_revision_espera_clase_3_y'), { b: (c) => <b>{c}</b> })}</p>
       {reglas === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_esta_configuracion')}</p>
       ) : !puedeEditar ? (
@@ -33,13 +33,13 @@ export function SeccionClasesCobro({ datos, tr = TR_ES }: { datos: ClasesCobroVi
         </p>
       ) : (
         <form action={acciones.guardarReglasFlota} className="space-y-3">
-          <label className="block">{ricoT(tx('rest.e0_clases_validas_del_utilitario_e0'), { e0: (c) => <span className="etiqueta-mono text-[11px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="clases_utilitario" defaultValue={reglas.clasesUtilitario.join(', ')} maxLength={60} placeholder={tx('rest.vacio_no_se_evalua')}
+          <label className="block">{ricoT(tx('rest.e0_clases_validas_del_utilitario_e0'), { e0: (c) => <span className="etiqueta-mono text-[12px] uppercase block rv-pj-c-faint">{c}</span> })}<input name="clases_utilitario" defaultValue={reglas.clasesUtilitario.join(', ')} maxLength={60} placeholder={tx('rest.vacio_no_se_evalua')}
               aria-label={tx('rest.clases_de_cobro_validas_para_unidades')}
               className="w-[220px] mt-0.5 inp" />
-            <span className="block text-[11px] mt-1 rv-pj-c-faint">{ricoT(tx('rest.por_ejemplo_e0_1_2_e0'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</span>
+            <span className="block text-[12px] mt-1 rv-pj-c-faint">{ricoT(tx('rest.por_ejemplo_e0_1_2_e0'), { e0: (c) => <span className="rv-ag-num">{c}</span> })}</span>
           </label>
           <fieldset className="space-y-1.5">
-            <legend className="etiqueta-mono text-[11px] uppercase rv-pj-c-faint">{tx('rest.clase_1_2')}</legend>
+            <legend className="etiqueta-mono text-[12px] uppercase rv-pj-c-faint">{tx('rest.clase_1_2')}</legend>
             <label className="flex items-start gap-2 text-[12px]">
               <input type="radio" name="clase_uno" value="todas" defaultChecked={reglas.clase1 === 'todas'} className="mt-0.5" />
               <span>{ricoT(tx('rest.e0_tarifa_por_pasada_en_todas'), { e0: (c) => <span className="font-medium">{c}</span> })}</span>

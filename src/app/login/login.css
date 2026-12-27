@@ -30,7 +30,7 @@
 .login-locale{min-height:32px;min-width:32px;padding:0 8px;border-radius:var(--radius-s);color:var(--muted);font-size:12.5px;cursor:pointer}
 .login-locale[aria-pressed='true']{color:var(--ink);font-weight:650}
 .login-locale:disabled:not([aria-pressed='true']){opacity:.6;cursor:not-allowed}
-@media (pointer:coarse){.login-locale{min-height:44px;min-width:44px}}
+@media (pointer:coarse){.login-btn{min-height:44px} .login-locale{min-height:44px;min-width:44px}}
 
 @media (max-width:860px){
   .sk-app.login{grid-template-columns:minmax(0,1fr)}

@@ -215,10 +215,10 @@ export default async function PaginaAprobaciones({ searchParams }: { searchParam
       <PestanasBo grupo="bandeja" activa={BASE} conteos={{ [BASE]: pendientes, '/admin/escalaciones': abiertas }} t={tb} />
 
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={tb('ban.pendientes')} valor={<CifraBo valor={pendientes} sinDato={sd} />}
+        <Kpi icono="box" tono="dark" etiqueta={tb('ban.pendientes')} valor={<CifraBo valor={pendientes} sinDato={sd} />}
           sub={pendientes === null ? noLeido : urgente?.length ? t('aprobaciones.kpi_n_urgentes', { n: urgente.length }) : tb('ban.pendientes_sub')} />
-        <Kpi etiqueta={tb('ban.vencidas')} valor={<CifraBo valor={vencidas?.vencidas} sinDato={sd} />} sub={vencidas ? tb('ban.vencidas_sub', { n: DIAS_VENCIDA_POR_OMISION }) : noLeido} />
-        <Kpi etiqueta={tb('ban.escalaciones')} valor={<CifraBo valor={abiertas} sinDato={sd} />} sub={abiertas === null ? noLeido : tb('ban.escalaciones_sub')} href="/admin/escalaciones" />
+        <Kpi icono="clock" etiqueta={tb('ban.vencidas')} valor={<CifraBo valor={vencidas?.vencidas} sinDato={sd} />} sub={vencidas ? tb('ban.vencidas_sub', { n: DIAS_VENCIDA_POR_OMISION }) : noLeido} />
+        <Kpi icono="flag" etiqueta={tb('ban.escalaciones')} valor={<CifraBo valor={abiertas} sinDato={sd} />} sub={abiertas === null ? noLeido : tb('ban.escalaciones_sub')} href="/admin/escalaciones" />
       </FilaKpi>
 
       {estadoBandeja?.frenaAlRunner ? (

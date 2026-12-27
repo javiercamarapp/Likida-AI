@@ -69,13 +69,13 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
       />
       {perfil !== null && perfil.bitacoras > 0 ? (
         <FilaKpi columnas={conDinero && perfil.netoPromedio !== null ? 4 : 3}>
-          <Kpi tono="dark" etiqueta={t('opf.p.bitacoras')} valor={n(perfil.bitacoras)} sub={perfil.ultima ? `${t('opf.p.ultima')}: ${fechaHoraMx(perfil.ultima)}` : undefined} />
+          <Kpi tono="dark" etiqueta={t('opf.p.bitacoras')} icono="book" valor={n(perfil.bitacoras)} sub={perfil.ultima ? `${t('opf.p.ultima')}: ${fechaHoraMx(perfil.ultima)}` : undefined} />
           {conDinero && perfil.netoPromedio !== null ? (
-            <Kpi etiqueta={t('opf.p.promedio')} valor={importe(perfil.netoPromedio, perfil.moneda)}
+            <Kpi etiqueta={t('opf.p.promedio')} icono="wallet" valor={importe(perfil.netoPromedio, perfil.moneda)}
               sub={`${t('opf.p.minimo')} ${importe(perfil.netoMinimo ?? 0, perfil.moneda)} · ${t('opf.p.maximo')} ${importe(perfil.netoMaximo ?? 0, perfil.moneda)}`} />
           ) : null}
-          <Kpi etiqueta={t('opf.p.retenciones')} valor={n(perfil.retenciones)} />
-          <Kpi etiqueta={t('opf.p.extraordinarias')} valor={n(perfil.extraordinarias)} />
+          <Kpi etiqueta={t('opf.p.retenciones')} icono="pause" valor={n(perfil.retenciones)} />
+          <Kpi etiqueta={t('opf.p.extraordinarias')} icono="bolt" valor={n(perfil.extraordinarias)} />
         </FilaKpi>
       ) : null}
       <div className="grid g2 mt">

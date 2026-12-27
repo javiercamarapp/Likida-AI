@@ -55,7 +55,7 @@ nota_verificacion: >
   RMF 2026 (01-ene-2026).
 verificado_el: 2026-07-27
 usado_en_codigo:
-  - "intake/desglose_peaje.ts — bitacoraRmf918 y LEYENDAS_BITACORA_RMF_918 (la bitácora de la fr. II: viaje, origen, destino, caseta y monto conciliados contra el desglose del proveedor) y cruzarLineasDesglose (el cruce que la sostiene)"
+  - "intake/desglose_peaje.ts — bitacoraRmf918 y leyendasBitacora918 (la bitácora de la fr. II: viaje, origen, destino, caseta y monto conciliados contra el desglose del proveedor) y cruzarLineasDesglose (el cruce que la sostiene)"
   - "src/app/api/export/bitacora-peaje/route.ts — el CSV descargable de la bitácora, con la leyenda de qué fracciones cumple y cuáles corren por cuenta del contribuyente"
   - "src/app/dashboard/agentes/peajes/vista.tsx — la card del estímulo: cada renglón dice qué fracción produce esta pantalla y cuáles van por cuenta de la flota"
   - "cuadre/engine.ts — peajeAcreditable: factor 0.5 sobre el SubTotal sin IVA, la base que la fr. IV fija"

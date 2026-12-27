@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Chip, Tarjeta, type TonoChip } from '@/app/dashboard/agentes/piezas';
 import { armarListo, resumirListo, ROTULO_COMPROBACION, ROTULO_RESPONSABLE, type EstadoComprobacion, type LecturasListo } from './listo';
+import { trVisCuenta, type TrVisCuenta } from '@/app/dashboard/agentes/vis-cuenta-tr';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 
 const TONO: Record<EstadoComprobacion, TonoChip> = { listo: 'ok', pendiente: 'neutral', sin_dato: 'warn' };
@@ -9,10 +10,10 @@ const TONO: Record<EstadoComprobacion, TonoChip> = { listo: 'ok', pendiente: 'ne
  * «¿Estoy listo?» — la lista de comprobaciones del día de la conexión. Componente de servidor: recibe las lecturas ya medidas
  * (`listo_lecturas.ts`); una lectura caída aparece como «Sin dato», nunca como «Listo» ni como «Pendiente».
  */
-export function SeccionListo({ lecturas, sufijo, t = T_RESTO_ES }: { lecturas: LecturasListo; sufijo: string; t?: TResto }) {
+export function SeccionListo({ lecturas, sufijo, t = T_RESTO_ES, tv = trVisCuenta() }: { lecturas: LecturasListo; sufijo: string; t?: TResto; tv?: TrVisCuenta }) {
   const cs = armarListo(lecturas, t);
   const r = resumirListo(cs);
-  const titulo = r.todoListo ? 'Todo listo para conectar' : `Faltan ${r.pendientes + r.sinDato} de ${r.total} comprobaciones`;
+  const titulo = r.todoListo ? tv('listo.todo') : tv('listo.faltan', { n: r.pendientes + r.sinDato, total: r.total });
   return (
     <section className="rv-pem__listo">
       <Tarjeta titulo={t('op.estoy_listo_el_dia_de_la')} contenida>

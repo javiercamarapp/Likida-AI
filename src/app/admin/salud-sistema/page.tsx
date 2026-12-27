@@ -19,7 +19,8 @@ import { evaluarFuentes, resumirFuentes } from '@/lib/likida/fuentes/estado';
 import { entradasDeLatidos, RELOJ_DE_FUENTE } from '@/lib/likida/fuentes/desde_latidos';
 import { filasDeEvaluaciones } from '@/lib/likida/fuentes/texto';
 import { leerSilencioWebhook } from '@/lib/likida/fuentes/leer';
-import { fechaCorta, fechaHoraMx, porcentaje } from '@/lib/formato';
+import { fechaCorta, fechaHoraMx, hoyMx, numero, porcentaje } from '@/lib/formato';
+import { Calendario } from '@/app/ui-proto/visual/graficas-visual';
 import { getT } from '@/lib/i18n/servidor';
 import { type TSistema, T_SISTEMA_ES } from '@/lib/i18n/sistema_tr';
 import { ahoraMs } from '@/lib/saludo';
@@ -238,6 +239,7 @@ export default async function SaludSistemaPage() {
   const { t: td } = await getT('admin_dinero');
   const { t: tf } = await getT('fuentes');
   const { t: tMon } = await getT('monitoreo');
+  const { t: tv, idioma } = await getT('vis_admin');
   const ahora = ahoraMs();
   const salud = envHealth();
   const NOMBRE_GRUPO = nombreGrupo(tx);
@@ -338,6 +340,13 @@ export default async function SaludSistemaPage() {
 
   // ── Incidentes de 7 días: días con caídas medidas, señales de seguridad de severidad alta y el silencio de WhatsApp ──
   const desde = ahora - 7 * DIA_MS;
+  // Las caídas medidas de cada uno de los 30 días (hora de México, como las guarda la base). Un día sin revisiones es «sin medición», no cero.
+  const caidasPorDia = dias === null || dias.length === 0 ? null : Array.from({ length: 30 }, (_, i) => {
+    const dia = hoyMx(new Date(ahora - (29 - i) * DIA_MS));
+    const suyos = dias.filter((d) => d.dia === dia && d.muestras > 0);
+    const valor = suyos.length === 0 ? null : suyos.reduce((n, d) => n + d.caidas, 0);
+    return { dia, valor, texto: valor === null ? tv('salud.dia_sin', { dia: fechaCorta(dia, idioma) }) : tv('salud.dia', { dia: fechaCorta(dia, idioma), n: numero(valor) }) };
+  });
   const incidentes = [
     ...(silencio?.hayAlerta ? [{ clave: 'silencio', cuando: ahora, titulo: tf('conexiones.silencio', { horas: silencio.umbralHoras, viajes: silencio.viajesAbiertos ?? 0 }), sub: '', tono: 'alerta' as const }] : []),
     ...(dias ?? []).filter((d) => d.caidas > 0 && Date.parse(`${d.dia}T12:00:00Z`) >= desde)
@@ -380,6 +389,7 @@ export default async function SaludSistemaPage() {
               )}
           </Tarjeta>
         </Pila>
+        <Pila>
         <Tarjeta titulo={tb('tab.tareas')} accion={<BotonEnlace href="/admin/crons" variante="g" tam="sm">{tb('comun.ver_todas')}</BotonEnlace>}>
           {tareas === null ? <Vacio titulo={noLeido} icono="alert" /> : (
             <>
@@ -389,6 +399,15 @@ export default async function SaludSistemaPage() {
             </>
           )}
         </Tarjeta>
+        {caidasPorDia ? (
+          <Tarjeta titulo={tv('salud.calendario')}>
+            <Calendario
+              dias={caidasPorDia} iniciales={tv('salud.iniciales').split(',')} aria={tv('salud.calendario')}
+              leyenda={{ menos: tv('salud.ninguna'), mas: tv('salud.mas'), sinDato: tv('salud.sin_medicion') }}
+            />
+          </Tarjeta>
+        ) : null}
+        </Pila>
       </Rejilla>
 
       <Rejilla cols="g2" clase="mt">

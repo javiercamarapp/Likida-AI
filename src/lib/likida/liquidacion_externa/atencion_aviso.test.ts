@@ -207,6 +207,19 @@ describe('el recordatorio semanal de retenidas sin decidir', () => {
     expect(await recordarRetenidasFlota(T, m.d)).toMatchObject({ estado: 'no_enviado' });
     expect(m.eventos).toEqual([]);
   });
+  it('con el plan en pausa la fase no intenta NINGÚN correo ni marca nada; si el plan no se puede leer, sí intenta', async () => {
+    const cancelaciones = vi.fn(async () => {}); const corridaSinEnvios = vi.fn(async () => {});
+    const m = montar([fila('1', { creadoEn: hace(5) })], { cancelaciones, corridaSinEnvios, planDetenido: async () => true });
+    expect(await procesarAtencion([T], m.d)).toMatchObject({ flotas: 1, avisos: 0, errores: 0 });
+    expect(m.correos).toEqual([]);
+    expect(m.eventos).toEqual([]);
+    expect(cancelaciones).not.toHaveBeenCalled();
+    expect(corridaSinEnvios).not.toHaveBeenCalled();
+    const n = montar([], { cancelaciones, corridaSinEnvios, planDetenido: async () => { throw new Error('sin base'); } });
+    await procesarAtencion([T], n.d);
+    expect(cancelaciones).toHaveBeenCalledTimes(1);
+    expect(corridaSinEnvios).toHaveBeenCalledTimes(1);
+  });
   it('la fase lo corre junto con el aviso de cancelación, y que uno falle no tumba al otro', async () => {
     const cancelaciones = vi.fn(async () => { throw new Error('x'); });
     const m = montar([fila('1', { creadoEn: hace(5) })], { cancelaciones });

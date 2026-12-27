@@ -39,9 +39,9 @@ export function Tesoreria({ cuentas, movs, usados, ver, hoy, claveIdem, t, tb }:
   return (
     <>
       <FilaKpi columnas={3}>
-        <Kpi tono="dark" etiqueta={tb('con.movimientos')} valor={<CifraBo valor={movs.dato.length} sinDato={sd} />} sub={tb('con.movimientos_sub')} />
-        <Kpi etiqueta={tb('con.conciliados')} valor={<CifraBo valor={conciliados} sinDato={sd} />} sub={conciliados === null ? tb('comun.no_se_pudo_leer') : tb('con.conciliados_sub')} />
-        <Kpi etiqueta={tb('con.sin_conciliar')} valor={<CifraBo valor={abiertos ? abiertos.size : null} sinDato={sd} />} sub={abiertos ? tb('con.sin_conciliar_sub') : tb('comun.no_se_pudo_leer')} />
+        <Kpi icono="swap" tono="dark" etiqueta={tb('con.movimientos')} valor={<CifraBo valor={movs.dato.length} sinDato={sd} />} sub={tb('con.movimientos_sub')} />
+        <Kpi icono="checkc" etiqueta={tb('con.conciliados')} valor={<CifraBo valor={conciliados} sinDato={sd} />} sub={conciliados === null ? tb('comun.no_se_pudo_leer') : tb('con.conciliados_sub')} />
+        <Kpi icono="clock" etiqueta={tb('con.sin_conciliar')} valor={<CifraBo valor={abiertos ? abiertos.size : null} sinDato={sd} />} sub={abiertos ? tb('con.sin_conciliar_sub') : tb('comun.no_se_pudo_leer')} />
       </FilaKpi>
       <Rejilla cols="g21" clase="mt">
         <Tarjeta

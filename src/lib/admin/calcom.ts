@@ -592,7 +592,10 @@ export async function ejecutarMantenimientoCalcom(opciones: CalcomMantenimientoO
       completa,
       provisionado,
       revisadas: reservas.revisadas,
-      cortadasPorReloj: completa && ledgerFinal.restantes === 0 ? 0 : 1,
+      // Solo un corte es un corte. Una cita sin confirmar (o con backoff) queda en
+      // `ledger.restantes` sin ser reclamable: contarla aquí dejaba el latido de
+      // `escalar` en parcial cada hora y avisaba «corte por reloj» sin haberlo.
+      cortadasPorReloj: completa ? 0 : 1,
       ledger: ledgerFinal,
     };
   } catch (e) {

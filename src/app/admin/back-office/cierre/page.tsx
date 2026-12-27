@@ -11,6 +11,8 @@ import { AREAS, ENLACES_AREA, leerTablero, type AreaId, type EstadoArea } from '
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { BarrasH } from '@/app/ui-proto/graficas';
 import { EncabezadoPagina, FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Recorrido, type Hito } from '@/app/ui-proto/visual/graficas-visual';
+import type { NombreIcono } from '@/app/ui-proto/iconos';
 import { CifraBo } from '../../bo/cifra-bo';
 import { csvBo, Descarga, PestanasBo } from '../../bo/piezas-bo';
 import { FormasCierre } from './forma-cierre';
@@ -31,6 +33,8 @@ const ESTADO_AREA: Record<EstadoArea, { clave: Clave; tono: TonoInsignia }> = {
   operativa: { clave: 'portada.estado_operativa', tono: 'ok' }, bloqueada_entidad: { clave: 'portada.estado_bloqueada', tono: 'alerta' },
   no_disponible: { clave: 'portada.estado_no_disponible', tono: 'gris' }, error: { clave: 'portada.estado_error', tono: 'critico' }, compra: { clave: 'portada.estado_compra', tono: 'gris' },
 };
+
+const ICONO_CIFRA: readonly NombreIcono[] = ['coins', 'brain', 'receipt', 'chartbar'];
 
 interface CifraCierre { etiqueta: string; cent: number | null; sub: string }
 
@@ -58,6 +62,7 @@ function Aviso({ tono, titulo, children }: { tono: TonoInsignia; titulo: string;
 export default async function CierrePage({ searchParams }: { searchParams?: Promise<{ mes?: string }> }) {
   const { t, tp } = await getT('admin_backoffice');
   const { t: tb } = await getT('admin_bo');
+  const { t: tv } = await getT('vis_admin');
   // La puerta de la PÁGINA, no solo la del layout (lo que se lee aquí cruza todas las flotas con service role).
   await requireSuperadmin();
   const idioma = (await idiomaActual()) === 'en' ? 'en' : 'es';
@@ -90,6 +95,18 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
   const avisoEntidad = candado === 'sin_rfc'
     ? <Aviso tono="gris" titulo={t('cierre.aviso_no_fiscal')}>{t('cierre.aviso_no_fiscal_texto')}</Aviso>
     : null;
+
+  // Las paradas del cierre, con el MISMO estado y las mismas comprobaciones de abajo. La primera sin hacer es la de ahora.
+  const conBloqueo = vista.comprobaciones.some((x) => x.bloqueante && x.estado === 'falla');
+  const paradas = [
+    { etiqueta: tv('cierre.mes'), detalle: mesTerminado ? tv('cierre.terminado') : tv('cierre.en_curso'), lista: mesTerminado },
+    { etiqueta: tv('cierre.borrador'), detalle: estado === null ? tv('cierre.falta') : tv('cierre.guardado'), lista: estado !== null },
+    { etiqueta: t('cierre.comprobaciones'), detalle: puedeListo ? tv('cierre.pasan') : conBloqueo ? tv('cierre.fallan') : tv('cierre.sin_evaluar'), lista: puedeListo, alerta: conBloqueo },
+    { etiqueta: t(ROTULO_ESTADO_CIERRE.listo), detalle: estado === 'listo' || estado === 'cerrado' ? tv('cierre.hecho') : tv('cierre.falta'), lista: estado === 'listo' || estado === 'cerrado' },
+    { etiqueta: t(ROTULO_ESTADO_CIERRE.cerrado), detalle: estado === 'cerrado' ? tv('cierre.hecho') : tv('cierre.falta'), lista: estado === 'cerrado' },
+  ];
+  const actual = paradas.findIndex((p) => !p.lista);
+  const hitos: Hito[] = paradas.map((p, i) => ({ etiqueta: p.etiqueta, detalle: p.detalle, estado: p.alerta ? 'alerta' : p.lista ? 'hecho' : i === actual ? 'ahora' : 'falta' }));
 
   const comisionesNetas = c.comisionesDevengadasCent === null || c.clawbackCent === null ? null : c.comisionesDevengadasCent - c.clawbackCent;
   const puente: Array<[string, number | null]> = [
@@ -131,9 +148,12 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
 
       <FilaKpi>
         {cifras.map((k, i) => (
-          <Kpi key={k.etiqueta} tono={i === 3 ? 'dark' : undefined} etiqueta={k.etiqueta} valor={<CifraBo valor={k.cent === null ? null : k.cent / 100} formato="money" sinDato={tb('comun.sin_dato')} />} sub={k.sub || undefined} />
+          <Kpi key={k.etiqueta} icono={ICONO_CIFRA[i]} tono={i === 3 ? 'dark' : undefined} etiqueta={k.etiqueta} valor={<CifraBo valor={k.cent === null ? null : k.cent / 100} formato="money" sinDato={tb('comun.sin_dato')} />} sub={k.sub || undefined} />
         ))}
       </FilaKpi>
+
+      {/* Sin el estado del mes a la mano no hay recorrido que afirmar: los avisos de arriba ya lo dicen. */}
+      {vista.guardado.estado === 'ok' ? <Tarjeta titulo={tv('cierre.recorrido')} clase="mt"><Recorrido hitos={hitos} aria={tv('cierre.recorrido')} /></Tarjeta> : null}
 
       <Rejilla cols="g21" clase="mt">
         <Tarjeta titulo={t('cierre.comprobaciones')} variante="flush" accion={<Insignia tono="gris">{vista.origen === 'cerrado' ? t('cierre.corrida_guardada') : t('cierre.corrida_ahora')}</Insignia>}>

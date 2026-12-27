@@ -32,14 +32,14 @@ export function SeccionInmovilizadas({ datos, tr = TR_ES }: { datos: Inmovilizad
   return (
     <div id="unidades-inmovilizadas">
     <Tarjeta titulo={tx('rest.unidades_inmovilizadas')}>
-      <p className="text-[11px] mb-3 rv-pj-c-faint">{tx('rest.unidades_en_taller_siniestradas_o_de')}</p>
+      <p className="text-[12px] mb-3 rv-pj-c-faint">{tx('rest.unidades_en_taller_siniestradas_o_de')}</p>
       {ventanas === null ? (
         <p className="text-[12px] rv-pj-c-muted">{tx('rest.no_se_pudo_leer_la_lista_3')}</p>
       ) : ventanas.length === 0 ? (
         <p className="text-[12px] mb-2 rv-pj-c-muted">{tx('rest.ninguna_unidad_inmovilizada_declarada_la_regla')}</p>
       ) : (
         <div className="space-y-1.5 mb-3">
-          <p className="text-[11px] rv-pj-c-faint">{numero(ventanas.length)}{' '}{tx('rest.ventana_s_declarada_s')}{ventanas.length > MAX_VISIBLES ? tx('rest.se_muestran_las_mas_recientes', { maxVisibles: MAX_VISIBLES }) : ''}.</p>
+          <p className="text-[12px] rv-pj-c-faint">{numero(ventanas.length)}{' '}{tx('rest.ventana_s_declarada_s')}{ventanas.length > MAX_VISIBLES ? tx('rest.se_muestran_las_mas_recientes', { maxVisibles: MAX_VISIBLES }) : ''}.</p>
           {ventanas.slice(0, MAX_VISIBLES).map((v) => (
             <div key={v.id} className="hairline rounded-lg px-2.5 py-2 flex items-center gap-2 flex-wrap text-[12px]">
               <span className="font-medium rv-ag-num">{v.unidadEconomico ?? tx('rest.unidad_sin_numero')}</span>
@@ -61,7 +61,7 @@ export function SeccionInmovilizadas({ datos, tr = TR_ES }: { datos: Inmovilizad
         <form action={acciones.cargarInmovilizadas} className="flex items-center gap-2 flex-wrap">
           <ZonaSoltar><CampoArchivo etiqueta={tx('rest.archivo_de_unidades_inmovilizadas')} etiquetaOculta name="archivo" accept=".csv,.tsv,.xlsx,.xls" required /></ZonaSoltar>
           <Boton type="submit" variante="primary" tamano="sm"><Icono icono={Upload} />{' '}{tx('rest.cargar_unidades_inmovilizadas')}</Boton>
-          <span className="text-[11px] rv-pj-c-faint">{ricoT(tx('rest.csv_o_excel_con_e0_unidad'), { e0: (c) => <span className="rv-ag-num">{c}</span>, e1: (c) => <span className="rv-ag-num">{c}</span>, e2: (c) => <span className="rv-ag-num">{c}</span>, e3: (c) => <span className="rv-ag-num">{c}</span>, e4: (c) => <span className="rv-ag-num">{c}</span> })}</span>
+          <span className="text-[12px] rv-pj-c-faint">{ricoT(tx('rest.csv_o_excel_con_e0_unidad'), { e0: (c) => <span className="rv-ag-num">{c}</span>, e1: (c) => <span className="rv-ag-num">{c}</span>, e2: (c) => <span className="rv-ag-num">{c}</span>, e3: (c) => <span className="rv-ag-num">{c}</span>, e4: (c) => <span className="rv-ag-num">{c}</span> })}</span>
         </form>
       )}
     </Tarjeta>

@@ -60,10 +60,10 @@ export function VistaSinAtender({ sufijo, error, resultado, gruposRevisados, gru
       {/* Solo con lectura real: sin ella no se pinta ninguna cifra (nunca un cero que parezca «todo atendido»). */}
       {error === null && r && (r.alertas > 0 || gruposRevisados > 0) ? (
         <TiraCifras etiqueta={tx('rest.sin_atender')} items={[
-          { etiqueta: tx('rest.sin_atender'), valor: numero(r.alertas) },
-          { etiqueta: tx('f26d.sin_atender.prioridad_alta'), valor: numero(r.altas) },
-          { etiqueta: tx('f26d.sin_atender.mas_antigua'), valor: r.masAntiguaMin !== null ? duracion(r.masAntiguaMin) : null },
-          { etiqueta: tx('f26d.sin_atender.grupos_revisados'), valor: numero(gruposRevisados), nota: gruposOmitidos > 0 ? tx('rest.quedaron_fuera_grupos_por_el_tope', { numero: numero(gruposOmitidos) }) : undefined },
+          { placa: 'alert', etiqueta: tx('rest.sin_atender'), valor: numero(r.alertas) },
+          { placa: 'flag', etiqueta: tx('f26d.sin_atender.prioridad_alta'), valor: numero(r.altas) },
+          { placa: 'clock', etiqueta: tx('f26d.sin_atender.mas_antigua'), valor: r.masAntiguaMin !== null ? duracion(r.masAntiguaMin) : null },
+          { placa: 'users', etiqueta: tx('f26d.sin_atender.grupos_revisados'), valor: numero(gruposRevisados), nota: gruposOmitidos > 0 ? tx('rest.quedaron_fuera_grupos_por_el_tope', { numero: numero(gruposOmitidos) }) : undefined },
         ]} />
       ) : null}
       {error === null && (

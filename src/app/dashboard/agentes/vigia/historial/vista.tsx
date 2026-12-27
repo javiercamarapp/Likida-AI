@@ -111,10 +111,10 @@ export function VistaHistorialVigia({ pestanas, sufijo, grupos, clientes, report
       )}
       // Tira de cifras solo con histórico real subido: sin él no se pinta ninguna (nunca ceros que parezcan medición).
       cifras={grupos !== null && reporte !== null && reporte.mensajes > 0 ? [
-        { etiqueta: tx('f26d.historial.mensajes'), valor: numero(reporte.mensajes) },
-        { etiqueta: tx('f26d.historial.de_clientes'), valor: numero(reporte.mensajesCliente) },
-        { etiqueta: tx('f26d.historial.del_equipo'), valor: numero(reporte.mensajesEquipo) },
-        { etiqueta: tx('f26d.historial.mediana'), valor: duracion(reporte.tiempos.medianaMin) },
+        { placa: 'chat', etiqueta: tx('f26d.historial.mensajes'), valor: numero(reporte.mensajes) },
+        { placa: 'users', etiqueta: tx('f26d.historial.de_clientes'), valor: numero(reporte.mensajesCliente) },
+        { placa: 'user', etiqueta: tx('f26d.historial.del_equipo'), valor: numero(reporte.mensajesEquipo) },
+        { placa: 'clock', etiqueta: tx('f26d.historial.mediana'), valor: duracion(reporte.tiempos.medianaMin) },
       ] : undefined}
       etiquetaCifras={tx('rest.grupos_de_clientes_e_historico')}
     >
@@ -122,7 +122,7 @@ export function VistaHistorialVigia({ pestanas, sufijo, grupos, clientes, report
         <>
           <Seccion id="grupos" titulo={tx('rest.grupos')} info="vigia_historial.grupos">
             {grupos.length === 0 ? (
-              <VacioAgente titulo={tx('rest.aun_no_hay_grupos_agrega_el')} />
+              <VacioAgente render="telefono" titulo={tx('rest.aun_no_hay_grupos_agrega_el')} />
             ) : (
               <TablaBase etiqueta={tx('rest.grupos_del_vigia')} columnas={columnasGrupos} filas={grupos} idFila={(g) => g.id} densa tarjetaMovil />
             )}

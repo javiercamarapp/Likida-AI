@@ -112,9 +112,9 @@ export default async function PaginaSesionesMcp({
       ) : (
         <>
           <FilaKpi columnas={3}>
-            <Kpi etiqueta={t('e26.mcp_personas')} valor={sesiones.length} sub={t('e26b.mcp_personas_nota')} />
-            <Kpi etiqueta={t('e26.mcp_clientes')} valor={sesiones.reduce((n, s) => n + s.clientes.length, 0)} sub={t('e26b.mcp_clientes_nota')} />
-            <Kpi etiqueta={t('e26.mcp_ultimo_uso')} valor={ultimoUso === null ? <SinDato texto={t('e26.mcp_nunca')} /> : fechaMx(ultimoUso)} sub={ultimoUso === null ? t('e26b.mcp_sin_uso_nota') : t('e26b.mcp_ultimo_uso_nota')} />
+            <Kpi icono="users" etiqueta={t('e26.mcp_personas')} valor={sesiones.length} sub={t('e26b.mcp_personas_nota')} />
+            <Kpi icono="plug" etiqueta={t('e26.mcp_clientes')} valor={sesiones.reduce((n, s) => n + s.clientes.length, 0)} sub={t('e26b.mcp_clientes_nota')} />
+            <Kpi icono="clock" etiqueta={t('e26.mcp_ultimo_uso')} valor={ultimoUso === null ? <SinDato texto={t('e26.mcp_nunca')} /> : fechaMx(ultimoUso)} sub={ultimoUso === null ? t('e26b.mcp_sin_uso_nota') : t('e26b.mcp_ultimo_uso_nota')} />
           </FilaKpi>
           <ListaSesionesMcp t={t} sesiones={sesiones} cortarSesiones={cortarSesiones} />
         </>

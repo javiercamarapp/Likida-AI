@@ -13,6 +13,7 @@
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { fechaMx } from '@/lib/formato';
+import { cuerpoNombre, renderEncabezado } from '../liquidacion/pdf_visual';
 import { LOGO_PNG_BASE64 } from '@/lib/marca/logo';
 
 const INK = rgb(0.06, 0.06, 0.09);
@@ -112,8 +113,12 @@ export async function generarInformePDF(inf: Informe): Promise<Uint8Array> {
 
   // ── Encabezado: el mismo arranque que el canon ──────────────────────────
   const enc = inf.razonSocial?.trim() || null;
-  text(enc ?? 'Likida', M, y, enc ? 17 : 20, bold, INK);
+  const nombre = wa(enc ?? 'Likida');
+  const xCamion = 595.28 - M - 210;
+  const cuerpoTitulo = cuerpoNombre(nombre, M, xCamion, bold, enc ? 17 : 20);
+  text(nombre, M, y, cuerpoTitulo, bold, INK);
   if (enc) text('Procesado por Likida', M, y - 13, 7.5, font, MUTED);
+  await renderEncabezado(doc, page, xCamion, y - 16, M + bold.widthOfTextAtSize(nombre, cuerpoTitulo));
   right(inf.titulo.toUpperCase(), 595.28 - M, y + 5, 9, bold, MUTED);
   if (inf.periodo) {
     const per = wa(inf.periodo);
