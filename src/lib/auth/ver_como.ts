@@ -12,8 +12,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { tenantDemo } from './tenant-demo';
+import { DIGEST_VER_COMO_SOLO_LECTURA } from './ver_como_digest';
 
-export const DIGEST_VER_COMO_SOLO_LECTURA = 'LIKIDA_VER_COMO_SOLO_LECTURA';
+export { DIGEST_VER_COMO_SOLO_LECTURA };
 
 export const MENSAJE_VER_COMO_SOLO_LECTURA =
   'Estás viendo esta flota como superadmin de Likida: el modo «ver como» es de solo lectura. No se guardó nada.';
