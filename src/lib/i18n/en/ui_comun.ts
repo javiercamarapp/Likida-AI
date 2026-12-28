@@ -71,6 +71,8 @@ export const ui_comun: Record<keyof typeof ui_comunEs, string> = {
   'nf.rotulo': 'Error 404',
   'nf.titulo': 'This route is not on the map.',
   'nf.apoyo': 'The link may have moved or been mistyped. Go back to the start: it takes you to your panel if you are signed in, and to sign-in if not.',
+  'nf.panel_titulo': 'We could not find that',
+  'nf.panel_apoyo': 'The link may have changed, or the record is no longer available in this account.',
   'nf.inicio': 'Back to start',
   'nf.soporte': 'Go to support',
   'sa.rotulo': 'Error 403',

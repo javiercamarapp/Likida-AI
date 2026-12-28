@@ -79,6 +79,8 @@ export const ui_comun = {
   'nf.rotulo': 'Error 404',
   'nf.titulo': 'Esta ruta no está en el mapa.',
   'nf.apoyo': 'El enlace pudo cambiar de lugar o venir mal escrito. Vuelve al inicio: te deja en tu panel si ya iniciaste sesión, y en el acceso si no.',
+  'nf.panel_titulo': 'No encontramos lo que buscas',
+  'nf.panel_apoyo': 'El enlace pudo cambiar o el registro ya no está disponible en esta cuenta.',
   'nf.inicio': 'Volver al inicio',
   'nf.soporte': 'Ir a soporte',
   'sa.rotulo': 'Error 403',
