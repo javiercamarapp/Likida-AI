@@ -67,6 +67,48 @@ export function PestanaConciliacion({
   const ctx = `desglose=${sel.desgloseId}${sufijo ? `&${sufijo.slice(1)}` : ''}`;
   return (
     <>
+      {/* Arriba de la lista por decisión del dueño (27-dic-2026), igual que en Liquidaciones: primero las gráficas, después los filtros con su tabla. */}
+      <div className="stack mb">
+        {sel.total > 0 && !sinComparar && (sel.cuadra === 0 ? (
+          <p className="pj-reparto">{v('pj.reparto.cero')} <b>{n(sel.sinContraparte)}</b> {v('pj.reparto.cero_sin_gasto')} <b>{n(sel.noCuadra)}</b> {v('pj.reparto.cero_no_cuadra')}</p>
+        ) : (
+          <Tarjeta titulo={v('pj.reparto.titulo')}>
+            <Franja aria={v('pj.reparto.titulo')} formato={n} total={sel.total} partes={[
+              { etiqueta: v('pj.reparto.conciliados'), valor: sel.cuadra, tono: 'ok' },
+              { etiqueta: v('pj.reparto.no_cuadra'), valor: sel.noCuadra, tono: 'alerta' },
+              { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'medio' },
+              ...(porComparar > 0 ? [{ etiqueta: v('pj.reparto.por_revisar'), valor: porComparar, tono: 'claro' as const }] : []),
+            ]} />
+          </Tarjeta>
+        ))}
+        <div className="pj-graficas">
+          <Tarjeta titulo={t('pjp.g.por_tipo')}>
+            {porTipo === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
+              : porTipo.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.g.sin_tipos')} icono="checkc" /> : <BarrasH filas={porTipo} />}
+          </Tarjeta>
+          {contraste !== undefined && (
+            <Tarjeta titulo={t('pjp.b.titulo')}>
+              {contraste === null ? <EstadoError>{t('pjp.b.error')}</EstadoError> : (
+                <div className="stack">
+                  <BarrasH filas={([['una', contraste.una], ['varias', contraste.varias], ['ninguna', contraste.ninguna], ['sin_unidad', contraste.sinUnidad]] as const)
+                    .filter(([k, v]) => k !== 'sin_unidad' || v > 0).map(([k, v]) => ({ etiqueta: t(`pjp.b.${k}`), valor: v }))} />
+                  <p className="muted sm">{t('pjp.b.nota')}</p>
+                </div>
+              )}
+            </Tarjeta>
+          )}
+          {porDia === null ? <Tarjeta titulo={t('pjp.g.por_dia')}><EstadoError>{t('pjp.g.error_por_dia')}</EstadoError></Tarjeta> : porDia.length > 1 && (
+            <Tarjeta titulo={t('pjp.g.por_dia')}>
+              <Barras valores={porDia.map((d) => d.monto)} etiquetas={porDia.map((d) => d.fecha.slice(8))} ancho={820} alto={130} hi={porDia.length - 1}
+                formato={(v) => mxn(v, tr.idioma)} aria={t('pjp.g.por_dia_aria', { desde: fechaCorta(porDia[0].fecha, tr.idioma), hasta: fechaCorta(porDia[porDia.length - 1].fecha, tr.idioma) })} />
+            </Tarjeta>
+          )}
+          <Tarjeta titulo={t('pjp.casetas_top')}>
+            {topCasetas === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
+              : topCasetas.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.sin_diferencias_sub')} icono="checkc" /> : <BarrasH filas={topCasetas} />}
+          </Tarjeta>
+        </div>
+      </div>
       <div className="toolbar">
         <Chips etiqueta={t('pjp.filtro_estado')} items={[
           { href: url({ f: 'sin_conciliar' }), nombre: t('pjp.f.sin_conciliar'), n: sel.noCuadra + sel.sinContraparte, activo: filtro === 'sin_conciliar' },
@@ -100,18 +142,6 @@ export function PestanaConciliacion({
         </BotonCajon>
       </div>
       <div className="stack">
-        {sel.total > 0 && !sinComparar && (sel.cuadra === 0 ? (
-          <p className="pj-reparto">{v('pj.reparto.cero')} <b>{n(sel.sinContraparte)}</b> {v('pj.reparto.cero_sin_gasto')} <b>{n(sel.noCuadra)}</b> {v('pj.reparto.cero_no_cuadra')}</p>
-        ) : (
-          <Tarjeta titulo={v('pj.reparto.titulo')}>
-            <Franja aria={v('pj.reparto.titulo')} formato={n} total={sel.total} partes={[
-              { etiqueta: v('pj.reparto.conciliados'), valor: sel.cuadra, tono: 'ok' },
-              { etiqueta: v('pj.reparto.no_cuadra'), valor: sel.noCuadra, tono: 'alerta' },
-              { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'medio' },
-              ...(porComparar > 0 ? [{ etiqueta: v('pj.reparto.por_revisar'), valor: porComparar, tono: 'claro' as const }] : []),
-            ]} />
-          </Tarjeta>
-        ))}
           {pagina === null ? <section className="card flush" aria-label={t('pjp.tabla')}><div className="pj-vacio"><EstadoError>{t('pjp.error_cobros')}</EstadoError></div></section> : (
             <TablaCobros filas={pagina.filas} desglose={sel.desgloseId} decidir={decidir}
               vacio={busqueda ? { titulo: t('pjp.vacio_busqueda') } : filtro === 'sin_conciliar' ? { titulo: t('pjp.todo_cuadra'), sub: t('pjp.todo_cuadra_sub') } : { titulo: t('pjp.vacio_filtro') }} />
@@ -123,33 +153,6 @@ export function PestanaConciliacion({
             {pagina.pagina < pagina.paginas && <BotonEnlace tam="sm" href={url({ p: pagina.pagina + 1 })}>{t('rest.siguiente')}</BotonEnlace>}
           </nav>
         )}
-        <div className="pj-graficas">
-          <Tarjeta titulo={t('pjp.g.por_tipo')}>
-            {porTipo === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
-              : porTipo.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.g.sin_tipos')} icono="checkc" /> : <BarrasH filas={porTipo} />}
-          </Tarjeta>
-          {contraste !== undefined && (
-            <Tarjeta titulo={t('pjp.b.titulo')}>
-              {contraste === null ? <EstadoError>{t('pjp.b.error')}</EstadoError> : (
-                <div className="stack">
-                  <BarrasH filas={([['una', contraste.una], ['varias', contraste.varias], ['ninguna', contraste.ninguna], ['sin_unidad', contraste.sinUnidad]] as const)
-                    .filter(([k, v]) => k !== 'sin_unidad' || v > 0).map(([k, v]) => ({ etiqueta: t(`pjp.b.${k}`), valor: v }))} />
-                  <p className="muted sm">{t('pjp.b.nota')}</p>
-                </div>
-              )}
-            </Tarjeta>
-          )}
-          {porDia === null ? <Tarjeta titulo={t('pjp.g.por_dia')}><EstadoError>{t('pjp.g.error_por_dia')}</EstadoError></Tarjeta> : porDia.length > 1 && (
-            <Tarjeta titulo={t('pjp.g.por_dia')}>
-              <Barras valores={porDia.map((d) => d.monto)} etiquetas={porDia.map((d) => d.fecha.slice(8))} ancho={820} alto={130} hi={porDia.length - 1}
-                formato={(v) => mxn(v, tr.idioma)} aria={t('pjp.g.por_dia_aria', { desde: fechaCorta(porDia[0].fecha, tr.idioma), hasta: fechaCorta(porDia[porDia.length - 1].fecha, tr.idioma) })} />
-            </Tarjeta>
-          )}
-          <Tarjeta titulo={t('pjp.casetas_top')}>
-            {topCasetas === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
-              : topCasetas.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.sin_diferencias_sub')} icono="checkc" /> : <BarrasH filas={topCasetas} />}
-          </Tarjeta>
-        </div>
       </div>
     </>
   );
