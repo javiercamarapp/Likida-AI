@@ -129,6 +129,21 @@ export interface ElegibilidadEstimuloPeaje {
  */
 export function calificaEstimuloPeaje(perfilCrudo: unknown, anioEjercicio: number): ElegibilidadEstimuloPeaje {
   const perfil = leerPerfil(perfilCrudo);
+  // A85-FIS-03: la fr. V cuelga CUATRO condiciones y aquí solo se leían dos (el tope de
+  // ingresos y la parte relacionada). Las otras dos se preguntan en el alta
+  // (`onboarding/forma.tsx`, cuya ayuda dice en voz alta que es la válvula «del estímulo de
+  // peaje»), se guardan, y las lee `facilidad15Declarada` para la OTRA norma: aquí no las
+  // leía nadie, así que una flota que declaraba que NO califica salía `elegible: true` y el
+  // PDF archivado le imprimía el 50%.
+  //
+  // Una negativa DECLARADA no es falta de dato: es un hecho que niega, y cierra. El
+  // «exclusivamente» de la fr. V cuelga del CONTRIBUYENTE («personas contribuyentes QUE SE
+  // DEDIQUEN exclusivamente al transporte terrestre público y privado, de carga o pasaje»),
+  // no del vehículo como la fr. IV del IEPS — así está transcrito en `normas/lif-2026-20-A.yaml`.
+  // `undefined` NO cierra (sigue siendo falta de dato) y `decidir()` mantiene el candado de
+  // siempre: un valor inferido o un default de Likida no deciden.
+  if (decidir(perfil.casetasRedNacional) === false) return { elegible: false };
+  if (decidir(perfil.dedicacionExclusivaCarga) === false) return { elegible: false };
   const menores = menoresAlTope(perfil, anioEjercicio);
   const parteRelacionada = decidir(perfil.parteRelacionada);
   if (menores === undefined || parteRelacionada === undefined) return { elegible: null };
