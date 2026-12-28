@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaDelCargo, nombreDePila } from './seudonimo';
+import { areaDelCargo, empresaEsElContacto, nombreDePila } from './seudonimo';
 import { correoPrincipal } from '../agentes/correo_libre';
 
 // 27-dic-2026: había correos en cola con «Buen día, Familia:» y «Buen día, No:». Nombres inventados, formas reales del censo.
@@ -41,4 +41,11 @@ describe('correoPrincipal', () => {
     ['A@x.mx', 'a@x.mx'], ['uno@x.com / rh@x.com', 'uno@x.com'], ['uno@x.com.mx (contacto en padrón; dominio x.com)', 'uno@x.com.mx'],
     ['no tiene', ''], [null, ''],
   ])('«%s» → «%s»', (entrada, esperado) => expect(correoPrincipal(entrada)).toBe(esperado));
+});
+
+describe('empresaEsElContacto — la persona física no se menciona a sí misma en tercera persona', () => {
+  it.each([
+    ['Ana Lopez Ejemplo', 'Ana López Ejemplo (Titular / Propietaria)', true], ['ANA LOPEZ EJEMPLO', 'Lic. Ana López Ejemplo', true],
+    ['Transportes Ana López', 'Ana López', false], ['Ana', 'Ana', false], ['Fletes Ejemplo', null, false],
+  ])('«%s» con «%s» → %s', (empresa, contacto, esperado) => expect(empresaEsElContacto(empresa, contacto)).toBe(esperado));
 });

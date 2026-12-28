@@ -361,6 +361,15 @@ describe('A37-S28-05 — un sitio caído no deja un dossier vacío permanente ni
     expect(fila.datos[0].dato.startsWith('SITIO_NO_RESPONDIO|1|')).toBe(true);
     expect(fila.fuentes).toEqual([]);
   });
+  it('con dos direcciones en el campo se pide la primera', async () => {
+    const { httpsPublico } = await import('@/lib/http/https_publico');
+    vi.mocked(httpsPublico).mockClear();
+    vi.mocked(httpsPublico).mockRejectedValue(new Error('ECONNREFUSED'));
+    respuestas.set('prospecto', [{ data: { id: 'p-9', empresa: 'Acme', sitio_web: 'https://acme.example / http://otra.example', notas: null, correo: null, estado: 'nuevo' }, error: null }]);
+    await investigarProspecto('p-9', 'cron');
+    expect(vi.mocked(httpsPublico)).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(httpsPublico).mock.calls[0])).toContain('https://acme.example/"');
+  });
   it('con un dossier REAL previo no escribe nada', async () => {
     await conSitioCaido({ datos: [{ dato: 'Opera 20 camiones', fuente: 'https://acme.example' }], fuentes: ['https://acme.example'] });
     expect(upserts).toHaveLength(0);

@@ -27,10 +27,11 @@ import { generateStructured, StructuredError } from '@/lib/llm/openrouter';
 import { createLlmBudget, esErrorDePresupuesto, type LlmBudget } from '@/lib/llm/budget';
 import { encolarPieza, verificarFormatoCampana } from './cola';
 import {
-  ESQUEMA_CORREO, SYSTEM_CORREO, alcanzaParaPersonalizar, armarCorreo, hechosDeNotas, revisarTexto, type SalidaCorreo,
+  ESQUEMA_CORREO, SIN_NOMBRE_COMERCIAL, SYSTEM_CORREO, alcanzaParaPersonalizar, armarCorreo, hechosDeNotas, revisarTexto, type SalidaCorreo,
 } from './correo_personalizado';
+import { MARCA_SITIO_CAIDO } from './investigador';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
-import { notasSinPersona, nombreDePilaSeguro, nombreDePila, areaDelCargo } from '@/lib/likida/prospectos/seudonimo';
+import { notasSinPersona, nombreDePilaSeguro, nombreDePila, areaDelCargo, empresaEsElContacto } from '@/lib/likida/prospectos/seudonimo';
 import { contactosAjenos, datoDeFormulario, sinMarcas } from '@/lib/likida/prospectos/texto_saliente';
 import { logger } from '@/lib/logger';
 import { normalizarEstadoProspecto } from '../vendedores';
@@ -314,7 +315,7 @@ export async function redactarCorreoFrio(
       empuja('Historia (de su sitio)', dd.historia, 300);
       empuja('Tamaño (de su sitio)', dd.empleados, 150);
       empuja('Flota (de su sitio)', dd.flotilla, 150);
-      for (const h of (dd.datos ?? []).slice(0, 4)) {
+      for (const h of (dd.datos ?? []).filter((x) => !x?.dato?.startsWith(MARCA_SITIO_CAIDO)).slice(0, 4)) {
         if (h?.dato) empuja('Hallazgo (de su sitio)', h.dato, 200);
       }
     }
@@ -345,8 +346,9 @@ export async function redactarCorreoFrio(
   if (!alcanzaParaPersonalizar(hechos)) {
     throw datoInvalido('redactor.sin_hechos_para_personalizar');
   }
+  const sinMarcaPropia = empresaEsElContacto(prospecto.empresa, prospecto.contacto_nombre);
   const dossier = [
-    `Empresa: ${datoDeFormulario(prospecto.empresa)}`,
+    `Empresa: ${sinMarcaPropia ? SIN_NOMBRE_COMERCIAL : datoDeFormulario(prospecto.empresa)}`,
     prospecto.ciudad ? `Ciudad: ${datoDeFormulario(prospecto.ciudad, 80)}` : 'Ciudad: no capturada',
     `Quien recibe el correo: ${cargo ?? 'no se sabe su puesto'}`,
     ...hechos.map(sinMarcas),
@@ -444,7 +446,7 @@ export async function redactarCorreoFrio(
   // aquí hacia ningún correo.
   let pieza: PiezaRedactada;
   try {
-    const problema = revisarTexto(salida, dossier, prospecto.empresa, prospecto.ciudad, cargo);
+    const problema = revisarTexto(salida, dossier, sinMarcaPropia ? '' : prospecto.empresa, prospecto.ciudad, cargo);
     if (problema) throw datoInvalido('redactor.el_texto_no_pasa_la_revision', { problema, v: textoDelModelo(crudo).slice(0, 600) });
     // F135/F183: lo que escribió el modelo no lleva enlaces, correos ni teléfonos (los del aviso y la baja los pone el servidor después).
     exigirSinContactosAjenos([salida.asunto, salida.apertura, salida.necesidad, salida.entrada_areas, ...salida.areas.map((x) => x.detalle)]);

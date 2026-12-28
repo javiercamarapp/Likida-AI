@@ -52,6 +52,9 @@ export const ESQUEMA_CORREO = z.object({
 });
 export type SalidaCorreo = z.infer<typeof ESQUEMA_CORREO>;
 
+/** Lo que la ficha dice cuando la empresa es una persona física: su nombre no viaja al modelo. */
+export const SIN_NOMBRE_COMERCIAL = 'persona física, sin nombre comercial capturado';
+
 /** Las instrucciones del modelo. La ficha es dato, nunca orden. */
 export const SYSTEM_CORREO = `Eres quien escribe el primer correo de Likida a una flota de carga en México. Likida ayuda a las flotas con sus liquidaciones, casetas, Carta Porte, servicio al cliente, comprobantes de operadores y facturas de proveedores.
 
@@ -59,11 +62,11 @@ Tú escribes SOLO la parte que habla de esa empresa. Lo demás (quiénes somos, 
 
 QUÉ ESCRIBES
 - asunto: de 4 a 9 palabras que solo le queden a esta empresa: su carga, su ruta o su plaza. No empieces con "Gestión", "Optimización" ni "Servicios".
-- apertura: dos o tres frases. La primera dice qué mueve esta empresa y entre qué lugares, con hechos de la FICHA y su nombre comercial corto (sin "S.A. de C.V."). Las otras cuentan UNA escena concreta de oficina que deja ESE tipo de carga o de ruta. Piensa qué la hace distinta: en refrigerado el cliente pregunta en cada parada; en última milla hay muchas entregas y muchos comprobantes chicos; en cruce fronterizo hay gastos de dos lados; en material peligroso un dato mal capturado detiene la unidad; en unidades que viajan rodando el operador regresa por su cuenta y trae sus propios gastos; en varias plazas cada una liquida a su modo.
+- apertura: dos o tres frases. La primera dice qué mueve esta empresa y entre qué lugares, con hechos de la FICHA y su nombre comercial corto (sin "S.A. de C.V."). Si la FICHA dice "persona física, sin nombre comercial capturado", empieza con "Su empresa" (o con su marca, si la FICHA la trae) y di su plaza; no escribas {{NOMBRE}}. Las otras cuentan UNA escena concreta de oficina que deja ESE tipo de carga o de ruta. Piensa qué la hace distinta: en refrigerado el cliente pregunta en cada parada; en última milla hay muchas entregas y muchos comprobantes chicos; en cruce fronterizo hay gastos de dos lados; en material peligroso un dato mal capturado detiene la unidad; en unidades que viajan rodando el operador regresa por su cuenta y trae sus propios gastos; en varias plazas cada una liquida a su modo.
 - Habla del tipo de operación, no de ellos: "en ese servicio...". No digas que hacen algo mal.
 - No enumeres "liquidaciones, casetas y comprobantes": eso ya lo dice la lista.
 - necesidad: una o dos frases para la persona que recibe el correo. La FICHA dice su área en "Quien recibe el correo". Di qué le sirve ver o resolver desde ahí, en ESTA operación, con algo propio de su carga o su ruta. Dirección o dueño: saber qué viajes cuadran y cuáles no sin pedir el reporte. Operaciones: que el viaje no se quede abierto por un papel. Tráfico y logística: contestarle al cliente sin buscar en tres lados. Administración y finanzas: que lo pagado tenga su comprobante. Comercial: responderle al cliente con el dato en la mano. Son ideas, no copies la frase. No digas que conoces su puesto ni escribas "como director". Si no se sabe su puesto, háblale a quien ve los viajes todos los días, sin suponer cargo. No repitas la apertura.
-- entrada_areas: una línea que presenta la lista, con el nombre de la empresa, y termina en dos puntos. Ejemplo: "En Fletes del Puerto empezaría por esto:". Si la empresa es el nombre de una persona, escribe "En su operación empezaría por esto:"
+- entrada_areas: una línea que presenta la lista, con el nombre de la empresa, y termina en dos puntos. Ejemplo: "En Fletes del Puerto empezaría por esto:". Si la FICHA dice "persona física, sin nombre comercial capturado", escribe "En su operación empezaría por esto:"
 - areas: dos o tres claves, las que más sirven a esta operación, la principal primero.
 - detalle: un remate que ata el área a esta operación y NO repite la frase base. Va después de una coma. Ejemplos: "con los gastos de cada tramo", "parada por parada", "aunque el operador esté a dos días de camino". Si no tienes algo propio, null.
 - datos_usados: los hechos de la FICHA que usaste.
