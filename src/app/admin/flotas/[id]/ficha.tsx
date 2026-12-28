@@ -1,3 +1,4 @@
+import { LogoMarca } from '@/app/ui-proto/logo-marca';
 import type { ReactNode } from 'react';
 import { mxn, numero, fechaCorta, fechaHoraMx } from '@/lib/formato';
 import type { FichaCliente } from '@/lib/admin/ficha-cliente';
@@ -235,7 +236,7 @@ export function Ficha360({
             ) : null} />
         ) : null}
         {agenteChofer !== undefined && accionAgenteChofer ? (
-          <FilaLista icono="chat" titulo={t('flotas_ficha.agente_5_escribirle_a')} sub={t('flotas_ficha.mientras_este_apagado_el')}
+          <FilaLista logo={<LogoMarca id="whatsapp" tam="m" />} titulo={t('flotas_ficha.agente_5_escribirle_a')} sub={t('flotas_ficha.mientras_este_apagado_el')}
             fin={(
               <>
                 <Insignia tono={agenteChofer.habilitado ? 'ok' : agenteChofer.razon === 'compuerta_ilegible' ? 'critico' : 'gris'}>

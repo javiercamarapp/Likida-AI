@@ -8,6 +8,7 @@ import { useT } from '@/lib/i18n/proveedor';
 import { avisos as avisosEs } from '@/lib/i18n/es/avisos';
 import { CANALES, CATEGORIAS, enSilencio, estaActivo, validarSilencio, type Canal, type Categoria, type Preferencia, type Silencio } from '@/lib/avisos/modelo';
 import { guardarPreferenciaAviso, guardarSilencioAviso, type Destino } from '@/app/ui-v2/avisos/acciones';
+import { ConLogo } from '../logo-marca';
 import './avisos.css';
 
 /** El envío por correo y WhatsApp aún no tiene un despachador que lea esta lista: se dice «pendiente», no se finge «disponible». */
@@ -70,7 +71,7 @@ export default function ConfigAvisos({ destino, ambito, prefs: prefsIniciales, s
             <thead>
               <tr>
                 <th scope="col">{t('notif.cfg.tipo')}</th>
-                {CANALES.map((c) => <th key={c} scope="col">{rotuloCanal(c)}{DISPONIBLE[c] ? null : <Insignia tono="gris">{t('notif.cfg.estado.pendiente')}</Insignia>}</th>)}
+                {CANALES.map((c) => <th key={c} scope="col">{c === 'whatsapp' ? <ConLogo nombre="WhatsApp">{rotuloCanal(c)}</ConLogo> : rotuloCanal(c)}{DISPONIBLE[c] ? null : <Insignia tono="gris">{t('notif.cfg.estado.pendiente')}</Insignia>}</th>)}
               </tr>
             </thead>
             <tbody>

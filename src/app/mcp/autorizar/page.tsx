@@ -37,6 +37,7 @@ import { appUrl } from '@/lib/env';
 import { anotarBitacora } from '@/lib/likida/bitacora_escritura';
 import { MarcoAcceso } from '../../marco-acceso';
 import { Boton } from '../../ui-proto/piezas';
+import { LogoMarca, marcaDe } from '../../ui-proto/logo-marca';
 import { perfilRestringido } from '@/lib/auth/perfil_tenant';
 import { exigirStepUpAccion } from '@/lib/auth/stepup';
 import { getT } from '@/lib/i18n/servidor';
@@ -145,6 +146,8 @@ export default async function Autorizar({
 
     );
   }
+
+  const logoDestino = destino.conocido && !destino.loopback ? marcaDe(destino.hostname) : null;
 
   // ── 2. La forma de la petición (la redirect ya está verificada) ──────────
   if (responseType !== 'code') {
@@ -295,6 +298,8 @@ export default async function Autorizar({
       ) : null}
       <div className="acceso-nota" role="note">
         <p>
+          {/* El logo solo con un destino reconocido: en un dominio ajeno le daría la confianza de una marca que no es. */}
+          {logoDestino && <><LogoMarca id={logoDestino} />{' '}</>}
           {rico(t('mcp.consent.entrega', { host: destino.host, propia: destino.loopback ? t('mcp.consent.propia_maquina') : '' }), { strong: (c) => <strong>{c}</strong> })}
         </p>
         <p className="muted sm">

@@ -8,6 +8,7 @@ import { puedeVerRuta } from '@/lib/auth/visibilidad';
 import { puedeExportar } from '@/lib/auth/permisos';
 import { hoyMx, fechaMx } from '@/lib/formato';
 import { ahoraMs } from '@/lib/saludo';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 import { sufijoTenant } from '../sufijo';
 import {
   guardarPerfilExportacionErp,
@@ -45,7 +46,7 @@ const listaDeColumnas = (v: FormDataEntryValue | null): string[] =>
 function EstadoPerfil({ etiqueta, perfil, leyoOk, tr = trEs }: { etiqueta: string; perfil: PerfilExportacionErp | null; leyoOk: boolean; tr?: Tr }) {
   return (
     <p className="ag-nota">
-      <strong>{etiqueta}:</strong>{' '}
+      <ConLogo nombre={etiqueta}><strong>{etiqueta}:</strong></ConLogo>{' '}
       {!leyoOk
         ? tr('contador.perfilErp.noPudeLeerSi')
         : perfil
