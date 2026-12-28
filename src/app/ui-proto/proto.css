@@ -177,7 +177,7 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .ph{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px} .ph h1{font-size:var(--h1);line-height:1.1;font-weight:600;letter-spacing:-.8px} .ph-s{color:var(--muted);margin-top:4px;max-width:70ch} .ph-a{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-s);min-width:0}
 .card-h{display:flex;align-items:center;gap:10px;padding:14px 18px 0;flex-wrap:wrap} .card-h h3{font-size:15px;margin-right:auto} .card-b{padding:14px 18px 18px}
-.card.flush .card-b{padding:0} .card.flush>.vacio-box,.card.flush>*>.vacio-box,.tbl td>.vacio-box{border:0} .card.dark{background:linear-gradient(160deg,#26262B,var(--oscuro));border-color:var(--oscuro);color:var(--on-oscuro-2)} .card.dark h3,.card.dark b,.card.dark .kpi-v{color:var(--on-oscuro)} .card.dark .muted{color:var(--on-oscuro-2)}
+.card.flush .card-b{padding:0} .card .vacio-box,.tbl td>.vacio-box{border:0} .card.dark{background:linear-gradient(160deg,#26262B,var(--oscuro));border-color:var(--oscuro);color:var(--on-oscuro-2)} .card.dark h3,.card.dark b,.card.dark .kpi-v{color:var(--on-oscuro)} .card.dark .muted{color:var(--on-oscuro-2)}
 .card.soft{background:var(--accent-soft);border-color:transparent}
 .grid:where(.g2,.g3,.g4,.g5,.g21,.g12,.g32){display:grid;gap:var(--gap)} .g2{grid-template-columns:repeat(2,minmax(0,1fr))} .g3{grid-template-columns:repeat(3,minmax(0,1fr))} .g4{grid-template-columns:repeat(4,minmax(0,1fr))} .g5{grid-template-columns:repeat(5,minmax(0,1fr))}
 .g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)} .g12{grid-template-columns:minmax(0,1fr) minmax(0,2fr)} .g32{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
@@ -221,6 +221,10 @@ html:has(.sk-app) body{background:radial-gradient(1200px 520px at 85% -10%,#ECEC
 .chip{display:inline-flex;align-items:center;gap:6px;height:var(--h-chip);padding:0 12px;border-radius:99px;border:1px solid var(--line2);background:var(--panel);font-size:12.5px;font-weight:600;color:var(--txt);cursor:pointer} .chip:hover{border-color:var(--ink)} .chips{gap:6px} .chip b{font-weight:700;opacity:.7;color:inherit} .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .tbl-w{position:relative;overflow:auto;border-radius:var(--radius-s);max-width:100%} .tbl{width:100%;border-collapse:collapse;font-size:13.5px} .tbl th{text-align:left;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:700;background:var(--panel)}
 .tbl td{padding:0 12px;height:calc(var(--h-row) + 8px);border-bottom:1px solid var(--line);vertical-align:middle} .tbl tr:last-child td{border-bottom:0} .tbl tbody tr:hover td{background:var(--panel2)} .tbl tr[data-href]{cursor:pointer} .tbl th.num,.tbl td.num{text-align:right} .tbl td.w{white-space:nowrap}
+/* El texto de la tabla arranca donde arranca el título de su tarjeta. */
+.card:not(.flush)>.card-b>.tbl-w{margin-inline:-18px;max-width:none;border-radius:0} :is(.card.flush,.card-b,.card)>.tbl-w>.tbl>*>tr>:first-child,.card.flush>.card-b>.tbl-w>.tbl>*>tr>:first-child{padding-left:18px} :is(.card.flush,.card-b,.card)>.tbl-w>.tbl>*>tr>:last-child,.card.flush>.card-b>.tbl-w>.tbl>*>tr>:last-child{padding-right:18px}
+/* Entre teléfono y escritorio la tabla puede deslizarse, pero la acción de cada renglón se queda a la vista. */
+@media (min-width:641px) and (max-width:1180px){.tbl tbody tr>td:last-child:has(.btn,.icon-btn,button){position:sticky;right:0;z-index:1;background:var(--panel);box-shadow:-10px 0 10px -10px rgba(14,14,16,.28)}}
 .vacio-box{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--muted);padding:30px 18px;border:1px dashed var(--line2);border-radius:var(--radius-m)} .vacio-box b{color:var(--ink)} .vacio-box .ic{width:26px;height:26px;color:var(--c3)}
 .card.dark .vacio-box{border-color:var(--oscuro-line);color:var(--on-oscuro-2)} .card.dark .vacio-box b{color:var(--on-oscuro)} .card.dark .vacio-box .ic{color:var(--on-oscuro-2)}
 .prog{height:8px;border-radius:99px;background:var(--bg2);overflow:hidden} .prog i{display:block;height:100%;background:var(--chart-3);border-radius:99px;transform-origin:left} .prog.ink i{background:var(--ink)}
@@ -382,7 +386,8 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
 .vz-placa-ok{color:var(--ok);background:var(--ok-bg)} .vz-placa-alerta{color:var(--warn);background:var(--warn-bg)} .vz-placa-critico{color:var(--bad);background:var(--bad-bg)}
 .vz-placa-dark,.card.dark .vz-placa,.kpi.dark .vz-placa{color:var(--on-oscuro);background:linear-gradient(180deg,#3A3A40,#1C1C20);box-shadow:inset 0 0 0 1px var(--oscuro-line),inset 0 1px 0 rgba(255,255,255,.12)}
 .li .ico{background:linear-gradient(180deg,#fff,var(--bg2));box-shadow:inset 0 0 0 1px var(--line2),inset 0 1px 0 #fff}
-.kpi-c{display:flex;align-items:center;gap:8px;min-width:0} .kpi-c .kpi-l{flex:1;min-width:0} .kpi-g{margin-top:6px}
+/* Dos renglones de rótulo caben en el alto de la placa: la cifra no baja respecto de sus vecinas. */
+.kpi-c{display:flex;align-items:center;gap:8px;min-width:0;min-height:34px} .kpi-c .kpi-l{flex:1;min-width:0;line-height:1.3} .kpi-g{margin-top:6px}
 .vacio-box .vz-render{margin:-4px 0 2px}
 .vz-cuadro{position:relative;display:flex;align-items:center;gap:20px;min-height:168px;padding:22px 24px;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius);background:radial-gradient(420px 220px at 88% 40%,#fff,rgba(255,255,255,0) 70%),var(--bg2)}
 .vz-cuadro-t{flex:1;min-width:0;max-width:62ch} .vz-cuadro h2,.vz-cuadro h3{font-size:20px;line-height:1.2;letter-spacing:-.4px} .vz-cuadro-s{margin-top:6px;color:var(--muted)} .vz-cuadro-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px} .vz-cuadro-r{margin:-14px 0}
@@ -433,7 +438,11 @@ main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibil
 @media (max-width:640px){.tbl.tbl-m{display:block;min-width:0} .tbl-m tbody{display:block} .tbl-m thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tbl-m tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)} .tbl-m tbody tr:last-child{border-bottom:0} .tbl-m tbody tr:has(>td>.vacio-box){display:block;padding:0}
 .tbl-m tbody td{grid-column:1/-1;height:auto;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;color:var(--muted);overflow-wrap:anywhere} .tbl-m tbody tr:hover td{background:none}
-.tbl-m tbody td.m-a{grid-area:1/1;font-size:14px;font-weight:600;color:var(--ink)} .tbl-m tbody td.m-b{grid-area:1/2;font-size:14.5px;font-weight:600;color:var(--ink);text-align:right;white-space:nowrap} .tbl-m tbody td.m-c{grid-area:2/1} .tbl-m tbody td.m-d{grid-area:2/2;text-align:right;justify-self:end} .tbl-m tbody td.m-no{display:none}}
+.tbl-m tbody td.m-a{grid-area:1/1;font-size:14px;font-weight:600;color:var(--ink)} .tbl-m tbody td.m-b{grid-area:1/2;font-size:14.5px;font-weight:600;color:var(--ink);text-align:right;white-space:nowrap} .tbl-m tbody td.m-c{grid-area:2/1} .tbl-m tbody td.m-d{grid-area:2/2;text-align:right;justify-self:end} .tbl-m tbody td.m-no{display:none}
+/* Ficha automática: la tabla que no declara posiciones pone su primera columna de título y cada dato con su nombre. */
+.tbl-auto tbody th{grid-column:1/-1;height:auto;padding:0!important;border:0;background:none;white-space:normal;text-align:left;text-transform:none;letter-spacing:0;font-size:14px;font-weight:600;color:var(--ink);overflow-wrap:anywhere} .tbl-auto tbody td{padding:0!important}
+.tbl-auto tbody td.m-t{font-size:14px;font-weight:600;color:var(--ink)} .tbl-auto tbody td[data-l]{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);justify-items:end;align-items:baseline;gap:0 14px;text-align:right;color:var(--ink)} .tbl-auto tbody td[data-l]>*{grid-column:2} .tbl-auto tbody td[data-l]::before{content:attr(data-l);grid-area:1/1;justify-self:start;text-align:left;font-size:12.5px;color:var(--muted)} .tbl-auto tbody td:empty{display:none}}
+
 .sk-avisos-alto{margin:0 0 14px}
 @media (max-width:640px){.kpi-v:not(.kpi-t,.cifra-g){font-size:24px} .tbl-m .pj-abrir{min-height:0!important}}
 /* Inicio en el celular: tras las cifras va «Requiere tu atención»; lo demás conserva su orden. */
@@ -459,3 +468,18 @@ main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibil
 }
 @keyframes vh-entra{from{opacity:0;transform:translateX(16%)}} @keyframes vh-aparece{from{opacity:0}} @keyframes vh-cierra{from{opacity:1}to{opacity:0}}
 .anim[data-vista] :is(.vh,.vh img,.vh-esc-d>div){animation:none}
+
+/* Encabezado en el teléfono: los botones van en su propio renglón y el principal, primero. */
+@media (max-width:700px){.ph-a{margin-left:0;width:100%} .ph-a>.btn-p{order:-1}}
+/* Todo desplegable lleva la misma flecha: gira al abrir, sin el triángulo del navegador. */
+.sk-app details:is(:not([class]),.sm,.cer-criterios,.cer-otras,.ag-mas,.cta-det,.cpp-legal,.cpp-caja,.liqp-mas,.bo-servicio,.bo-pie,.rv-pj-det)>summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer}
+.sk-app details:is(:not([class]),.sm,.cer-criterios,.cer-otras,.ag-mas,.cta-det,.cpp-legal,.cpp-caja,.liqp-mas,.bo-servicio,.bo-pie,.rv-pj-det)>summary::-webkit-details-marker{display:none}
+.sk-app details:is(:not([class]),.sm,.cer-criterios,.cer-otras,.ag-mas,.cta-det,.cpp-legal,.cpp-caja,.liqp-mas,.bo-servicio,.bo-pie,.rv-pj-det)>summary::after{content:"";width:7px;height:7px;flex:none;border-right:1.8px solid var(--muted);border-bottom:1.8px solid var(--muted);transform:translateY(-2px) rotate(45deg);transition:transform var(--t) var(--ease)}
+.sk-app details[open]:is(:not([class]),.sm,.cer-criterios,.cer-otras,.ag-mas,.cta-det,.cpp-legal,.cpp-caja,.liqp-mas,.bo-servicio,.bo-pie,.rv-pj-det)>summary::after{transform:translateY(2px) rotate(225deg)}
+.vacio-box .ag-mas>summary{justify-content:center}
+.vacio-box .h-vacio{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.4px;color:var(--ink)}
+/* Los controles de un renglón no se encogen ni se parten: la acción se lee completa y en la misma línea. */
+.tbl td form.row{flex-wrap:nowrap} .tbl td .row>.btn,.tbl td .row form,.tbl td form>.btn{flex:none}
+@media (min-width:641px) and (max-width:1180px){.tbl:not(.tbl-esq) tbody td{padding-block:7px}}
+/* Una ficha dentro de una tarjeta con relleno ya trae su margen: no lo suma dos veces. */
+@media (max-width:640px){.tbl-auto tbody tr{padding-inline:18px} .card:not(.flush) .card-b :not(.card-b)>.tbl-w .tbl-auto tbody tr{padding-inline:0}}

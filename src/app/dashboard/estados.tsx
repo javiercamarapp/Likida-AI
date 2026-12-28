@@ -3,7 +3,7 @@
 import { isValidElement, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n/proveedor';
 import { dashboard_a as dashboard_aEs } from '@/lib/i18n/es/dashboard_a';
-import { Icono } from '@/app/ui-proto/iconos';
+import { PlacaIcono } from '@/app/ui-proto/visual/ilustracion';
 import { Aviso, Boton, BotonEnlace, BotonReintentar, TextoAg } from './agentes/piezas';
 
 // Los estados del prototipo (`.vacio-box` y el aviso de error) con la firma que ya usaban las pantallas de /dashboard. Así las ~50 pantallas dejan de pintar su propia
@@ -28,7 +28,7 @@ export function EstadoVacio({ titulo, children, accion }: { titulo?: string; ico
   const largo = largoTexto(children) > LARGO_MAX_VACIO;
   return (
     <div className="vacio-box" role="status">
-      <Icono nombre="box" />
+      <PlacaIcono icono="box" tam="l" />
       <b>{titulo ?? t('est.sinDatos')}</b>
       <div className="sm">{largo ? <details className="ag-mas"><summary>{t('est.verMas')}</summary><div>{children}</div></details> : children}</div>
       {accion ? <BotonEnlace tamano="sm" href={accion.href}>{accion.texto}</BotonEnlace> : null}

@@ -19,7 +19,7 @@
 /* ── Tabla compacta de semáforos (Rovaq): a partir de 820 px vuelve a ser UNA tabla (cabecera 36, filas ~50, una por servicio); debajo, tarjeta-fila apilada.
    Anula el apilado de `publico-r2.css` (que lo forzaba a todo ancho) sin editar ese archivo compartido. ── */
 @media (min-width: 820px) {
-  [data-ui="v2"] .rv-estado__tabla { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  [data-ui="v2"] .rv-estado__tabla { overflow-x: auto; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); }
   [data-ui="v2"] .rv-estado__tabla table { display: table; width: 100%; border-collapse: collapse; }
   [data-ui="v2"] .rv-estado__tabla thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip: auto; }
   [data-ui="v2"] .rv-estado__tabla tbody { display: table-row-group; }
@@ -32,7 +32,7 @@
 }
 
 /* Cabecera del estado general y chips de estado (`.status-chip` de Rovaq: 22 px, fondo de tono; neutro #f1f1f2 si no hay medición). */
-[data-ui="v2"] .rv-estado__general { margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; background: #f1f1f2; }
+[data-ui="v2"] .rv-estado__general { margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-radius: 16px; background: #f1f1f2; }
 [data-ui="v2"] .rv-estado__general[data-estado="ok"] { background: var(--okbg); }
 [data-ui="v2"] .rv-estado__general[data-estado="degradado"] { background: var(--warnbg); }
 [data-ui="v2"] .rv-estado__general[data-estado="caido"] { background: var(--badbg); }

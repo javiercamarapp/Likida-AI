@@ -207,20 +207,20 @@ export function TablaBase<T>({ etiqueta, columnas, filas, idFila, vacio, filaEle
   if (filas.length === 0) return <EstadoVacio titulo={vacio?.titulo ?? <TextoAg k="sin_filas" />} accion={vacio?.accion}>{vacio?.texto}</EstadoVacio>;
   return (
     <div className="tbl-w ag-tbl" role="region" aria-label={etiqueta} tabIndex={0}>
-      <table className="tbl">
+      <table className="tbl tbl-m tbl-auto" role="table">
         <caption className="sr">{etiqueta}</caption>
-        <thead><tr>
+        <thead role="rowgroup"><tr role="row">
           {columnas.map((c) => {
             const propia = cabecera?.(c) ?? null;
-            return <th key={c.id} scope="col" aria-sort={propia?.aria} className={c.alinear === 'der' ? 'num' : undefined}>{propia ? propia.nodo : c.tituloOculto ? <span className="sr">{c.titulo}</span> : c.titulo}</th>;
+            return <th key={c.id} scope="col" role="columnheader" aria-sort={propia?.aria} className={c.alinear === 'der' ? 'num' : undefined}>{propia ? propia.nodo : c.tituloOculto ? <span className="sr">{c.titulo}</span> : c.titulo}</th>;
           })}
         </tr></thead>
-        <tbody>
+        <tbody role="rowgroup">
           {filas.map((f) => (
-            <tr key={idFila(f)} {...atributosFila?.(f)} aria-current={filaElegida === idFila(f) ? 'true' : undefined}>
-              {columnas.map((c) => c.principal
-                ? <th key={c.id} scope="row">{c.celda(f)}</th>
-                : <td key={c.id} className={c.alinear === 'der' ? 'num' : undefined}>{c.celda(f)}</td>)}
+            <tr key={idFila(f)} role="row" {...atributosFila?.(f)} aria-current={filaElegida === idFila(f) ? 'true' : undefined}>
+              {columnas.map((c, i) => c.principal
+                ? <th key={c.id} scope="row" role="rowheader">{c.celda(f)}</th>
+                : <td key={c.id} role="cell" className={cx(c.alinear === 'der' && 'num', i === 0 && 'm-t') || undefined} data-l={i > 0 && !c.tituloOculto ? c.etiquetaMovil ?? c.titulo : undefined}>{c.celda(f)}</td>)}
             </tr>
           ))}
         </tbody>

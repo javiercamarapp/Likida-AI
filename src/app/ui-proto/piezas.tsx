@@ -197,12 +197,16 @@ export function Tabla({ columnas, filas, vacio, etiqueta }: {
   columnas: ColumnaTabla[]; filas: FilaTabla[]; vacio?: { titulo: string; sub?: string; icono?: NombreIcono }; etiqueta?: string;
 }) {
   // En ficha la tabla cambia de `display` y el navegador le quita su semántica: se declara a mano.
-  const ficha = columnas.some((c) => c.movil);
+  const conPosicion = columnas.some((c) => c.movil);
+  // Sin posiciones declaradas la ficha se arma sola: la primera columna es el título y las demás dicen su nombre.
+  const auto = !conPosicion && columnas.length > 1;
+  const ficha = conPosicion || auto;
   const rol = (r: string) => (ficha ? { role: r } : {});
-  const clase = (c: ColumnaTabla | undefined) => une(c?.num && 'num', c?.movil && `m-${c.movil}`) || undefined;
+  const clase = (c: ColumnaTabla | undefined, i = -1) => une(c?.num && 'num', c?.movil && `m-${c.movil}`, auto && i === 0 && 'm-t') || undefined;
+  const nombre = (i: number) => { const t = columnas[i]?.titulo; return auto && i > 0 && typeof t === 'string' && t ? t : undefined; };
   return (
     <div className="tbl-w">
-      <table className={une('tbl', ficha && 'tbl-m')} aria-label={etiqueta} {...rol('table')}>
+      <table className={une('tbl', ficha && 'tbl-m', auto && 'tbl-auto')} aria-label={etiqueta} {...rol('table')}>
         <thead {...rol('rowgroup')}>
           <tr {...rol('row')}>{columnas.map((c, i) => <th key={i} scope="col" className={clase(c)} {...rol('columnheader')}>{c.titulo}</th>)}</tr>
         </thead>
@@ -210,7 +214,7 @@ export function Tabla({ columnas, filas, vacio, etiqueta }: {
           {filas.length ? filas.map((f) => (
             <tr key={f.clave} data-href={f.href} {...rol('row')}>
               {f.celdas.map((c, i) => (
-                <td key={i} className={clase(columnas[i])} {...rol('cell')}>
+                <td key={i} className={clase(columnas[i], i)} data-l={nombre(i)} {...rol('cell')}>
                   {i === 0 && f.href ? <Enlace href={f.href}>{c}</Enlace> : c}
                 </td>
               ))}
