@@ -352,7 +352,9 @@ export async function investigarProspecto(
   // ── 1. Descargar el sitio real (si se conoce) ─────────────────────────
   const paginas: Pagina[] = [];
   let aviso: string | null = null;
-  const sitio = prospecto.sitio_web?.trim();
+  // El censo a veces guarda dos direcciones juntas («https://a.com / http://b.com»): se lee la primera.
+  const capturado = prospecto.sitio_web?.trim();
+  const sitio = capturado?.match(/^https?:\/\/[^\s,;]+/i)?.[0] ?? capturado;
   if (sitio && /^https?:\/\//i.test(sitio)) {
     const portada = await bajarPagina(sitio);
     if (portada) {
