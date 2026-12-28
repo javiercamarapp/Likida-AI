@@ -11,6 +11,7 @@ import { TrazaFinal, TrazaViva, textoMs } from './traza';
 import { descargar, repartoACsv, serieACsv, tablaACsv, textoParaCopiar, visualesDe } from './exportar';
 import type { PasoTraza, Respuesta } from './respuestas';
 import type { Turno } from './use-analista';
+import { vistaDe } from './vistas';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { rico } from '@/lib/i18n/rico';
@@ -59,7 +60,7 @@ export function RespuestaVista({ turno, ultimo, ocupado, fase, pasosVivos, onRep
     return () => clearTimeout(t);
   }, [copiado]);
 
-  if (r.pendiente) return <div className="rv-chat__respuesta" data-nuevo={turno.nuevo}><TrazaViva fase={fase} pasos={pasosVivos} /></div>;
+  if (r.pendiente) return <div className="rv-chat__respuesta" data-nuevo={turno.nuevo}><TrazaViva fase={fase} pasos={pasosVivos} render={vistaDe(turno.q).render} /></div>;
   if (r.cancelada) return <p className="rv-chat__cancelada" data-nuevo={turno.nuevo}>{r.texto}</p>;
   if (!turno.q.trim() && !r.texto) return null;
 

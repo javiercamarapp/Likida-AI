@@ -9,6 +9,8 @@ import type { Conversacion } from './use-analista';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { rico } from '@/lib/i18n/rico';
+import { Ilustracion } from '@/app/ui-proto/visual/ilustracion';
+import LogoV2 from '../shell/logo-v2';
 
 /** El `MAX_LISTA` de los dos listados del servidor (lib/likida/chat/conversaciones.ts y lib/agents/copiloto-historial.ts): la pantalla confiesa el tope. */
 export const TOPE_CONVERSACIONES = 100;
@@ -29,23 +31,22 @@ export function grupoDe(iso: string, ahora: number): Grupo {
   return 'antes';
 }
 
-/** El botón «Historial» con el conteo real (se esconde mientras la columna de escritorio está abierta). */
-export function BotonHistorial({ convs, expandido, oculto, onClick, boton }: {
-  convs: Conversacion[] | 'error' | null; expandido: boolean; oculto: boolean; onClick: () => void; boton: RefObject<HTMLButtonElement | null>;
+/** El botón «Historial» con el conteo real. */
+export function BotonHistorial({ convs, expandido, onClick, boton }: {
+  convs: Conversacion[] | 'error' | null; expandido: boolean; onClick: () => void; boton: RefObject<HTMLButtonElement | null>;
 }) {
   const { t, idioma } = useT('resto', restoEs);
   return (
-    <button ref={boton} type="button" className="btn btn-s rv-chat__hist-boton" data-oculto={oculto || undefined}
-      aria-expanded={expandido} aria-controls="chat-historial" aria-label={t('ch.historial_de_conversaciones')} onClick={onClick}>
+    <button ref={boton} type="button" className="btn btn-s rv-chat__hist-boton" aria-haspopup="dialog"
+      aria-expanded={expandido} aria-label={t('ch.historial_de_conversaciones')} onClick={onClick}>
       <Icono nombre="clock" />{rico(t('ch.e0_historial_e0'), { e0: (c) => <span>{c}</span> })}{Array.isArray(convs) && <span className="rv-chat__hist-cuenta">{convs.length >= TOPE_CONVERSACIONES ? `${TOPE_CONVERSACIONES}+` : numero(convs.length, idioma)}</span>}
     </button>
   );
 }
 
-/** El contenido del historial: nuevo chat, búsqueda y las conversaciones guardadas por día. Se define UNA vez y se monta en un solo sitio. */
-function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar, escritorio }: {
-  convs: Conversacion[] | 'error' | null; activa: string | null; errorCarga: string | null;
-  onNuevo: () => void; onAbrir: (id: string) => void; onCerrar: () => void; escritorio: boolean;
+/** El contenido del historial: cuántas hay, chat nuevo junto al buscador y las conversaciones guardadas por día. */
+function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir }: {
+  convs: Conversacion[] | 'error' | null; activa: string | null; errorCarga: string | null; onNuevo: () => void; onAbrir: (id: string) => void;
 }) {
   const { t, idioma } = useT('resto', restoEs);
   const [busqueda, setBusqueda] = useState('');
@@ -61,18 +62,18 @@ function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar
   );
   return (
     <>
+      {Array.isArray(convs) && (
+        <p className="rv-chat__hist-sub">
+          {convs.length === 0 ? t('cta.pr.conv_cero') : convs.length === 1 ? t('cta.pr.conv_una') : t('cta.pr.conv_varias', { n: convs.length >= TOPE_CONVERSACIONES ? `${TOPE_CONVERSACIONES}+` : numero(convs.length, idioma) })}
+        </p>
+      )}
       <div className="rv-chat__hist-top">
         <Boton onClick={onNuevo} data-autofocus className="rv-chat__hist-nuevo">
           <Icono nombre="plus" />{rico(t('ch.e0_nuevo_chat_e0'), { e0: (c) => <span>{c}</span> })}</Boton>
-        {escritorio && (
-          <button type="button" className="icon-btn rv-chat__hist-cerrar" title={t('ch.cerrar_historial')} aria-label={t('ch.cerrar_historial')} onClick={onCerrar}>
-            <Icono nombre="x" />
-          </button>
-        )}
+        <label className="rv-chat__hist-buscar">
+          <Icono nombre="search" />{rico(t('ch.e0_buscar_chats_e0'), { e0: (c) => <span className="sr">{c}</span> })}<input type="search" className="bg-transparent border-0" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={t('ch.buscar_chats')} aria-label={t('ch.buscar_chats')} data-anillo="envolvente" />
+        </label>
       </div>
-      <label className="rv-chat__hist-buscar">
-        <Icono nombre="search" />{rico(t('ch.e0_buscar_chats_e0'), { e0: (c) => <span className="sr">{c}</span> })}<input type="search" className="bg-transparent border-0" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder={t('ch.buscar_chats')} aria-label={t('ch.buscar_chats')} data-anillo="envolvente" />
-      </label>
       {errorCarga && <p className="rv-chat__hist-error" role="alert">{errorCarga}</p>}
       <div className="rv-chat__hist-lista">
         {convs === null && (
@@ -84,9 +85,10 @@ function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar
           <p className="rv-chat__hist-ayuda" role="status">{t('ch.no_se_pudo_leer_el_historial_2')}</p>
         )}
         {Array.isArray(convs) && filtradas.length === 0 && (
-          <p className="rv-chat__hist-ayuda" role="status">
-            {convs.length === 0 ? 'Sin chats recientes.' : `Nada coincide con «${busqueda.trim()}».`}
-          </p>
+          <div className="rv-chat__hist-vacio" role="status">
+            <Ilustracion nombre="bandeja" lado={96} />
+            <p className="rv-chat__hist-ayuda">{convs.length === 0 ? t('cta.pr.conv_vacio') : t('cta.pr.conv_nada', { q: busqueda.trim() })}</p>
+          </div>
         )}
         {Array.isArray(convs) && convs.length >= TOPE_CONVERSACIONES && (
           <p className="rv-chat__hist-ayuda" role="note">{t('ch.las_mas_recientes_las_anteriores_siguen', { topeConversaciones: TOPE_CONVERSACIONES })}</p>
@@ -107,30 +109,24 @@ function CuerpoHistorial({ convs, activa, errorCarga, onNuevo, onAbrir, onCerrar
           </section>
         ))}
       </div>
+      <footer className="rv-chat__hist-pie">
+        <p>{t('cta.pr.conv_pie')}</p>
+        <LogoV2 variante="horizontal" alto={13} decorativo />
+      </footer>
     </>
   );
 }
 
-/**
- * El panel Historial. Sobre `lg` es una columna EN FLUJO (hermana del hilo: al abrirse el chat se comprime y se re-centra solo, el
- * ancho anima a 352 px con la curva del producto; cerrada es inerte). Bajo `lg` es el cajón del prototipo sobre el motor único de overlays (Esc, foco atrapado, scroll lock y retorno de foco al botón «Historial»). Todo con clases: sin `style=`.
- */
-export default function PanelHistorial({ movil, abierto, onCerrar, ...cuerpo }: {
-  movil: boolean; abierto: boolean; onCerrar: () => void;
+/** El panel Historial, igual que en Atiende (28-dic-2026): el cajón del motor único de overlays en todos los anchos (velo, Esc, foco
+ *  atrapado y retorno de foco al botón «Historial»); en el teléfono, su hoja inferior. Todo con clases: sin `style=`. */
+export default function PanelHistorial({ abierto, onCerrar, ...cuerpo }: {
+  abierto: boolean; onCerrar: () => void;
   convs: Conversacion[] | 'error' | null; activa: string | null; errorCarga: string | null; onNuevo: () => void; onAbrir: (id: string) => void;
 }) {
   const { t } = useT('resto', restoEs);
-  if (movil) {
-    return (
-      <Cajon abierto={abierto} alCerrar={onCerrar} titulo={t('ch.historial')}>
-        <div className="rv-historial rv-chat__hist-cuerpo"><CuerpoHistorial {...cuerpo} onCerrar={onCerrar} escritorio={false} /></div>
-      </Cajon>
-    );
-  }
   return (
-    <div id="chat-historial" className="rv-chat__hist" data-abierto={abierto} inert={!abierto}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCerrar(); } }}>
-      <div className="rv-chat__hist-caja rv-chat__hist-cuerpo"><CuerpoHistorial {...cuerpo} onCerrar={onCerrar} escritorio /></div>
-    </div>
+    <Cajon abierto={abierto} alCerrar={onCerrar} titulo={t('ch.historial')}>
+      <div className="rv-historial rv-chat__hist-cuerpo"><CuerpoHistorial {...cuerpo} /></div>
+    </Cajon>
   );
 }

@@ -130,14 +130,14 @@ const FIN_ACCION = {
 };
 
 describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
-  it('portada idéntica a «Pregúntale»: recuadro 760 × 52, título 34/600 del prototipo, temas como pestañas, sin clip', async () => {
+  it('portada idéntica a «Pregúntale»: recuadro 760 × 52, título 26/650, temas en pastillas, sin clip', async () => {
     const p = await abrir();
-    expect(await p.locator('h1').innerText()).toBe('Pregúntale');
+    expect(await p.locator('h1').innerText()).toBe('Pregúntale a Likida');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
     expect(Math.round(caja!.width)).toBe(760);
     // 52 = 36 de la caja de texto + 2 × 7 de relleno + 2 × 1 de borde.
     expect(Math.round(caja!.height)).toBe(52);
-    expect(await p.locator('h1').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('34px/600');
+    expect(await p.locator('h1').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).fontWeight}`)).toBe('26px/650');
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__clip').count()).toBe(0);
     await p.close();
@@ -230,8 +230,8 @@ describe.skipIf(SIN_NAVEGADOR)('copiloto unificado · página', () => {
     await p.waitForSelector('.rv-chat__hist-cuenta');
     expect(await p.locator('.rv-chat__hist-cuenta').innerText()).toBe('100+');
     await p.click('.rv-chat__hist-boton');
-    await p.waitForSelector('#chat-historial[data-abierto="true"]');
-    expect(await p.locator('#chat-historial').innerText()).toContain('Las 100 más recientes');
+    await p.waitForSelector('dialog[open] .rv-historial');
+    expect(await p.locator('dialog[open] .rv-historial').innerText()).toContain('Las 100 más recientes');
     await p.close();
   }, 40_000);
 });

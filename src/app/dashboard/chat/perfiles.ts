@@ -8,8 +8,8 @@ export interface TemaAgente { categoria: string; preguntas: string[]; /** Identi
 export interface TextosAgente {
   titulo: string;
   subtitulo: string;
-  /** Lo que dice la portada antes de la primera pregunta. */
-  saludo: string;
+  /** La aclaración al pie de la portada. */
+  nota: string;
   placeholder: string;
   etiquetaFormulario: string;
   etiquetaCampo: string;
@@ -29,9 +29,9 @@ export interface PerfilAgente {
 
 export const perfilCliente = (t: TResto = T_RESTO_ES): PerfilAgente => ({
   textos: {
-    titulo: t('cta.pr.titulo'),
-    subtitulo: t('cta.pr.sub'),
-    saludo: t('cta.pr.saludo'),
+    titulo: t('cta.pr.h1'),
+    subtitulo: t('cta.pr.h1_sub'),
+    nota: t('cta.pr.nota'),
     placeholder: t('cta.pr.escribe'),
     etiquetaFormulario: t('ch.preguntar_a_tus_datos'),
     etiquetaCampo: t('op.pregunta_sobre_tu_operacion_2'),
@@ -46,9 +46,9 @@ export const PERFIL_CLIENTE = perfilCliente();
 
 export const perfilSuperadmin = (t: TResto = T_RESTO_ES): PerfilAgente => ({
   textos: {
-    titulo: t('cta.pr.titulo'),
+    titulo: t('cta.pr.h1'),
     subtitulo: t('ch.la_compania_entera_con_la_cifra'),
-    saludo: t('cta.pr.saludo_copiloto'),
+    nota: t('cta.pr.saludo_copiloto'),
     placeholder: t('cta.pr.escribe'),
     etiquetaFormulario: t('ch.preguntar_al_copiloto'),
     etiquetaCampo: t('ch.pregunta_al_copiloto'),

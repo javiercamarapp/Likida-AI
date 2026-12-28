@@ -6,6 +6,7 @@ import { Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
 import { useSearchParams } from 'next/navigation';
 import { Icono } from '@/app/ui-proto/iconos';
 import type { Visual } from './respuestas';
+import { barrasDe } from './vistas';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 
 /** La línea al ancho REAL de su tarjeta: así sus rótulos miden lo mismo en el panel de 400 px, en el teléfono y en la página. */
@@ -74,16 +75,18 @@ export default function BloqueRespuesta({ v, indice, nuevo = false, t = T_RESTO_
       </section>
     );
   }
+  const barras = barrasDe(v.filas);
   return (
     // FE-19: la tabla que devuelve el asistente es de ancho DESCONOCIDO (la arma una consulta): scrollea dentro de la tarjeta.
     // Son pares «dato — valor» sin encabezados: una lista de definiciones (dl), no una <table> a mano.
     <section className="rv-chat__bloque rv-chat__bloque--tabla" {...comunes}>
       <div className="rv-chat__tabla" tabIndex={0} role="region" aria-label={t('ch.tabla_de_la_respuesta')}>
         <dl className="rv-chat__kv" aria-label={t('op.datos_de_la_respuesta_del_asistente')}>
-          {v.filas.map(([k, val]) => (
+          {v.filas.map(([k, val], i) => (
             <div key={k} className="rv-chat__kv-fila">
               <dt>{k}</dt>
               <dd>{val}</dd>
+              {barras?.[i] != null && <svg className="rv-chat__kv-barra" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true"><rect width={barras[i]} height="3" /></svg>}
             </div>
           ))}
         </dl>

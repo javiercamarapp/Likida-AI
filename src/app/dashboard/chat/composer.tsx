@@ -1,6 +1,6 @@
 'use client';
 
-import { Paperclip } from 'lucide-react';
+import { ArrowUp, Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import MenuAdjuntar from '../menu-adjuntar';
 import { Boton } from '@/app/ui-proto/piezas';
@@ -88,8 +88,8 @@ export default function Composer({ valor, onCambio, onEnviar, onDetener, generan
       {adjuntos && <Adjuntar ocupado={ocupado} onArchivo={onArchivo} anclaRef={clip} />}
       {valor.length >= Math.floor(MAX_PREGUNTA * 0.8) && <span className="rv-chat__cuenta" aria-live="polite">{valor.length}/{MAX_PREGUNTA}</span>}
       {generando
-        ? <Boton variante="p" className="rv-chat__enviar" aria-label={t('ch.detener_la_generacion')} onClick={onDetener}><span className="rv-chat__alto" aria-hidden="true" /><span>{t('cta.pr.detener')}</span></Boton>
-        : <Boton type="submit" variante="p" className="rv-chat__enviar" aria-label={t('op.enviar')} disabled={vacio || ocupado}><Icono nombre="send" /><span>{t('op.enviar')}</span></Boton>}
+        ? <Boton variante="p" className="rv-chat__enviar" aria-label={t('ch.detener_la_generacion')} onClick={onDetener}><span className="rv-chat__alto" aria-hidden="true" /><span className="sr">{t('cta.pr.detener')}</span></Boton>
+        : <Boton type="submit" variante="p" className="rv-chat__enviar" aria-label={t('op.enviar')} disabled={vacio || ocupado}><ArrowUp className="ic" strokeWidth={1.75} aria-hidden="true" /><span className="sr">{t('op.enviar')}</span></Boton>}
     </form>
   );
 }

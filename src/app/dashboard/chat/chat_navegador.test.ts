@@ -142,13 +142,16 @@ const linea = (p: Page, o: unknown) => p.evaluate((x) => (window as unknown as {
 describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
   it('portada: título, saludo, recuadro 760 × 52 y temas con sus tres preguntas; campo de puntos pintando', async () => {
     const p = await abrir(1440, 900);
-    expect(await p.locator('h1').innerText()).toBe('Pregúntale');
+    expect(await p.locator('h1').innerText()).toBe('Pregúntale a Likida');
     const caja = await p.locator('.rv-chat__composer').boundingBox();
     expect(Math.round(caja!.width)).toBe(760);
     // 52 = 36 de la caja de texto + 2 × 7 de relleno + 2 × 1 de borde.
     expect(Math.round(caja!.height)).toBe(52);
     expect(await p.locator('.rv-chat__tema').count()).toBe(3);
     expect(await p.locator('.rv-chat__q').count()).toBe(3);
+    // Cada tarjeta lleva su ilustración y su trazo, decorativos: el nombre del botón es solo la pregunta.
+    expect(await p.locator('.rv-chat__q [aria-hidden="true"] > img[alt=""]').count()).toBe(3);
+    expect(await p.locator('.rv-chat__q svg.rv-chat__trazo').count()).toBe(3);
     await p.waitForTimeout(400);
     expect(Number(await p.locator('canvas.rv-chat__pixeles').getAttribute('data-frames'))).toBeGreaterThan(1);
     await p.close();
@@ -217,8 +220,8 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
       return {
         lienzo: lienzo.height, avisosDebajo: r('#avisos').top >= lienzo.bottom, campoDentro: r('.rv-chat__dock').bottom <= lienzo.bottom,
         desplaza: document.documentElement.scrollHeight > innerHeight, ancho: document.documentElement.scrollWidth,
-        tapadas: [...document.querySelectorAll('.rv-chat__portada')].filter((e) => e.getBoundingClientRect().bottom > r('.rv-chat__dock').top).length,
-        preguntasVisibles: [...document.querySelectorAll('.rv-chat__q')].filter((e) => e.getBoundingClientRect().bottom <= r('.rv-chat__portada').bottom).length,
+        tapadas: r('.rv-chat__hero').bottom > r('.rv-chat__dock').top || r('.rv-chat__temas').top < r('.rv-chat__dock').bottom ? 1 : 0,
+        preguntasVisibles: [...document.querySelectorAll('.rv-chat__q')].filter((e) => e.getBoundingClientRect().bottom <= lienzo.bottom).length,
       };
     });
     const m = await medir();
@@ -228,7 +231,7 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
     await p.mouse.move(w / 2, 300);
     await p.mouse.wheel(0, 2000);
     await expect.poll(() => p.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
-    // Con conversación: el alto sigue siendo el del lienzo (no crece con los mensajes) y el hilo se desplaza por dentro.
+    // Con conversación: el alto es el del lienzo (no crece con los mensajes) y el hilo se desplaza por dentro.
     await preguntar(p, 'Prueba');
     await p.evaluate((fin) => { const f = (window as unknown as { __flujo: { linea: (o: unknown) => void; cerrar: () => void } }).__flujo; f.linea(fin); f.cerrar(); }, FIN_COMPLETO);
     await p.waitForSelector('[data-tipo="dona"]');
@@ -236,7 +239,7 @@ describe.skipIf(SIN_NAVEGADOR)('chat · portada y medidas', () => {
       const hilo = document.querySelector('.rv-chat__hilo')!;
       return { lienzo: document.querySelector('.rv-chat__agente')!.getBoundingClientRect().height, dentro: hilo.scrollHeight > hilo.clientHeight };
     });
-    expect(c.lienzo).toBeCloseTo(m.lienzo, 0);
+    expect(c.lienzo).toBeCloseTo(480, 0);
     expect(c.dentro).toBe(true);
     await p.close();
   }, 60_000);
@@ -350,11 +353,15 @@ describe.skipIf(SIN_NAVEGADOR)('chat · el servidor responde con código de erro
 describe.skipIf(SIN_NAVEGADOR)('chat · historial', () => {
   const CONVS = [{ id: 'c0', titulo: 'Cuadre de octubre', actualizadoEn: new Date().toISOString() }];
 
-  it('escritorio: la columna abre con 352 px y se cierra; reabrir una conversación NO re-anima su historial', async () => {
+  it('escritorio: el cajón flota a la derecha (400 px) sin mover el chat; reabrir una conversación lo cierra, devuelve el foco y NO re-anima su historial', async () => {
     const p = await abrir(1440, 900, { convs: CONVS });
     await p.waitForFunction(() => document.querySelector('.rv-chat__hist-cuenta')?.textContent === '1');
     await p.click('.rv-chat__hist-boton');
-    await p.waitForFunction(() => Math.round(document.querySelector('.rv-chat__hist')!.getBoundingClientRect().width) === 352, undefined, { timeout: 5000 });
+    await p.waitForSelector('dialog[open] .rv-chat__hist-fila');
+    await p.waitForTimeout(400); // ya terminó de entrar
+    const m = await p.evaluate(() => { const b = document.querySelector('dialog[open]')!.getBoundingClientRect(); return { ancho: Math.round(b.width), orilla: Math.round(innerWidth - b.right), campo: Math.round(document.querySelector('.rv-chat__composer')!.getBoundingClientRect().width) }; });
+    expect(m).toEqual({ ancho: 400, orilla: 8, campo: 760 });
+    expect(await p.locator('.rv-chat__hist-sub').innerText()).toBe('1 conversación');
     // El texto es «Hoy»; el rediseño (d5bb29cdf) lo pinta en versalitas con CSS, así que se compara el texto y el estilo por separado.
     expect(await p.locator('.rv-chat__hist-titulo').first().textContent()).toBe('Hoy');
     expect(await p.locator('.rv-chat__hist-titulo').first().evaluate((e) => getComputedStyle(e).textTransform)).toBe('uppercase');
@@ -364,9 +371,8 @@ describe.skipIf(SIN_NAVEGADOR)('chat · historial', () => {
     await p.waitForTimeout(100);
     const entra = await p.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'rv-chat-entra').length);
     expect(entra).toBe(0);
-    // Esc cierra la columna y el foco vuelve al botón
-    await p.press('.rv-chat__hist-fila', 'Escape');
-    await p.waitForFunction(() => Math.round(document.querySelector('.rv-chat__hist')!.getBoundingClientRect().width) === 0, undefined, { timeout: 5000 });
+    // al abrirla, el cajón se cierra y el foco vuelve al botón
+    await p.waitForFunction(() => !document.querySelector('dialog[open]') && document.activeElement?.classList.contains('rv-chat__hist-boton'), undefined, { timeout: 5000 });
     await p.close();
   }, 40_000);
 
