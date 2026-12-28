@@ -26,9 +26,9 @@ export async function abrirMenuCuenta(page: Page): Promise<Locator> {
 
 /**
  * El enlace del MARCO de escritorio que lleva a `href`, ya visible y listo para el clic. Se busca donde lo buscaría una persona: en su
- * grupo de la píldora (se abre con un clic real y se exige que quede abierto), a la vista en la barra (Pregúntale) o en el menú de la
- * cuenta. Los clics son reales: si una capa (la invitación o la tarjeta del recorrido) tapara la barra, falla aquí, con nombre. Si el
- * enlace no está en ninguno de los tres sitios, falla: ese destino no está en el menú del rol.
+ * grupo de la píldora (se abre con un clic real y se exige que quede abierto), a la vista en la barra (Pregúntale), en el riel de los agentes o en el
+ * menú de la cuenta. Los clics son reales: si una capa (la invitación o la tarjeta del recorrido) tapara la barra, falla aquí, con nombre. Si el
+ * enlace no está en ninguno de los cuatro sitios, falla: ese destino no está en el menú del rol.
  */
 export async function enlaceDelMenu(page: Page, href: string): Promise<Locator> {
   const principal = navPrincipal(page);
@@ -46,6 +46,8 @@ export async function enlaceDelMenu(page: Page, href: string): Promise<Locator> 
   }
   const enBarra = page.getByRole('banner').locator(`a[href="${href}"]:visible`).first();
   if (await enBarra.count()) return enBarra;
+  const enRiel = page.getByRole('complementary', { name: 'Accesos rápidos' }).locator(`a[href="${href}"]:visible`).first();
+  if (await enRiel.count()) return enRiel;
   const deCuenta = (await abrirMenuCuenta(page)).locator(`a[href="${href}"]`).first();
   await expect(deCuenta, `${href} no está en el menú de este rol`).toBeVisible();
   return deCuenta;

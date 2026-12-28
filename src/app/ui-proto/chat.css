@@ -43,7 +43,6 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat__principal > :not(.rv-chat__pixeles) { position: relative; }
 .rv-chat__fila { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 8px; }
 .rv-chat[data-variante="panel"] .rv-chat__fila { margin-top: 10px; }
-.rv-chat__fila h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rv-chat__fila .rv-chat__titulo { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 16px/22px var(--font); letter-spacing: -.01em; color: var(--ink); }
 .rv-chat__fila-a { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .rv-chat .btn.rv-chat__nuevo { height: 34px; min-height: 34px; }

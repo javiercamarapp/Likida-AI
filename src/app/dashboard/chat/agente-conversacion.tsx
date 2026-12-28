@@ -192,9 +192,9 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
       <div className="rv-chat__principal">
         <CampoPixeles intensidad="vexa" pausado={hay} />
         {/* UN solo encabezado de nivel 1 por página: en la portada va al centro y, con una conversación abierta, en esta fila. El panel lateral
-            del Copiloto vive junto al título de cada pantalla de /admin, así que ahí baja a nivel 2. */}
+            del Copiloto no lleva: ya se nombra en su cabecera, y cerrado seguiría contando como título de cada pantalla de /admin. */}
         <div className="rv-chat__fila">
-          {panel ? <h2>{tx.titulo}</h2> : hay && <h1 className="rv-chat__titulo" data-onboarding="pantalla.titulo">{tx.titulo}</h1>}
+          {!panel && hay && <h1 className="rv-chat__titulo" data-onboarding="pantalla.titulo">{tx.titulo}</h1>}
           <span className="rv-chat__fila-a">
             {cabecera}
             {hay && !panel && <Boton icono="plus" className="rv-chat__nuevo" disabled={a.ocupado} onClick={nuevoChat}>{rico(tl('ch.e0_nuevo_chat_e0'), { e0: (c) => <span>{c}</span> })}</Boton>}
