@@ -121,7 +121,7 @@ export default async function PaginaViajesEnVivo({ searchParams }: {
         // A quién le llega el aviso de una tarea nueva (apagado por defecto): solo el dueño decide quién recibe los correos de la flota.
         notificaciones={puedeAdministrar(rol) ? (
           <Bloque mensaje={tx('op.no_se_pudo_leer_la_configuracion')} esqueleto={<EsqTabla filas={4} />}>
-            <SeccionNotificaciones tenantId={tenantId} agenteId="orquestador" />
+            <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="orquestador" />
           </Bloque>
         ) : null}
       />

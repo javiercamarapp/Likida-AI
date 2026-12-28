@@ -161,7 +161,7 @@ describe('medirPdf: archivos chicos que se descomprimen de más', () => {
     await medirPdf(L('stream'.repeat(300_000))).catch(() => {});
     await medirPdf(L('stream\n'.repeat(300_000))).catch(() => {});
     expect(performance.now() - antes).toBeLessThan(8_000);
-  });
+  }, 20_000); // decide el límite de arriba; con el de 5 s del corredor, una máquina cargada la cortaba antes de medir
 
   it('peso, páginas declaradas y tamaño de página', async () => {
     expect(await motivo(Buffer.alloc(2_000), { maxBytes: 1_000 })).toBe('peso');

@@ -34,12 +34,12 @@ beforeEach(() => {
 describe('SeccionNotificaciones', () => {
   it.each(['contador', 'encargado', 'captura_cp', 'comprobantes', 'monitoreo'])('%s no ve la sección ni se leen las cuentas', async (rol) => {
     m.sesion = { rol, tenantId: 't-1', userId: 'u-9' };
-    expect(await SeccionNotificaciones({ tenantId: 't-1', agenteId: 'carta_porte' })).toBeNull();
+    expect(await SeccionNotificaciones({ tenantId: 't-1', sp: {}, agenteId: 'carta_porte' })).toBeNull();
     expect(m.usuarios).not.toHaveBeenCalled();
   });
   it('el dueño la ve, y al cliente solo le llegan conteos por rol, no la lista', async () => {
     m.sesion = { rol: 'flota_admin', tenantId: 't-1', userId: 'u-1' };
-    const datos = datosDeForma(await SeccionNotificaciones({ tenantId: 't-1', agenteId: 'carta_porte' }))!;
+    const datos = datosDeForma(await SeccionNotificaciones({ tenantId: 't-1', sp: {}, agenteId: 'carta_porte' }))!;
     expect(datos.porRol).toEqual({ flota_admin: { total: 1, sinCorreo: 0 }, contador: { total: 2, sinCorreo: 1 } });
     expect(datos).not.toHaveProperty('usuarios');
   });

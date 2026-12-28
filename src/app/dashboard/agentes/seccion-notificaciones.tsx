@@ -74,8 +74,9 @@ function conteoPorRol(usuarios: readonly UsuarioAvisable[]): Record<string, { to
 
 export async function SeccionNotificaciones({ tenantId, agenteId, sp }: {
   tenantId: string;
-  /** Los `?tenant=`/`?vista=`/`?rol=` de la página: las acciones los reusan para atarse a la flota pintada (MX-002). */
-  sp?: { vista?: string; tenant?: string; rol?: string };
+  /** Los `?tenant=`/`?vista=`/`?rol=` de la página: las acciones los reusan para atarse a la flota pintada (MX-002).
+   *  Obligatorio: sin ellos la sección pregunta por la flota activa y puede sacar al superadmin de la que está mirando. */
+  sp: { vista?: string; tenant?: string; rol?: string };
   agenteId: AgenteId;
 }) {
   const { t } = await getT('resto');

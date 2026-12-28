@@ -298,12 +298,18 @@ export async function SeccionDesgloses(p: DesglosesProps) {
   const { t: tx } = await getT('agentes');
   const lectura = await p.lectura;
   const enRecibo = p.elegido ?? (p.reciboDe && lectura.ok ? lectura.filas[0]?.liquidacionId : undefined) ?? null;
-  const conRecibo = (lista: React.ReactNode) => (enRecibo === null ? lista : (
-    <div className="liqp-maestro mt" data-elegido={p.elegido ? '' : undefined}>
-      {lista}
-      <div className="liqp-recibo-w">{p.elegido ? p.recibo : p.reciboDe?.(enRecibo)}</div>
+  // Los filtros van fuera de la lista, a todo el ancho: estados y fechas caben en una sola fila aunque el recibo ocupe su columna.
+  const conRecibo = (lista: React.ReactNode, filtros: React.ReactNode = null) => (
+    <div id="desgloses" className="liqp-des mt" data-elegido={p.elegido ? '' : undefined}>
+      {filtros}
+      {enRecibo === null ? lista : (
+        <div className="liqp-maestro" data-elegido={p.elegido ? '' : undefined}>
+          {lista}
+          <div className="liqp-recibo-w">{p.elegido ? p.recibo : p.reciboDe?.(enRecibo)}</div>
+        </div>
+      )}
     </div>
-  ));
+  );
   const params: Array<[string, string]> = [
     ...(p.filtro ? [['des_estado', p.filtro] as [string, string]] : []),
     ...(p.desde ? [['des_desde', p.desde] as [string, string]] : []),
@@ -313,7 +319,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
   if (!lectura.ok) {
     // Primaria: una lista que no se pudo leer enseña su error, jamás «ningún desglose».
     return conRecibo(
-      <div id="desgloses">
+      <div>
         <Tarjeta>
           <Aviso tono="error" acciones={<Enlace href={`${query(p.contexto, params)}#desgloses`} tam="sm">{tx('rest.reintentar')}</Enlace>}>{tx('rest.no_se_pudieron_leer_los_desgloses')}</Aviso>
         </Tarjeta>
@@ -328,7 +334,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
   // Los chips con número son los que se cuentan por DESGLOSE (retenidos, sin póliza); las entregas se cuentan por correo y van en la cifra de arriba.
   const n = (f: FiltroDesglose): number | null => (f === 'retenido' ? fichas.retenidos : f === 'sin_poliza' ? fichas.sinPoliza : null);
   const barra = (
-    <div className="toolbar mt">
+    <div className="toolbar">
       <Chips etiqueta={tx('rest.periodo_y_filtros_de_desgloses')} items={[
         { href: `${query(p.contexto, fechas)}#desgloses`, nombre: tx('rest.todos'), activo: p.filtro === null },
         ...FILTROS.map((f) => ({ href: `${query(p.contexto, [['des_estado', f], ...fechas])}#desgloses`, nombre: rotuloFiltro(tx)[f], n: n(f), activo: p.filtro === f })),
@@ -345,8 +351,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
   );
 
   return conRecibo(
-    <div id="desgloses" className="liqp-lista-des">
-      {barra}
+    <div className="liqp-lista-des">
       <Tarjeta variante="flush">
         {p.filtro === 'sin_poliza' ? (
           sinPoliza.length === 0 ? (
@@ -398,6 +403,7 @@ export async function SeccionDesgloses(p: DesglosesProps) {
         </div>
       ) : null}
     </div>,
+    barra,
   );
 }
 

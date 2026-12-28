@@ -25,9 +25,12 @@ export const EsqReparto = () => <EsqTarjeta><i className="sk-esq-bloque" style={
 export const EsqRecibo = () => <section className="card liqp-recibo" aria-hidden="true"><div className="liqp-recibo-c"><Barra a="m" /><i className="sk-esq-bloque" style={{ height: 420, marginTop: 14 }} /></div></section>;
 /** La lista y su recibo: las veinte filas de una página, para que las gráficas de abajo no salten al llegar. */
 export const EsqMaestro = ({ elegido }: { elegido: boolean }) => (
-  <div className="liqp-maestro mt" data-elegido={elegido ? '' : undefined}>
-    <div className="liqp-lista-des"><i className="sk-esq-bloque" style={{ height: 74, marginBottom: 14 }} /><EsqTabla filas={20} /></div>
-    <div className="liqp-recibo-w"><EsqRecibo /></div>
+  <div className="liqp-des mt" data-elegido={elegido ? '' : undefined}>
+    <div className="toolbar"><i className="sk-esq-bloque" style={{ height: 38, flex: 1 }} /></div>
+    <div className="liqp-maestro" data-elegido={elegido ? '' : undefined}>
+      <div className="liqp-lista-des"><EsqTabla filas={20} /></div>
+      <div className="liqp-recibo-w"><EsqRecibo /></div>
+    </div>
   </div>
 );
 /** «Neto enviado»: el selector de periodo y sus barras. */
