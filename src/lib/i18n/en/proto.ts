@@ -3,6 +3,8 @@ import type { proto as es } from '../es/proto';
 export const proto: Record<keyof typeof es, string> = {
   'm.saltar': 'Skip to content',
   'm.inicio': 'Likida, go to home',
+  'm.inicio_corto': 'Home',
+  'm.preguntale_likida': 'Ask Likida',
   'm.cuenta_vista': 'Account you are viewing',
   'm.buscar_aria': 'Search (Ctrl K)',
   'm.buscar_ph': 'Search a screen, trip or driver',

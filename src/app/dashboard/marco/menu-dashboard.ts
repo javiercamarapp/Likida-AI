@@ -28,6 +28,9 @@ export const ICONO_AGENTE: Record<string, NombreIcono> = {
   liquidacion: 'receipt', peajes: 'toll', carta_porte: 'doc', vigia: 'phone', conductor: 'wa', comprobantes: 'invoice',
 };
 
+/** Los cinco agentes del riel, en el orden en que se trabaja. El que la flota tiene en «Próximamente» se ve apagado y sin enlace. */
+const AGENTES_DEL_RIEL = ['liquidacion', 'peajes', 'carta-porte', 'servicio-cliente', 'comunicacion'] as const;
+
 export interface MenuDashboardProto {
   inicio: string;
   grupos: GrupoMarco[];
@@ -112,12 +115,12 @@ export function menuDashboardProto({ rol, perfil = null, proximos = [], sufijo =
 
   const abre = (d: DestinoMarco) => !d.proximamente;
   const primero = grupos.flatMap((g) => g.items).find(abre);
-  // Riel y dock del prototipo; a un rol de agente (sin Resumen ni Agentes) le queda la pantalla de su agente y lo suyo.
+  // El dock lleva lo diario; a un rol de agente (sin Resumen ni Agentes) le queda la pantalla de su agente y lo suyo.
   const accesos = resumen ? limpia([resumen, agentes, liquidaciones, vivo, conexiones]) : grupos.flatMap((g) => g.items);
   return {
     inicio: resumen?.href ?? primero?.href ?? menuCuenta[0]?.href ?? conSufijo('/dashboard', sufijo),
     grupos: grupos.filter((g) => g.items.length > 0),
-    rail: accesos.filter(abre),
+    rail: resumen ? limpia(AGENTES_DEL_RIEL.map((c) => destino(c))) : accesos.filter(abre),
     dock: accesos.filter((d) => abre(d) && d !== conexiones).slice(0, 4),
     menuCuenta,
     preguntale: chat && abre(chat) ? chat.href : null,

@@ -2,6 +2,8 @@
 export const proto = {
   'm.saltar': 'Saltar al contenido',
   'm.inicio': 'Likida, ir al inicio',
+  'm.inicio_corto': 'Inicio',
+  'm.preguntale_likida': 'Pregúntale a Likida',
   'm.cuenta_vista': 'Cuenta que estás viendo',
   'm.buscar_aria': 'Buscar (Ctrl K)',
   'm.buscar_ph': 'Buscar pantalla, viaje u operador',
