@@ -20,6 +20,7 @@ import { mensajeDeFalla } from '../mensaje-falla';
 import type { ResultadoAccion } from '@/app/ui-proto/logica/resultado';
 import { accionGestionarPlan } from '../flotas/acciones-plan';
 import '../bo/bo.css';
+import { LogoMarca } from '@/app/ui-proto/logo-marca';
 
 export const dynamic = 'force-dynamic';
 
@@ -212,7 +213,7 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
         {t('costos_facturacion.planes_y_precios')}{' '}
         <Insignia tono={modo === null ? 'critico' : modo === 'prueba' ? 'alerta' : 'ok'}>{modo === null ? t('costos_facturacion.stripe_sin_conectar') : modo === 'prueba' ? t('costos_facturacion.llave_de_prueba') : t('costos_facturacion.produccion')}</Insignia>
       </h2>
-      {!hayStripe ? <Tarjeta><Vacio titulo={t('costos_facturacion.falta_conectar_stripe')} sub={t('costos_facturacion.sin_la_llave_de_2')} icono="plug" /></Tarjeta>
+      {!hayStripe ? <Tarjeta><Vacio titulo={t('costos_facturacion.falta_conectar_stripe')} sub={t('costos_facturacion.sin_la_llave_de_2')} logo={<LogoMarca id="stripe" tam="g" />} /></Tarjeta>
         : planes === null ? <Tarjeta><Vacio titulo={t('costos_facturacion.no_se_pudieron_leer_3')} icono="alert" /></Tarjeta> : (
           <>
             <Rejilla cols="g3">

@@ -1,4 +1,5 @@
-import { MarcaIntegracion, type MarcaId } from '@/app/ui-v2/componentes/marca-integracion';
+import { LogosMarca } from '@/app/ui-proto/logo-marca';
+import type { MarcaId } from '@/app/ui-v2/componentes/marca-integracion';
 import { StatusChip, Tarjeta, type TonoEstado } from '@/app/dashboard/agentes/piezas';
 import './conexiones.css';
 import { porCategoria, ESTADO_INTEGRACION, type Integracion } from '@/lib/likida/integraciones';
@@ -30,8 +31,11 @@ import { rico } from '@/lib/i18n/rico';
 
 const TONO: Record<string, TonoEstado> = { ok: 'ok', neutral: 'neutral', warn: 'warn', apagado: 'muted' };
 
-/** Marca SOLO donde hay trazado verificado (CSV, SAP, WhatsApp); el resto cae al icono genérico de integración, nunca a un logo inventado. */
-const MARCA: Record<string, MarcaId> = { export_csv: 'csv', sap_b1: 'sap', whatsapp_docs: 'whatsapp' };
+/** Los sistemas de cada renglón, solo con logo oficial. */
+const MARCA: Record<string, readonly MarcaId[]> = {
+  export_csv: ['excel'], sap_b1: ['sap'], contpaqi_aspel: ['contpaqi', 'aspel'], gps: ['samsara', 'geotab', 'wialon', 'navixy'],
+  tag_monedero: ['pase', 'iave', 'televia', 'edenred'], whatsapp_docs: ['whatsapp'], intake_correo: ['gmail', 'outlook'],
+};
 
 /**
  * El catálogo de sistemas con su «Cómo conecta hoy».
@@ -55,7 +59,7 @@ export function SeccionIntegraciones({ integraciones, t = T_RESTO_ES }: { integr
             return (
               <article key={i.id} className="rv-cx__sistema">
                 <div className="rv-cx__sistema-cab">
-                  <MarcaIntegracion id={MARCA[i.id] ?? 'generico'} tam={18} />
+                  <LogosMarca ids={MARCA[i.id] ?? ['generico']} tam="m" />
                   <h4>{i.nombre}</h4>
                   <StatusChip tono={TONO[e.tono] ?? 'neutral'}>{e.rotulo}</StatusChip>
                 </div>

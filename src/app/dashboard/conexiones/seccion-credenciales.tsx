@@ -11,6 +11,7 @@ import {
 } from './credenciales-controles';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { rico } from '@/lib/i18n/rico';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // "CREDENCIALES DE TUS SISTEMAS" (C2, auditoría 4) — la sección que llena la
@@ -167,7 +168,7 @@ export function SeccionCredenciales({ cofreListo, puedeAdministrarCofre, guardad
                     <div className="rv-cx__cred-cab">
                       <div className="rv-cx__cred-info">
                         <div className="rv-cx__cred-nombre">
-                          <span>{c.nombre}</span>
+                          <ConLogo nombre={c.nombre} />
                           <span className="rv-cx__estado" data-tono={estado.tono}>{estado.texto}</span>
                         </div>
                         {c.pistas.map((p) => (

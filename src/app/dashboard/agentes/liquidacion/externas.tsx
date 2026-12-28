@@ -5,7 +5,7 @@ import {
 } from '../piezas';
 import { FilaKpi, Kpi } from '@/app/ui-proto/piezas';
 import type { NombreIcono } from '@/app/ui-proto/iconos';
-import { Truck, Download, RefreshCw, FileText, FileSpreadsheet, Send, Settings2 } from 'lucide-react';
+import { Truck, Download, RefreshCw, FileText, Send, Settings2 } from 'lucide-react';
 import { fechaCorta, numero, hoyMx, fechaHoraMx } from '@/lib/formato';
 import './proto.css';
 import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
@@ -17,6 +17,7 @@ import { ZonaSoltar } from '../zona-soltar';
 import { EnlacePagina, NavPaginas } from '../../paginador';
 import { getT } from '@/lib/i18n/servidor';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { MarcaIntegracion } from '@/app/ui-v2/componentes/marca-integracion';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // «LIQUIDACIONES EXTERNAS» — el tablero del modo «solo entrega».
@@ -332,7 +333,7 @@ function AccionesFila({ l, p, formato, avisos, tr = TR_ES }: { l: LiquidacionExt
       )}
       {formato?.excel && l.pdfRuta && l.pdfOrigen === 'generado' && (
         <a href={`/api/export/liquidaciones-externas${query(p.contexto.filter(([k]) => k === 'tenant'), [['excel', l.id]])}`} className="ag-enlace ag-nowrap">
-          <Icono icono={FileSpreadsheet} tam={14} /> Excel
+          <MarcaIntegracion id="excel" tam={16} /> Excel
         </a>
       )}
       {formato?.copia && p.reenviarCopia && l.estado !== 'pendiente' && l.estado !== 'fallida' && (

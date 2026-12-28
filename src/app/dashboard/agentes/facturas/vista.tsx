@@ -12,6 +12,7 @@ import {
 import { TR_ES, rico, type TrAgentes } from '../i18n-agentes';
 import { Franja } from '@/app/ui-proto/visual/graficas-visual';
 import { trVisual } from '../liquidacion/tr-visual';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 /** Topes de las listas — declarados en pantalla cuando recortan, nunca en
  *  silencio (los encabezados suman la lista COMPLETA). */
@@ -222,7 +223,7 @@ export function VistaAgenteFacturas({ pestanas, tickets, extra, marcarFacturada,
           <ul className="ag-lista ag-pares">
             {maquina.slice(0, MAX_MINI).map(({ t }) => (
               <li key={t.gastoId}>
-                <span>{t.comercio?.nombre} · {etiquetaConcepto(t.concepto)}</span>
+                <span><ConLogo nombre={t.comercio?.nombre ?? ''} /> · {etiquetaConcepto(t.concepto)}</span>
                 <span className="ag-num">{mxn(t.monto, tr.idioma)}</span>
               </li>
             ))}

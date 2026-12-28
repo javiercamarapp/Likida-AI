@@ -1,16 +1,17 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- lee archivos del propio módulo por rutas fijas */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChipFuente, IDS_INTEGRACION, MarcaIntegracion, esIntegracionConocida, type MarcaId } from './marca-integracion';
 import { INTEGRACIONES } from './marca-integracion.data';
 
 const leer = (f: string) => readFileSync(join(__dirname, f), 'utf8');
-const PEDIDOS = ['hubspot', 'zendesk', 'whatsapp', 'outlook', 'microsoft', 'excel', 'csv', 'sap', 'google', 'gmail', 'resend', 'supabase', 'sentry', 'vercel', 'meta'];
+const PEDIDOS = ['hubspot', 'zendesk', 'microsoft', 'csv', 'sap', 'resend', 'supabase', 'vercel', 'meta'];
+const ORIGINALES = Object.entries(INTEGRACIONES).filter(([, d]) => d.tipo === 'imagen').map(([id]) => id);
 
 describe('MarcaIntegracion', () => {
-  it('trae todos los proveedores pedidos (Microsoft/Outlook, Excel, CSV, SAP, Google, Gmail, Resend, HubSpot, Zendesk, WhatsApp)', () => {
+  it('trae todos los proveedores pedidos de un solo trazo', () => {
     for (const id of PEDIDOS) expect(IDS_INTEGRACION, id).toContain(id);
   });
   it('cada logo es un solo <path> de viewBox 24 a 16x16 con el color oficial, sin recortar (trazado de simple-icons)', () => {
@@ -27,6 +28,17 @@ describe('MarcaIntegracion', () => {
         // Vercel es un triángulo (22 caracteres): basta con que sea un trazado real, no vacío.
         expect(def.path.length, id).toBeGreaterThan(15);
       }
+    }
+  });
+  it('los originales a color tienen su archivo (y no sobra ninguno), pesan poco y salen decorativos', () => {
+    const dir = join(process.cwd(), 'public/images/marcas');
+    expect(readdirSync(dir).map((f) => f.replace('.webp', '')).sort()).toEqual([...ORIGINALES].sort());
+    for (const id of ['whatsapp', 'gmail', 'outlook', 'excel', 'google', 'sat', 'sw']) expect(ORIGINALES, id).toContain(id);
+    for (const id of ORIGINALES) {
+      expect(statSync(join(dir, `${id}.webp`)).size, id).toBeLessThan(12_000);
+      const h = renderToStaticMarkup(<MarcaIntegracion id={id as MarcaId} />);
+      expect(h, id).toContain(`src="/images/marcas/${id}.webp"`);
+      expect(h, id).toContain('alt="" aria-hidden="true"');
     }
   });
   it('CSV usa un icono genérico de lucide, no un trazado de marca', () => {
@@ -48,11 +60,11 @@ describe('MarcaIntegracion', () => {
     for (const id of ['sap', 'csv', 'generico'] as const) expect(renderToStaticMarkup(<MarcaIntegracion id={id} />), id).toContain('aria-hidden="true"');
   });
   it('tam cambia el lado', () => {
-    expect(renderToStaticMarkup(<MarcaIntegracion id="gmail" tam={20} />)).toContain('width="20" height="20"');
+    expect(renderToStaticMarkup(<MarcaIntegracion id="sap" tam={20} />)).toContain('width="20" height="20"');
   });
   it('las marcas que no contrastan 3:1 con la superficie oscura pasan a tinta en oscuro (Zendesk, Resend, Microsoft); las vivas no', () => {
     for (const id of ['zendesk', 'resend', 'microsoft'] as const) expect(renderToStaticMarkup(<MarcaIntegracion id={id} />), id).toContain('data-mono-oscuro');
-    for (const id of ['hubspot', 'whatsapp', 'google'] as const) expect(renderToStaticMarkup(<MarcaIntegracion id={id} />), id).not.toContain('data-mono-oscuro');
+    for (const id of ['hubspot', 'sap', 'supabase'] as const) expect(renderToStaticMarkup(<MarcaIntegracion id={id} />), id).not.toContain('data-mono-oscuro');
   });
   it('los colores de marca viven SOLO en el .data.ts: ni el .tsx ni piezas.css los repiten', () => {
     const fuentes = [leer('marca-integracion.tsx'), readFileSync(join(__dirname, '..', 'piezas.css'), 'utf8').split('Marcas de integración')[1] ?? ''];

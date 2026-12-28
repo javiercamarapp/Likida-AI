@@ -4,6 +4,8 @@ import type { RegistroWebhook } from '@/lib/likida/fuentes/registro_webhook';
 import { detalleFuente, type TFuentes } from '@/lib/likida/fuentes/texto';
 import { fechaHoraMx, numero, type IdiomaFormato } from '@/lib/formato';
 import { Icono, type NombreIcono } from '@/app/ui-proto/iconos';
+import { ConLogo, LogoMarca, LogosMarca, marcaDe } from '@/app/ui-proto/logo-marca';
+import type { MarcaId } from '@/app/ui-v2/componentes/marca-integracion';
 import { BotonEnlace, FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, SinDato, Tabla, Tarjeta, type ItemPestana, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { CajonUrl } from '../viajes/capas-url';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -18,6 +20,24 @@ import { InsigniaEstado } from '../viajes/marco-viajes';
 // ═══════════════════════════════════════════════════════════════════════════
 
 const ICONO: Record<IdTarjeta, NombreIcono> = { tms: 'webhook', correo: 'mail', gps: 'gps', whatsapp: 'wa', timbrado: 'doc' };
+/** Con qué sistemas sabe conectarse cada fuente (los del catálogo de conectores y el PAC que está programado). El TMS es el de cada flota. */
+const COMPATIBLES: Record<IdTarjeta, readonly MarcaId[]> = {
+  tms: [], correo: ['gmail', 'outlook'], gps: ['samsara', 'geotab', 'wialon', 'navixy'], whatsapp: ['whatsapp'], timbrado: ['sat', 'sw'],
+};
+/** Lo que ESTA flota tiene puesto: el logo de su propio sistema de transporte, el proveedor de GPS guardado y el PAC configurado. */
+export interface MarcasDeFlota { tms: string | null; gps: readonly string[]; pac: string | null }
+
+function LogoFuente({ id, marcas }: { id: IdTarjeta; marcas?: MarcasDeFlota }) {
+  if (id === 'tms') {
+    return marcas?.tms
+      // eslint-disable-next-line @next/next/no-img-element -- viene incrustado (`data:`) del almacenamiento privado de la flota
+      ? <span className="logo-m logo-m--flota" data-tam="g" aria-hidden="true"><img src={marcas.tms} alt="" /></span>
+      : <span className="cx-ico"><Icono nombre={ICONO.tms} /></span>;
+  }
+  const propias = (id === 'gps' ? marcas?.gps ?? [] : id === 'timbrado' && marcas?.pac ? [marcas.pac] : []).map(marcaDe).filter((x): x is MarcaId => x !== null);
+  return <LogosMarca ids={propias.length > 0 ? propias : id === 'timbrado' ? ['sat'] : COMPATIBLES[id]} />;
+}
+
 const TONO: Record<EstadoTarjeta, TonoInsignia> = { conectada: 'ok', parcial: 'alerta', sin_conectar: 'gris', sin_dato: 'gris' };
 
 function Estado({ f, t }: { f: TarjetaFuente; t: TResto }) {
@@ -44,7 +64,7 @@ export function TablaEmpujes({ registro, t, idioma = 'es', max }: { registro: Re
   );
 }
 
-export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, avisoSilencio = null, gps, pestanas, tFuentes, idioma = 'es', t = T_RESTO_ES }: {
+export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, avisoSilencio = null, gps, marcas, pestanas, tFuentes, idioma = 'es', t = T_RESTO_ES }: {
   tarjetas: TarjetaFuente[];
   registro: RegistroWebhook | null;
   /** La tarjeta cuyo detalle pide la URL (`?ver=gps`). */
@@ -54,6 +74,7 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
   avisoSilencio?: string | null;
   /** Salud del GPS, dispositivos sin unidad e importadores: van en el detalle de su tarjeta. */
   gps?: ReactNode;
+  marcas?: MarcasDeFlota;
   pestanas?: ItemPestana[];
   tFuentes: TFuentes; idioma?: IdiomaFormato; t?: TResto;
 }) {
@@ -79,11 +100,14 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
         {tarjetas.map((f) => (
           <Tarjeta key={f.id} clase="cx-tarj">
             <div className="cx-cab">
-              <span className="cx-ico"><Icono nombre={ICONO[f.id]} /></span>
+              <LogoFuente id={f.id} marcas={marcas} />
               <div className="sp"><h2>{t(`cx.${f.id}.nombre`)}</h2><div className="muted">{linea(f)}</div></div>
               <Estado f={f} t={t} />
             </div>
             <p className="cx-uso">{t(`cx.${f.id}.uso`)}</p>
+            {f.id === 'correo' || f.id === 'gps' || f.id === 'timbrado' ? (
+              <div className="cx-compat"><span className="muted sm">{t(`cx.compat.${f.id}`)}</span>{COMPATIBLES[f.id].map((m) => <LogoMarca key={m} id={m} />)}</div>
+            ) : null}
             <div className="cx-pie">
               <div className="muted sm sp">{ultima(f) ? t('cx.ultima', { fecha: ultima(f)! }) : f.id === 'timbrado' ? t('cx.sin_lectura.timbrado') : <><SinDato texto={t('cx.sindato')} /> {t('cx.sin_lectura')}</>}</div>
               <BotonEnlace tam="sm" icono="settings" href={hrefDe(f.id)}>{t('cx.detalle')}</BotonEnlace>
@@ -95,7 +119,7 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
 
       {ver ? (
         <CajonUrl key={ver.id} titulo={t(`cx.${ver.id}.nombre`)} ancho={ver.id === 'gps' ? 720 : 560} hrefCerrar={hrefDe(null)}>
-          <div className="row mb"><Estado f={ver} t={t} /><span className="muted">{linea(ver)}</span></div>
+          <div className="row mb"><LogoFuente id={ver.id} marcas={marcas} /><Estado f={ver} t={t} /><span className="muted">{linea(ver)}</span></div>
           <p className="mb">{t(`cx.${ver.id}.uso`)}</p>
           <dl className="kv">
             <dt>{t('cx.det.ultima')}</dt><dd>{ultima(ver) ?? <SinDato texto={t('cx.sindato')} />}</dd>
@@ -128,7 +152,7 @@ export function VistaAvanzado({ endpointTms, conectores, gpsPush, sistemas, cred
         <Tabla etiqueta={t('cx.av.medido')}
           columnas={[{ titulo: t('cx.av.col.conexion') }, { titulo: t('llaves.estado') }, { titulo: t('cfg.det.detalle') }]}
           vacio={{ titulo: t('cx.sindato'), icono: 'plug' }}
-          filas={conectores.map((c) => ({ clave: c.id, celdas: [<b key="n">{c.nombre}</b>, <InsigniaEstado key="e" tono={rotulos[c.estado].tono}>{rotulos[c.estado].rotulo}</InsigniaEstado>, <span key="d" className="sm">{c.detalle}</span>] }))} />
+          filas={conectores.map((c) => ({ clave: c.id, celdas: [<b key="n"><ConLogo nombre={c.id === 'timbrado' ? 'SAT' : c.nombre}>{c.nombre}</ConLogo></b>, <InsigniaEstado key="e" tono={rotulos[c.estado].tono}>{rotulos[c.estado].rotulo}</InsigniaEstado>, <span key="d" className="sm">{c.detalle}</span>] }))} />
       </Tarjeta>
       {accesos.length > 0 ? (
         <Tarjeta clase="mt" titulo={t('cx.av.accesos')}>

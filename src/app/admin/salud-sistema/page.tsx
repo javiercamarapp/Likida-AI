@@ -32,6 +32,8 @@ import { cadaCuanto, desdeHace, nombreReloj } from '../crons/estado-relojes';
 import { QuemaSlo, leerQuema } from '../quema-slo';
 import { BloqueAgentesParados } from './agentes-parados';
 import '../bo/bo.css';
+import { LogosMarca } from '@/app/ui-proto/logo-marca';
+import type { MarcaId } from '@/app/ui-v2/componentes/marca-integracion';
 
 export const dynamic = 'force-dynamic';
 
@@ -213,6 +215,9 @@ const nombreGrupo = (tx: TSistema = T_SISTEMA_ES): Record<EnvGroup, string> => (
   whatsapp: 'WhatsApp Cloud API',
   supabase: tx('salud_sistema.supabase_llaves'),
 });
+
+const MARCAS_FUENTE: Record<string, readonly MarcaId[]> = { whatsapp: ['whatsapp'], correo: ['gmail', 'outlook'], gps: ['samsara', 'geotab', 'wialon', 'navixy'], sat: ['sat'] };
+const logoFuente = (id: string) => (MARCAS_FUENTE[id] ? <LogosMarca ids={MARCAS_FUENTE[id]} tam="m" /> : undefined);
 
 const DIA_MS = 86_400_000;
 /** Cuántas tareas se listan en la portada: primero las que tienen algo; las demás viven en su pestaña. */
@@ -431,7 +436,7 @@ export default async function SaludSistemaPage() {
         <Plegado clase="" titulo={tf('admin.titulo')} resumen={<Insignia>{tf('conexiones.resumen', { alDia: resumenFuentes.alDia, total: resumenFuentes.total })}</Insignia>}>
           <Lista etiqueta={tf('admin.titulo')}>
             {filasDeEvaluaciones(evalsFuentes, tf, (e) => tf('admin.reloj', { cron: RELOJ_DE_FUENTE[e.id] })).map((f) => (
-              <FilaLista key={f.id} icono="plug" titulo={f.nombre} sub={f.detalle} fin={<Insignia tono={TONO_RENGLON[f.tono]}>{f.rotulo}</Insignia>} />
+              <FilaLista key={f.id} icono="plug" logo={logoFuente(f.id)} titulo={f.nombre} sub={f.detalle} fin={<Insignia tono={TONO_RENGLON[f.tono]}>{f.rotulo}</Insignia>} />
             ))}
           </Lista>
         </Plegado>

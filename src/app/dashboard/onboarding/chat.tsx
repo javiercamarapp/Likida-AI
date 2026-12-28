@@ -15,6 +15,7 @@ import { avisoSegundoFactor } from '@/lib/auth/segundo_factor_codigo';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 /**
  * Clon del hero de ChatFlota (`../chat.tsx`, variante `hero`): la misma caja
@@ -386,7 +387,7 @@ export function ChatEntrevista({
     <div className="rv-ob__chips" data-portada={vacio || undefined}>
       {chips.map((c) => (
         <Boton key={c.valor} variante="secondary" tamano="sm" className="rv-ob__chip" onClick={() => preguntar(c.valor, c.etiqueta)}>
-          {c.etiqueta}
+          <ConLogo nombre={c.etiqueta} />
         </Boton>
       ))}
     </div>

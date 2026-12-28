@@ -46,13 +46,27 @@ describe('Conexiones: cinco fuentes con su estado medido y el registro del webho
   });
 });
 
-describe('Catálogo de sistemas: marcas solo con trazado verificado', () => {
-  it('CSV, SAP y WhatsApp con marca; el resto con el icono genérico', () => {
+describe('Logos de cada fuente', () => {
+  it('sin nada conectado enseña con qué es compatible; con proveedor puesto, solo el suyo', () => {
+    expect(pintar()).toContain('data-marca="navixy"');
+    const h = pintar({ marcas: { tms: 'data:image/webp;base64,AAAA', gps: ['Samsara'], pac: 'sw' } });
+    expect(h).toContain('src="data:image/webp;base64,AAAA"');
+    expect(h.match(/logo-m logo-m--varios/g)).toHaveLength(1); // solo el correo sigue con dos
+    expect(h).toContain('data-marca="sw"');
+  });
+  it('el logo de una flota no sale si no lo tiene: queda el icono', () => {
+    expect(pintar()).not.toContain('logo-m--flota');
+  });
+});
+
+describe('Catálogo de sistemas: logos oficiales', () => {
+  it('cada sistema lleva el logo de su marca, ninguno el icono genérico', () => {
     const html = renderToStaticMarkup(<SeccionIntegraciones integraciones={catalogoIntegraciones({ credencialesRastreo: 0 })} />);
-    expect(html).toContain('data-marca="csv"');
+    expect(html).toContain('data-marca="excel"');
     expect(html).toContain('data-marca="sap"');
     expect(html).toContain('data-marca="whatsapp"');
-    expect(html).toContain('data-marca="generico"');
+    for (const m of ['contpaqi', 'aspel', 'samsara', 'geotab', 'wialon', 'navixy', 'pase', 'iave', 'televia', 'gmail', 'outlook']) expect(html).toContain(`data-marca="${m}"`);
+    expect(html).not.toContain('data-marca="generico"');
     expect(html).not.toContain('etiqueta-mono');
   });
 });

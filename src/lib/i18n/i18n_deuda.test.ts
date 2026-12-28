@@ -110,7 +110,9 @@ function archivos(dir: string, acc: string[] = []): string[] {
       // `en/` son las traducciones al inglés de archivos de datos (info-textos, onboarding): conservan términos y campos en español a propósito.
       if (e.name === 'node_modules' || e.name === '__fixtures__' || e.name === 'en') continue;
       archivos(p, acc);
-    } else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !/\.tmp\.tsx?$/.test(e.name) && !e.name.endsWith('.d.ts')) acc.push(p); // `.tmp.` = archivo efímero que otra prueba crea y borra en paralelo
+    // Nombres propios de marcas («El Globo», «La Gas»): no se traducen.
+    } else if (e.name === 'marca-integracion.data.ts') continue;
+    else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !/\.tmp\.tsx?$/.test(e.name) && !e.name.endsWith('.d.ts')) acc.push(p); // `.tmp.` = archivo efímero que otra prueba crea y borra en paralelo
   }
   return acc;
 }
