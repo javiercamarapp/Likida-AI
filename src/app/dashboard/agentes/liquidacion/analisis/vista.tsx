@@ -1,3 +1,4 @@
+import '../proto.css';
 import { Aviso } from '../../piezas/basicas';
 import { Boton, BotonEnlace, Chips, FilaKpi, Kpi, Rejilla, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { BarrasH } from '@/app/ui-proto/graficas';
@@ -39,24 +40,20 @@ export function VistaAnalisis({ datos, filtros, rango, contexto, paneles, hrefOp
   const rotuloTipo = (x: string | null) => (x === 'foraneo' || x === 'local' || x === 'rabon' ? t(`ana.t.${x}`) : t('ana.t.otro'));
 
   const barra = (
-    <>
-      <div className="toolbar">
-        <Chips etiqueta={t('ana.fechas')} items={RANGOS.map((r) => ({ href: url(...(r === 'todo' ? [] : [['r', r] as [string, string]]), ...deTipo), nombre: t(`ana.r.${r}`), activo: rango === r }))} />
-        <span className="sp" />
-        <form method="get" action={RUTA_ANALISIS} className="row">
-          {[...contexto, ...deTipo].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-          <input className="inp" type="date" name="desde" defaultValue={filtros.desde ?? ''} aria-label={t('ana.desde')} />
-          <input className="inp" type="date" name="hasta" defaultValue={filtros.hasta ?? ''} aria-label={t('ana.hasta')} />
-          <Boton type="submit">{t('ana.ver')}</Boton>
-        </form>
-      </div>
-      <div className="toolbar">
-        <Chips etiqueta={t('ana.tipos')} items={[
-          { href: url(...fechas), nombre: t('ana.t.todos'), activo: filtros.tipo === null },
-          ...TIPOS.map((x) => ({ href: url(...fechas, ['tipo', x]), nombre: t(`ana.t.${x}`), activo: filtros.tipo === x })),
-        ]} />
-      </div>
-    </>
+    <div className="toolbar liqp-filtros">
+      <Chips etiqueta={t('ana.fechas')} items={RANGOS.map((r) => ({ href: url(...(r === 'todo' ? [] : [['r', r] as [string, string]]), ...deTipo), nombre: t(`ana.r.${r}`), activo: rango === r }))} />
+      <Chips etiqueta={t('ana.tipos')} items={[
+        { href: url(...fechas), nombre: t('ana.t.todos'), activo: filtros.tipo === null },
+        ...TIPOS.map((x) => ({ href: url(...fechas, ['tipo', x]), nombre: t(`ana.t.${x}`), activo: filtros.tipo === x })),
+      ]} />
+      <span className="sp" />
+      <form method="get" action={RUTA_ANALISIS} className="row">
+        {[...contexto, ...deTipo].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        <input className="inp" type="date" name="desde" defaultValue={filtros.desde ?? ''} aria-label={t('ana.desde')} />
+        <input className="inp" type="date" name="hasta" defaultValue={filtros.hasta ?? ''} aria-label={t('ana.hasta')} />
+        <Boton type="submit">{t('ana.ver')}</Boton>
+      </form>
+    </div>
   );
   if (datos === null) return <>{barra}<Aviso tono="error">{t('ana.error')}</Aviso></>;
   if (datos.n === 0) return <>{barra}<Tarjeta><Vacio icono="receipt" titulo={t('ana.sin')} /><p className="mt-s"><BotonEnlace href={rutaPadre}>{t('liqp.tab.desgloses')}</BotonEnlace></p></Tarjeta></>;

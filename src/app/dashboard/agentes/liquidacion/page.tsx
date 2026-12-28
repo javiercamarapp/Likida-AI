@@ -507,11 +507,7 @@ export default async function PaginaAgenteLiquidacion({
             <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
           </Bloque>
         )}
-        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqMaestro elegido={!!idDetalle} />}>
-          <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto}
-            cursor={cursorDes ? sp.des_cursor : null} elegido={idDetalle} recibo={idDetalle ? reciboDe(idDetalle, true) : undefined} reciboDe={(id) => reciboDe(id, false)} />
-        </Bloque>
-        {/* Debajo de la lista: son contexto del mes, y arriba empujaban el trabajo fuera de la primera pantalla. */}
+        {/* Arriba de la lista por decisión del dueño (27-dic-2026): primero el reparto y el neto, después el detalle. */}
         <div className="grid g2 mt liqp-par">
           <Bloque mensaje={tx('ana.error')} esqueleto={<EsqReparto />}>
             <CuadreTotal tenantId={tenantId} conMonto={veNeto} sufijo={sufijo} contexto={contexto} tr={tr} />
@@ -522,6 +518,10 @@ export default async function PaginaAgenteLiquidacion({
             </Bloque>
           )}
         </div>
+        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqMaestro elegido={!!idDetalle} />}>
+          <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto}
+            cursor={cursorDes ? sp.des_cursor : null} elegido={idDetalle} recibo={idDetalle ? reciboDe(idDetalle, true) : undefined} reciboDe={(id) => reciboDe(id, false)} />
+        </Bloque>
       </MarcoLiquidaciones>
     );
   }

@@ -83,6 +83,12 @@
 .liqp .ag-aviso__txt{flex:1 1 220px}
 }
 
+/* «Análisis»: periodo, tipo y fechas en una fila; la raya separa los dos grupos de botones. */
+.liqp-filtros .chips+.chips{padding-left:12px;border-left:1px solid var(--line2)}
+.toolbar.liqp-filtros .inp{min-width:0;width:150px}
+@media (max-width:900px){.liqp-filtros .chips+.chips{padding-left:0;border-left:0}}
+@media (max-width:640px){.toolbar.liqp-filtros .inp{flex:1 1 130px}}
+
 /* Capa visual: el reparto por estado junto al neto por día, con su barra y la marca de color de cada renglón. */
 .liqp-par>.mt{margin-top:0}
 .liqp-par>:is(.card,section):only-child{grid-column:1/-1}
@@ -100,7 +106,7 @@
 
 /* La lista y, a su lado, el recibo del desglose elegido (1180 px es el mismo corte que usa `recibo-url.tsx`). */
 .liqp-maestro{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
-.liqp-maestro .toolbar.mt{margin-top:0}
+.liqp-des{scroll-margin-top:84px}
 .liqp-maestro .liqp-lista-des{min-width:0;container-type:inline-size}
 @container (max-width:900px){.liqp-maestro .liqp-lista-des .tbl:has(td:nth-child(6)) :is(th,td):nth-child(6){display:none}} /* la entrega la cuenta el recibo */
 .liqp-recibo{padding:18px;scroll-margin-top:84px}
@@ -117,7 +123,7 @@
 .liqp-recibo-pie{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 @media (max-width:1179px){
 .liqp-maestro:not([data-elegido])>.liqp-recibo-w{display:none}
-.liqp-maestro[data-elegido]>:first-child{display:none}
+.liqp-maestro[data-elegido]>:first-child,.liqp-des[data-elegido]>.toolbar{display:none}
 }
 @media (min-width:1180px){
 .liqp-maestro{grid-template-columns:minmax(0,1fr) minmax(380px,36%);align-items:start}
