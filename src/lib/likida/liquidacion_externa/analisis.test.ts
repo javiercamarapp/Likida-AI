@@ -35,7 +35,7 @@ describe('análisis de liquidaciones', () => {
     expect(grupoDe({ ...b, entregas: ['pendiente'] })).toBe('cola');
     expect(grupoDe({ ...b, retenidaMotivo: 'El neto es negativo.', neto: -1 })).toBe('negativo');
     expect(grupoDe({ ...b, retenidaMotivo: 'Trae un concepto que se retiene.' })).toBe('otro');
-    expect(grupoDe({ ...b, retenidaMotivo: 'El neto es negativo.', neto: -1, decisionFinal: 'descartar' })).toBe('no_enviada');
+    expect(grupoDe({ ...b, retenidaMotivo: 'El neto es negativo.', neto: -1, decisionFinal: 'descartar' })).toBe('descartada');
     expect(grupoDe({ ...b, retenidaMotivo: 'NO SE ENVÍA (histórico omitido): x', neto: -1 })).toBe('no_enviada');
     expect(grupoDe({ ...b, entregas: ['rebotada'] })).toBe('fallida');
     expect(grupoDe(b)).toBe('no_enviada');
