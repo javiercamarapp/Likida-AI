@@ -224,7 +224,7 @@ export function VistaViajes({ tr = TR_OPERACION_ES, vis = VIS_ES,
           filas={filas.map((v) => ({
             clave: v.id, href: hrefRegistro(sufijo, { f: filtro, q, c: cursor, ver: v.id }),
             celdas: [
-              <b key="f">{v.folio}</b>,
+              <b key="f" className="nowrap">{v.folio}</b>,
               v.fechaInicio ? fechaMx(v.fechaInicio, idioma) : sd,
               v.origen || v.destino ? `${v.origen ?? t('vj.sindato')} → ${v.destino ?? t('vj.sindato')}` : t('viajes.sinruta'),
               <span key="o">{v.operadorNombre ?? t('viajes.sinasignar')}{v.unidadEco ? <span className="vj-op"> · {v.unidadEco}</span> : null}</span>,

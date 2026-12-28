@@ -270,7 +270,7 @@ export async function InicioProto({
           filas={abiertos.map((v) => ({
             clave: v.id, href: enlace(RUTA_VIAJES) ? conSufijo(`${RUTA_VIAJES}?q=${encodeURIComponent(v.folio)}`, sufijo) : null,
             celdas: [
-              <b key="f">{v.folio}</b>, v.origen && v.destino ? `${v.origen} → ${v.destino}` : v.origen ?? v.destino ?? sd, v.operadorNombre ?? sd,
+              <b key="f" className="nowrap">{v.folio}</b>, v.origen && v.destino ? `${v.origen} → ${v.destino}` : v.origen ?? v.destino ?? sd, v.operadorNombre ?? sd,
               v.id in avance ? porcentaje(avance[v.id], 0, idioma) : sd, gps(v),
             ],
           }))}

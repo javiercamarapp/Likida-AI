@@ -148,7 +148,7 @@ export default async function CierrePage({ searchParams }: { searchParams?: Prom
 
       <FilaKpi>
         {cifras.map((k, i) => (
-          <Kpi key={k.etiqueta} icono={ICONO_CIFRA[i]} tono={i === 3 ? 'dark' : undefined} etiqueta={k.etiqueta} valor={<CifraBo valor={k.cent === null ? null : k.cent / 100} formato="money" sinDato={tb('comun.sin_dato')} />} sub={k.sub || undefined} />
+          <Kpi key={k.etiqueta} icono={ICONO_CIFRA[i]} tono={i === 0 ? 'dark' : undefined} etiqueta={k.etiqueta} valor={<CifraBo valor={k.cent === null ? null : k.cent / 100} formato="money" sinDato={tb('comun.sin_dato')} />} sub={k.sub || undefined} />
         ))}
       </FilaKpi>
 

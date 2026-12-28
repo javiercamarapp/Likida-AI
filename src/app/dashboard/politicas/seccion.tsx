@@ -178,7 +178,7 @@ export async function SeccionPolitica({ sp, tenantId, rol }: { sp: { vista?: str
             vacio={{ titulo: tr('politicas.page.sinTopesConfigurados'), sub: tr('politicas.page.estaFlotaNoTiene') }} />
         )}
       </Tarjeta>
-      <div className="grid g2">
+      <div className="stack">
         {porRuta.length > 0 ? (
           <Tarjeta titulo={tr('politicas.page.reglasPorRuta')}>
             <Tabla etiqueta={tr('politicas.page.reglasPorRuta')}

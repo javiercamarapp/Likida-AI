@@ -4,7 +4,7 @@ import { horaExactaMx, type FilaEstadia, type ResumenEstadias } from '@/lib/liki
 import { textoTiempo } from '@/lib/likida/conductor/planificador';
 import type { CatalogosFiltro } from '@/lib/likida/conductor/repo_validacion';
 import {
-  Aviso, BarList, BarraPeriodo, clasesBoton, type ColumnaBase, EstadoError, Icono, PantallaAgente, StatusChip, TablaBase, TablaVacia, Tarjeta,
+  Aviso, BarList, BarraPeriodo, clasesBoton, type ColumnaBase, EstadoError, Icono, PantallaAgente, StatusChip, TablaLista, TablaVacia, Tarjeta,
 } from '@/app/dashboard/agentes/piezas';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { trVisCuenta } from '@/app/dashboard/agentes/vis-cuenta-tr';
@@ -31,7 +31,7 @@ export function promedioCerradas(filas: readonly FilaEstadia[], lugar: 'carga' |
   return xs.length === 0 ? null : { promedio: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length), n: xs.length };
 }
 
-export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, truncada, error, csvUrl, ocultos, zonaHoraria, tr = TR_ES }: {
+export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, truncada, error, csvUrl, ocultos, zonaHoraria, pagina, tr = TR_ES }: {
   /** Las pestañas de la ficha, ya filtradas por rol y perfil en el servidor. */
   pestanas?: React.ReactNode;
   /** Zona de la flota para las horas exactas (México por omisión). */
@@ -39,7 +39,9 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
   filtros: FiltrosEstadias; catalogos: CatalogosFiltro | null;
   filas: FilaEstadia[]; resumen: ResumenEstadias; truncada: boolean; error: string | null;
   /** Solo si el rol ve dinero: el CSV de cobro (con horas libres, tarifa y monto propuesto). */
-  csvUrl: string | null; ocultos: Record<string, string>; tr?: TrAgentes;
+  csvUrl: string | null; ocultos: Record<string, string>;
+  /** Página de la lista (`?pag=`); las cifras de arriba siempre cuentan el periodo entero. */
+  pagina?: string; tr?: TrAgentes;
 }) {
   const { t: tx, idioma } = tr;
   const tv = trVisCuenta(idioma);
@@ -52,6 +54,10 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
   ];
   // Parámetros vigentes (contexto + periodo + criterios) para armar el enlace de cada «x».
   const hrefLimpio = `?${new URLSearchParams(ocultos).toString()}`;
+  const paramsLista = {
+    ...ocultos, desde: filtros.desde, hasta: filtros.hasta, ...(filtros.terminalId ? { terminal: filtros.terminalId } : {}), ...(filtros.clienteId ? { cliente: filtros.clienteId } : {}),
+    ...(filtros.operadorId ? { chofer: filtros.operadorId } : {}), ...(pagina ? { pag: pagina } : {}),
+  };
   const carga = promedioCerradas(filas, 'carga');
   const descarga = promedioCerradas(filas, 'descarga');
   const COLUMNAS: readonly ColumnaBase<FilaEstadia>[] = [
@@ -126,7 +132,7 @@ export function VistaEstadias({ pestanas, filtros, catalogos, filas, resumen, tr
           {filas.length === 0 ? (
             <TablaVacia etiqueta={tx('rest.estadias_por_viaje_y_chofer')} titulos={COLUMNAS.filter((c) => !c.tituloOculto).map((c) => c.titulo)} titulo={tx('rest.sin_paradas_en_el_periodo')} render="calendario">{tx('rest.ninguna_parada_con_llegada_registrada_en')}</TablaVacia>
           ) : (
-            <TablaBase etiqueta={tx('rest.estadias_por_viaje_y_chofer')} columnas={COLUMNAS} filas={filas} idFila={(f) => `${f.viaje.id}-${f.estancia.lugar}`} densa tarjetaMovil />
+            <TablaLista base={RUTA} params={paramsLista} paginacion={{ tamano: 25 }} etiqueta={tx('rest.estadias_por_viaje_y_chofer')} columnas={COLUMNAS} filas={filas} idFila={(f) => `${f.viaje.id}-${f.estancia.lugar}`} />
           )}
         </Tarjeta>
       )}

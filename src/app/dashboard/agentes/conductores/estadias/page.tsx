@@ -30,7 +30,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
  * el cobro (horas libres, tarifa, monto propuesto) va por el CSV de /v1/estadias para quien ve dinero.
  */
 export default async function PaginaEstadias({ searchParams }: {
-  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; desde?: string; hasta?: string; terminal?: string; cliente?: string; chofer?: string }>;
+  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; desde?: string; hasta?: string; terminal?: string; cliente?: string; chofer?: string; pag?: string }>;
 }) {
   const { t: tx } = await getT('agentes');
   const sp = await searchParams;
@@ -76,7 +76,7 @@ export default async function PaginaEstadias({ searchParams }: {
       pestanas={<PestanasAgente ficha="conductores" activa="estadias" sp={sp} rol={rol} tenantId={tenantId} />} filtros={filtros} catalogos={catalogos}
       filas={filas?.filas ?? []}
       resumen={filas?.resumen ?? { paradas: 0, cerradas: 0, enCurso: 0, minutosCerradas: 0, minutosExcedentes: null, montoPropuesto: {}, sinPacto: 0 }}
-      truncada={filas?.truncada ?? false} zonaHoraria={zona} error={error} csvUrl={veDinero ? csvUrl : null} ocultos={ocultos}
+      truncada={filas?.truncada ?? false} zonaHoraria={zona} error={error} csvUrl={veDinero ? csvUrl : null} ocultos={ocultos} pagina={sp.pag}
     />
   );
 }

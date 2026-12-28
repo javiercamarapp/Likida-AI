@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { requireSuperadmin } from '@/lib/auth/guard';
-import { hoyMx, mxn, mxnEntero, numero, usd } from '@/lib/formato';
+import { fechaMx, hoyMx, mxn, mxnEntero, numero, usd } from '@/lib/formato';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { BarrasH } from '@/app/ui-proto/graficas';
@@ -161,7 +161,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
           filas={filas.slice(0, FILAS_MOSTRADAS).map((g) => ({
             clave: g.id,
             celdas: [
-              g.fecha,
+              fechaMx(g.fecha, idioma),
               <span key="p" className="bo-dos"><b><ConLogo nombre={g.proveedor ?? t('gastos.sin_proveedor')} /></b><span className="muted sm">{g.concepto ?? '—'}</span></span>,
               g.cuentaContable ?? <span key="c" className="sd">{sd}</span>,
               <b key="m">{mxn(g.totalCent / 100)}</b>,
@@ -179,7 +179,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
         <CajonUrl titulo={sel.proveedor ?? t('gastos.sin_proveedor')} hrefCerrar={conParams(BASE, sp, { ver: null })}>
           <dl className="kv mb">
             <dt>{t('gastos.f_concepto')}</dt><dd>{sel.concepto ?? '—'}</dd>
-            <dt>{t('gastos.f_fecha')}</dt><dd>{sel.fecha}</dd>
+            <dt>{t('gastos.f_fecha')}</dt><dd>{fechaMx(sel.fecha, idioma)}</dd>
             <dt>{t('gastos.col_monto')}</dt><dd>{mxn(sel.totalCent / 100)}</dd>
             {sel.moneda === 'USD' ? <><dt>USD</dt><dd>{t('gastos.usd_detalle', { monto: usd(sel.montoOriginalCent / 100), tc: sel.tipoCambio ?? '—' })}</dd></> : null}
             <dt>{tb('gas.cuenta')}</dt><dd>{sel.cuentaContable ?? sd}</dd>

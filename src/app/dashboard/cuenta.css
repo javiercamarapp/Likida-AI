@@ -48,3 +48,5 @@
 .cta-cita{border-left:2px solid var(--line2);padding-left:14px}
 /* En celular los textos legales largos bajan de renglón dentro de su botón. */
 @media (max-width:700px){.cta-forma .btn{height:auto;min-height:var(--h-btn);padding-block:8px;white-space:normal}}
+/* Un botón legal dice la frase completa: si no cabe, ocupa dos renglones en vez de cortarse. */
+.cta-forma .btn{max-width:100%;height:auto;min-height:var(--h-btn);padding-block:7px;white-space:normal;text-align:center;line-height:1.3}

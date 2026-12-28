@@ -123,7 +123,7 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
             <div className="cta-vacio"><Vacio titulo={t('cta.sin_dato')} sub={t('cfg.no_se_pudo_cargar_el_equipo')} icono="users" /></div>
           ) : (
             <div className="tbl-w">
-              <table className="tbl" aria-label={t('cta.eq.tabla')}>
+              <table className="tbl tbl-m tbl-auto" role="table" aria-label={t('cta.eq.tabla')}>
                 <thead>
                   <tr>
                     <th scope="col">{t('cta.eq.persona')}</th><th scope="col">{t('cta.eq.rol')}</th>
@@ -135,8 +135,8 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
                     <tr><td colSpan={5}><Vacio titulo={t('cta.eq.vacio')} sub={t('cta.eq.vacio_sub')} icono="users" /></td></tr>
                   ) : personas.map((p) => (
                     // Toda la fila abre la ficha (como en el prototipo); con teclado se llega por el botón del nombre.
-                    <tr key={p.id} data-href="" onClick={() => setFicha(p.id)}>
-                      <td>
+                    <tr key={p.id} role="row" data-href="" onClick={() => setFicha(p.id)}>
+                      <td role="cell" className="m-t">
                         <div className="row cta-persona">
                           <span className="av" aria-hidden="true">{inicialesDe(p.nombre ?? p.email)}</span>
                           <div>
@@ -147,10 +147,10 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
                           </div>
                         </div>
                       </td>
-                      <td>{p.rolNombre}</td>
-                      <td><DosPasos p={p} t={t} /></td>
-                      <td className="w"><UltimoAcceso p={p} t={t} /></td>
-                      <td><EstadoPersona p={p} t={t} /></td>
+                      <td role="cell" data-l={t('cta.eq.rol')}>{p.rolNombre}</td>
+                      <td role="cell" data-l={t('cta.eq.dos_pasos')}><DosPasos p={p} t={t} /></td>
+                      <td role="cell" className="w" data-l={t('cta.eq.ultimo')}><UltimoAcceso p={p} t={t} /></td>
+                      <td role="cell" data-l={t('cta.eq.estado')}><EstadoPersona p={p} t={t} /></td>
                     </tr>
                   ))}
                 </tbody>
