@@ -6,7 +6,7 @@ import { getT } from '@/lib/i18n/servidor';
 import { EncabezadoPagina, FilaKpi, Rejilla } from '@/app/ui-proto/piezas';
 import { csvBo, Descarga, PestanasBo } from '../bo/piezas-bo';
 import {
-  BloqueActivacion, BloqueAlertasAdquisicion, BloqueCampanas, BloqueCifrasCrecimiento, BloqueCostoLead, BloqueEmbudoAdquisicion, filasEmbudo, fraseAdquisicion,
+  BloqueActivacion, BloqueAlertasAdquisicion, BloqueCampanas, BloqueCifrasCrecimiento, BloqueCostoLead, BloqueEmbudoAdquisicion, filasEmbudo, fraseAdquisicion, iniciarLecturas,
 } from './bloques';
 import '../bo/bo.css';
 
@@ -19,8 +19,9 @@ export const dynamic = 'force-dynamic';
 export default async function CrecimientoPage() {
   // A37-S05-01/S06-01: puerta propia; el layout puede no ejecutarse en una petición RSC parcial.
   await requireSuperadmin();
+  iniciarLecturas(); // las de los bloques salen ya, a la vez que la frase: antes esperaban a que ella terminara
   const { t: tb } = await getT('admin_bo');
-  const [apoyo, embudo] = await Promise.all([fraseAdquisicion(), filasEmbudo()]);
+  const [apoyo, embudo, alertas] = await Promise.all([fraseAdquisicion(), filasEmbudo(), BloqueAlertasAdquisicion()]);
 
   return (
     <>
@@ -29,7 +30,8 @@ export default async function CrecimientoPage() {
         acciones={embudo ? <Descarga archivo={`adquisicion-${hoyMx()}.csv`} contenido={csvBo([tb('rep.csv_etapa'), tb('rep.csv_prospectos')], embudo)}>{tb('comun.exportar_csv')}</Descarga> : null}
       />
       <PestanasBo grupo="reportes" activa="/admin/crecimiento" t={tb} />
-      <Suspense fallback={null}><BloqueAlertasAdquisicion /></Suspense>
+      {/* Sin espera propia: su lectura sale con las demás, y si entrara después empujaría toda la página hacia abajo. */}
+      {alertas}
       <Suspense fallback={<EsperaCifras />}><BloqueCifrasCrecimiento /></Suspense>
       <Rejilla cols="g2" clase="mt">
         <Suspense fallback={<EsperaTarjeta />}><BloqueEmbudoAdquisicion /></Suspense>

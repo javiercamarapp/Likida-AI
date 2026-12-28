@@ -3,8 +3,10 @@ import { fechaCorta, mxn, numero } from '@/lib/formato';
 import { TOPE_FACTURAS_PORTAL, type ArchivoEnRevision } from '@/lib/likida/portal_proveedor/repo';
 import type { EstadoPortal, FacturaPortal } from '@/lib/likida/portal_proveedor/puro';
 import { Boton, Insignia, Tabla, type TonoInsignia } from '../ui-proto/piezas';
+import { Icono } from '../ui-proto/iconos';
 import { cambiarAccesoAccion, salirAccion } from './acciones';
 import { FormaSubir } from './formas';
+import './proveedor.css';
 
 const TONO: Record<EstadoPortal, TonoInsignia> = { recibida: 'gris', en_revision: 'alerta', aprobada: 'ok', rechazada: 'critico' };
 
@@ -22,25 +24,30 @@ export function ContenidoPanel({ facturas, hayMas, archivos, otros, tr }: {
   ];
   return (
     <>
-      <section aria-labelledby="prv-falta">
-        <h2 id="prv-falta">{t('prv.falta.titulo')}</h2>
-        {faltantes.length > 0
-          ? <ul className="acceso-lista">{faltantes.map((f) => <li key={f.clave}>{f.texto}</li>)}</ul>
-          : <p className="muted">{facturas.length > 0 ? t('prv.falta.nada') : t('prv.tabla.vacia')}</p>}
-      </section>
-      <section aria-labelledby="prv-subir">
-        <h2 id="prv-subir">{t('prv.subir.titulo')}</h2>
-        <p className="muted">{t('prv.subir.texto')}</p>
-        <FormaSubir />
-      </section>
+      <div className="prv-dos">
+        {/* Sin nada recibido, lo dice la lista de facturas de abajo: aquí no se repite. */}
+        {facturas.length > 0 || faltantes.length > 0 ? (
+          <section aria-labelledby="prv-falta">
+            <h2 id="prv-falta">{t('prv.falta.titulo')}</h2>
+            {faltantes.length > 0
+              ? <ul className="prv-falta">{faltantes.map((f) => <li key={f.clave}><Icono nombre="alert" /><span>{f.texto}</span></li>)}</ul>
+              : <p className="muted">{t('prv.falta.nada')}</p>}
+          </section>
+        ) : null}
+        <section aria-labelledby="prv-subir">
+          <h2 id="prv-subir">{t('prv.subir.titulo')}</h2>
+          <p className="muted">{t('prv.subir.texto')}</p>
+          <FormaSubir />
+        </section>
+      </div>
       <section aria-labelledby="prv-facturas">
         <h2 id="prv-facturas">{t('prv.tabla.titulo')}</h2>
         <Tabla
           etiqueta={t('prv.tabla.titulo')}
           columnas={[
-            // El estado va segundo: en un teléfono la tabla se desplaza y es lo que el proveedor viene a ver.
-            { titulo: t('prv.tabla.folio') }, { titulo: t('prv.tabla.estado') }, { titulo: t('prv.tabla.total'), num: true },
-            { titulo: t('prv.tabla.emitida') }, { titulo: t('prv.tabla.recibida') },
+            // En un teléfono cada factura es una ficha: folio y total arriba; debajo, su estado, que es lo que el proveedor viene a ver.
+            { titulo: t('prv.tabla.folio'), movil: 'a' }, { titulo: t('prv.tabla.estado'), movil: 'c' }, { titulo: t('prv.tabla.total'), num: true, movil: 'b' },
+            { titulo: t('prv.tabla.emitida'), movil: 'd' }, { titulo: t('prv.tabla.recibida'), movil: 'no' },
           ]}
           filas={facturas.map((f) => ({
             clave: f.id,

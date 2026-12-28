@@ -97,3 +97,39 @@
 @media (max-width:700px){:is(.liqp,.liqp-ana) :is(.vz-franja-l,.cuadre th) a{display:inline-flex;align-items:center;min-height:44px}}
 .liqp-ancla{scroll-margin-top:84px}
 @media (max-width:640px){.liqp-atn-fin>.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%} .liqp-atn-fin>.row>*{width:100%;min-width:0} .liqp-atn-fin>.row>form:last-child{grid-column:1/-1;order:-1} .liqp-atn-fin>.row>a:first-child{grid-column:1/-1;order:2} .liqp-atn-fin>.row .btn{width:100%;justify-content:center}}
+
+/* La lista y, a su lado, el recibo del desglose elegido (1180 px es el mismo corte que usa `recibo-url.tsx`). */
+.liqp-maestro{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
+.liqp-maestro .toolbar.mt{margin-top:0}
+.liqp-maestro .liqp-lista-des{min-width:0;container-type:inline-size}
+@container (max-width:900px){.liqp-maestro .liqp-lista-des .tbl:has(td:nth-child(6)) :is(th,td):nth-child(6){display:none}} /* la entrega la cuenta el recibo */
+.liqp-recibo{padding:18px;scroll-margin-top:84px}
+.liqp-recibo:focus{outline:0} /* recibe el foco por código al elegirlo en una pantalla angosta; no es un control */
+.liqp-recibo-x{margin-bottom:14px}
+.liqp-recibo .liqp-nombre{flex:1 1 100%;font-size:20px;line-height:1.25}
+.liqp-recibo .liqp-h{margin-top:0}
+.liqp-recibo .tbl{min-width:0}
+.liqp-recibo .tbl :is(th,td){padding-inline:6px;white-space:normal}
+.liqp-recibo .tbl :is(th,td):first-child{padding-left:0}
+.liqp-recibo .tbl :is(th,td).num{padding-right:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.liqp-recibo .liqp-renglones .tbl tr:last-child td{border-top:2px solid var(--ink);padding-top:10px}
+.liqp-recibo .liqp-renglones .tbl tr:last-child td.num b{font-size:26px;letter-spacing:-.02em}
+.liqp-recibo-pie{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:1179px){
+.liqp-maestro:not([data-elegido])>.liqp-recibo-w{display:none}
+.liqp-maestro[data-elegido]>:first-child{display:none}
+}
+@media (min-width:1180px){
+.liqp-maestro{grid-template-columns:minmax(0,1fr) minmax(380px,36%);align-items:start}
+.liqp-recibo-w{position:sticky;top:84px}
+.liqp-recibo{display:flex;flex-direction:column;max-height:calc(100dvh - 100px);padding:0}
+.liqp-recibo-c{overflow-y:auto;padding:18px}
+.liqp-recibo-pie{margin:0;padding:12px 18px}
+.liqp-recibo-x{display:none}
+.liqp-maestro .tbl tr:has([aria-current]) td,.liqp-maestro .tbl tbody tr:has([aria-current]):hover td{background:var(--accent-soft)}
+.liqp-maestro .tbl tr:has([aria-current]) td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
+}
+@media (prefers-reduced-motion:no-preference){
+.anim .liqp-recibo-c{animation:liqp-entra .2s ease-out both}
+@keyframes liqp-entra{from{opacity:0;transform:translateY(6px)}}
+}

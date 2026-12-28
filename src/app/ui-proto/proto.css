@@ -429,3 +429,24 @@ main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibil
 @media (max-width:640px){.kpi-v:not(.kpi-t,.cifra-g){font-size:24px} .tbl-m .pj-abrir{min-height:0!important}}
 /* Inicio en el celular: tras las cifras va «Requiere tu atención»; lo demás conserva su orden. */
 @media (max-width:640px){.ini-orden>.stack{display:contents} .ini-orden>.stack>*{order:2} .ini-orden>.stack:first-child>:first-child{order:0} .ini-orden>.stack>.ini-atencion{order:1}}
+/* El vehículo protagonista (visual/vehiculo.tsx): el camión entra una vez y, si el viaje declara mercancía, el remolque se abre. */
+.vh{position:relative;width:100%;max-width:760px;margin-inline:auto;aspect-ratio:1600/480;pointer-events:none;user-select:none}
+.vh img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+.vh-abre .vh-cerrado{opacity:0}
+.vh-esc{display:grid;gap:18px;padding:20px 22px;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius);background:radial-gradient(70% 90% at 50% 62%,var(--panel),var(--bg2))}
+.vh-esc-l{grid-template-columns:minmax(0,1fr) minmax(260px,320px)}
+.vh-esc-c,.vh-esc-r{min-width:0;display:flex;flex-direction:column;gap:12px}
+.vh-esc-h{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+.vh-esc-t :is(h2,h3){font-size:24px;line-height:1.15;letter-spacing:-.5px} .vh-esc-t p{margin-top:2px;font-size:13.5px;color:var(--muted)}
+.vh-esc-e,.vh-esc-a{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.vh-esc-d{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:0}
+.vh-esc-d>div{min-width:0;padding:9px 12px;border-radius:var(--radius-s);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
+.vh-esc-d dt{font-size:12px;color:var(--muted)} .vh-esc-d dd{margin:1px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+@media (max-width:1100px){.vh-esc-l{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.vh-esc{padding:16px} .vh-esc-t :is(h2,h3){font-size:20px} .vh-esc-d{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:no-preference){
+  .anim .vh{animation:vh-entra .7s var(--ease) both} .anim .vh-carga{animation:vh-aparece .5s .55s var(--ease) both} .anim .vh-abre .vh-cerrado{animation:vh-cierra .5s .6s var(--ease) both}
+  .anim .vh-esc-d>div{animation:sube .4s var(--ease) both;animation-delay:.25s}
+}
+@keyframes vh-entra{from{opacity:0;transform:translateX(16%)}} @keyframes vh-aparece{from{opacity:0}} @keyframes vh-cierra{from{opacity:1}to{opacity:0}}
+.anim[data-vista] :is(.vh,.vh img,.vh-esc-d>div){animation:none}

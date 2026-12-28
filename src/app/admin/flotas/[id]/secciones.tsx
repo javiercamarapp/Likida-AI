@@ -16,8 +16,8 @@ export function SeccionesFicha({ secciones, inicial }: { secciones: readonly Sec
   return (
     <>
       {secciones.filter((s) => s.contenido !== null).map((s) => (
-        <section key={s.valor} id={`ficha-${s.valor}`} aria-labelledby={`ficha-${s.valor}-t`} className="mt">
-          <h2 id={`ficha-${s.valor}-t`} className="mb">{s.etiqueta}</h2>
+        <section key={s.valor} id={`ficha-${s.valor}`} aria-labelledby={`ficha-${s.valor}-t`} className="fl-seccion">
+          <h2 id={`ficha-${s.valor}-t`} className="bo-h2">{s.etiqueta}</h2>
           {s.contenido}
         </section>
       ))}

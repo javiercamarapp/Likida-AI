@@ -3,6 +3,7 @@ import { RUTAS_POR_AGENTE } from '@/lib/auth/visibilidad';
 import type { TrDe } from '@/lib/i18n/tr_tipos';
 import type { NombreRender } from '@/app/ui-proto/visual/ilustracion';
 import type { ContenidoProximamente } from './proximamente';
+import type { TrVisCuenta } from '../agentes/vis-cuenta-tr';
 
 /**
  * Qué enseña la pantalla «Próximamente» de cada agente y a qué pantalla real corresponde: su casa, la primera de sus rutas (la que se
@@ -26,3 +27,6 @@ export function textoProximamente(agente: AgenteCliente, t: TrDe<'dashboard_a'>)
     puntos: [t(`prox.${agente}.p1`), t(`prox.${agente}.p2`), t(`prox.${agente}.p3`)],
   };
 }
+
+/** Lo que conviene tener a la mano para cuando se encienda el agente. */
+export const listoProximamente = (agente: AgenteCliente, tv: TrVisCuenta): string[] => [tv(`prox.${agente}.l1`), tv(`prox.${agente}.l2`)];

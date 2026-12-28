@@ -42,7 +42,7 @@ import {
   type FiltroDesglose, type FilaDesglose, type FilaSinPoliza, type FichasDesgloses, type LecturaDesgloses,
 } from './desgloses';
 import {
-  listarDesgloses, entregasDe, contarParaInsights, listarExcepciones, leerConfigCorreo, leerResumenLiquidaciones, type CursorLista,
+  listarDesgloses, entregasDeVarias, contarParaInsights, listarExcepciones, leerConfigCorreo, leerResumenLiquidaciones, type CursorLista,
   contarDesglosesEnviadosRhDesde, contarOperadoresSinCorreo, leerLlegadasDesde, leerEnviosDesde,
 } from '@/lib/likida/liquidacion_externa/repo_correo';
 import { resumirAtencion } from '@/lib/likida/liquidacion_externa/atencion_lectura';
@@ -55,7 +55,7 @@ import { leerSerieLiquidada } from '@/lib/likida/inicio_lecturas';
 import { Tarjeta } from '@/app/ui-proto/piezas';
 import { MarcoLiquidaciones, RUTA_LIQ } from './marco-liquidaciones';
 import { CuadreLiquidaciones } from './cuadre';
-import { EsqCifrasLiq, EsqCuadreDia, EsqNeto, EsqReparto } from './esqueletos';
+import { EsqCifrasLiq, EsqCuadreDia, EsqMaestro, EsqNeto, EsqRecibo, EsqReparto } from './esqueletos';
 import { leerCuadre } from './analisis/lectura';
 import { FraseDiaCorreo, FraseDiaWhatsapp } from './frase-dia';
 import type { TrAgentes } from '@/app/dashboard/agentes/i18n-agentes';
@@ -181,8 +181,8 @@ async function cargarDesgloses(
   pFichas: Promise<FichasDesgloses> = fichasDesgloses(tenantId),
 ): Promise<LecturaDesgloses> {
   try {
-    const fichas = await pFichas;
     if (filtro === 'sin_poliza') {
+      const fichas = await pFichas;
       const ex = await listarExcepciones(tenantId, { tipo: 'sin_poliza', limite: TOPE_SIN_POLIZA + 1 });
       if (!ex.ok) return { ok: false };
       const sinPolizaTruncada = ex.valor.length > TOPE_SIN_POLIZA;
@@ -191,13 +191,10 @@ async function cargarDesgloses(
     }
     const cota = { desde: desde ? Date.parse(inicioDiaMx(desde)) : null, hasta: hasta ? Date.parse(finDiaMx(hasta)) : null };
     // C09 · modo «solo RH»: la flota no manda al operador; su falta de entrega no es «Sin correo». Si no se lee, se pinta como siempre.
-    let soloRh = false;
-    let siempreRh = false;
-    try {
+    const pModo = (async () => {
       const c = await leerConfigCorreo(tenantId);
-      soloRh = c.ok && c.valor.enviaOperador === false;
-      siempreRh = c.ok && c.valor.activa && c.valor.enviaRh && c.valor.rhCorreos.length > 0;
-    } catch { soloRh = false; siempreRh = false; }
+      return { soloRh: c.ok && c.valor.enviaOperador === false, siempreRh: c.ok && c.valor.activa && c.valor.enviaRh && c.valor.rhCorreos.length > 0 };
+    })().catch(() => ({ soloRh: false, siempreRh: false }));
     const filtrando = !!(filtro || desde || hasta);
     const limite = filtrando ? LOTE_FILTRADO : PAGINA_DESGLOSES;
     const filas: FilaDesglose[] = [];
@@ -205,7 +202,7 @@ async function cargarDesgloses(
     let siguiente: CursorLista | null = null;
     let actual = cursor;
     for (let lote = 0; lote < MAX_LOTES; lote++) {
-      const l = await listarDesgloses(tenantId, { soloRetenidos: filtro === 'retenido', limite }, actual);
+      const [l, modo] = await Promise.all([listarDesgloses(tenantId, { soloRetenidos: filtro === 'retenido', limite }, actual), pModo]);
       if (!l.ok) return { ok: false };
       const { items, siguiente: masAdelante } = l.valor;
       const dentro = items.filter((d) => {
@@ -213,20 +210,20 @@ async function cargarDesgloses(
         return (cota.hasta === null || t <= cota.hasta) && (cota.desde === null || t >= cota.desde);
       });
       // C22 (auditoría 30-nov-2026): los encabezados del lote en UNA consulta (antes, una por fila). Si esa lectura falla, las celdas
-      // quedan en «—» como antes con `leerPorId`; las entregas siguen por fila y su fallo sí tumba la lista (no se inventa un estado).
-      const encabezados = new Map((await leerResumenLiquidaciones(tenantId, dentro.map((d) => d.liquidacionExternaId)).catch(() => []))
-        .map((r) => [r.id, r] as const));
-      const enriquecidos = await Promise.all(dentro.map(async (d) => {
+      // quedan en «—» como antes con `leerPorId`. Las entregas van a la vez y también en una consulta por lote; su fallo sí tumba la lista
+      // (no se inventa un estado).
+      const ids = dentro.map((d) => d.liquidacionExternaId);
+      const [resumenes, entregas] = await Promise.all([leerResumenLiquidaciones(tenantId, ids).catch(() => []), entregasDeVarias(tenantId, ids)]);
+      const encabezados = new Map(resumenes.map((r) => [r.id, r] as const));
+      const enriquecidos = dentro.map((d) => {
         const liq = encabezados.get(d.liquidacionExternaId) ?? null;
-        const ent = await entregasDe(tenantId, d.liquidacionExternaId);
-        if (!ent.ok) throw new Error('entregas no disponibles');
         const fila: FilaDesglose = {
           liquidacionId: d.liquidacionExternaId, bitacora: bitacoraVisible(d), operador: liq?.operadorNombre ?? null,
           periodoDesde: liq?.periodoDesde ?? null, periodoHasta: liq?.periodoHasta ?? null, neto: liq?.neto ?? null,
-          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', fuera: liq?.fueraDeTotales ?? null, destinos: destinosDe(ent.valor, d.retenidaMotivo, { soloRh, siempreRh }),
+          moneda: liq?.moneda ?? 'MXN', creadoEn: d.creadoEn, terminal: d.terminal || null, rabon: d.tipoOperador === 'rabon', fuera: liq?.fueraDeTotales ?? null, destinos: destinosDe(entregas.get(d.liquidacionExternaId) ?? [], d.retenidaMotivo, modo),
         };
         return { d, fila };
-      }));
+      });
       let hayMas = false;
       for (const { d, fila } of enriquecidos) {
         if (!cumpleFiltro(fila.destinos, filtro)) continue;
@@ -242,7 +239,7 @@ async function cargarDesgloses(
       // Se agotó el presupuesto de lotes: se ofrece continuar desde donde se dejó de mirar.
       if (lote === MAX_LOTES - 1) siguiente = masAdelante;
     }
-    return { ok: true, fichas, filas, sinPoliza: [], siguiente: siguiente ? codificarCursor(siguiente) : null };
+    return { ok: true, fichas: await pFichas, filas, sinPoliza: [], siguiente: siguiente ? codificarCursor(siguiente) : null };
   } catch {
     return { ok: false };
   }
@@ -459,7 +456,23 @@ export default async function PaginaAgenteLiquidacion({
       ...(filtroDes ? [['des_estado', filtroDes] as [string, string]] : []),
       ...(desdeDes ? [['des_desde', desdeDes] as [string, string]] : []),
       ...(hastaDes ? [['des_hasta', hastaDes] as [string, string]] : []),
+      ...(cursorDes && sp.des_cursor ? [['des_cursor', sp.des_cursor] as [string, string]] : []),
     ];
+    // El recibo de UN desglose: el elegido en la URL se empieza a leer aquí, sin esperar la lista; sin elección, `SeccionDesgloses` pide el del primero.
+    const corrige = puedeMandarCorreccion(rol);
+    const reciboDe = (id: string, elegido: boolean) => (
+      <Bloque key={id} mensaje={tx('rest.no_se_pudo_leer_el_detalle')} esqueleto={<EsqRecibo />}>
+        <PanelDetalleDesglose
+          lectura={cargarDetalle(tenantId, id)} acciones={{
+            reenviar: reenviarDesgloseExterno, liberar: liberarEnvioExterno,
+            ...(corrige ? { corregir: corregirDesgloseExterno, cancelar: cancelarDesgloseExterno } : {}),
+          }}
+          correccion={corrige ? prepararCorreccion(tenantId, id) : null} elegido={elegido}
+          mensaje={elegido ? leerMensajeDesglose(sp.des_msg, tx) : null} contexto={contexto} params={paramsLista}
+          hrefPdf={exporta ? (pdf) => `/api/export/liquidaciones-externas?${new URLSearchParams([...deTenant, ['pdf', pdf]]).toString()}` : null}
+        />
+      </Bloque>
+    );
     const hoy = hoyMx();
     const csv = new URLSearchParams([...deTenant, ['desde', desdeDes ?? hoyMx(new Date(Date.parse(inicioDiaMx(hoy)) - 29 * DIA_MS))], ['hasta', hastaDes ?? hoy]]);
     return (
@@ -489,7 +502,16 @@ export default async function PaginaAgenteLiquidacion({
         <Bloque mensaje={tx('liqp.cuadre.error')} esqueleto={<EsqCuadreDia />}>
           <CuadreEsperado resumen={pCuadre} enviadas={pEnviadas} tr={tr} />
         </Bloque>
-        {/* Lado a lado: en una sola columna empujaban la lista de trabajo fuera de la primera pantalla. */}
+        {nomina && (
+          <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
+            <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
+          </Bloque>
+        )}
+        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqMaestro elegido={!!idDetalle} />}>
+          <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto}
+            cursor={cursorDes ? sp.des_cursor : null} elegido={idDetalle} recibo={idDetalle ? reciboDe(idDetalle, true) : undefined} reciboDe={(id) => reciboDe(id, false)} />
+        </Bloque>
+        {/* Debajo de la lista: son contexto del mes, y arriba empujaban el trabajo fuera de la primera pantalla. */}
         <div className="grid g2 mt liqp-par">
           <Bloque mensaje={tx('ana.error')} esqueleto={<EsqReparto />}>
             <CuadreTotal tenantId={tenantId} conMonto={veNeto} sufijo={sufijo} contexto={contexto} tr={tr} />
@@ -500,27 +522,6 @@ export default async function PaginaAgenteLiquidacion({
             </Bloque>
           )}
         </div>
-        {nomina && (
-          <Bloque mensaje={(await getT('dashboard_b')).t('lq.neto_error')} esqueleto={null}>
-            <TotalNetoDelMes totales={leerTotalNetoDelMes(tenantId)} />
-          </Bloque>
-        )}
-        <Bloque mensaje={tx('rest.no_se_pudieron_leer_los_desgloses_2')} esqueleto={<EsqTabla filas={5} />}>
-          <SeccionDesgloses lectura={lectura} filtro={filtroDes} desde={desdeDes} hasta={hastaDes} contexto={contexto} />
-        </Bloque>
-        {idDetalle && (
-          <Bloque mensaje={tx('rest.no_se_pudo_leer_el_detalle')} esqueleto={null}>
-            <PanelDetalleDesglose
-              lectura={cargarDetalle(tenantId, idDetalle)} acciones={{
-                reenviar: reenviarDesgloseExterno, liberar: liberarEnvioExterno,
-                ...(puedeMandarCorreccion(rol) ? { corregir: corregirDesgloseExterno, cancelar: cancelarDesgloseExterno } : {}),
-              }}
-              correccion={puedeMandarCorreccion(rol) ? prepararCorreccion(tenantId, idDetalle) : null}
-              mensaje={leerMensajeDesglose(sp.des_msg, tx)} contexto={contexto} params={paramsLista}
-              hrefPdf={exporta ? (id) => `/api/export/liquidaciones-externas?${new URLSearchParams([...deTenant, ['pdf', id]]).toString()}` : null}
-            />
-          </Bloque>
-        )}
       </MarcoLiquidaciones>
     );
   }

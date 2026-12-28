@@ -163,9 +163,10 @@ test.describe('vendedor: sólo su cartera, ningún dato de flota', () => {
   });
   test('guarda una nota propia y la conserva al recargar', async ({ page }) => {
     await page.goto('/vendedor');
-    // La cartera es una tabla (empresa, etapa, ciudad); el nombre de la empresa abre su cajón y la nota vive dentro (diálogo con el nombre de la empresa).
+    // La cartera es una tabla (empresa, etapa, ciudad); en escritorio el nombre de la empresa la elige y su nota vive en el panel de al lado.
     const vistaRapida = page.getByRole('cell').getByRole('button', { name: 'Cartera propia E2E', exact: true });
-    const cajon = page.getByRole('dialog', { name: 'Cartera propia E2E' });
+    const cajon = page.getByRole('region', { name: 'Prospecto elegido' })
+      .filter({ has: page.getByRole('heading', { name: 'Cartera propia E2E', exact: true }) });
     const entrada = cajon.getByRole('textbox', { name: 'Nota', exact: true });
     const abrir = async () => {
       if (!(await entrada.isVisible())) await vistaRapida.click();
@@ -180,7 +181,7 @@ test.describe('vendedor: sólo su cartera, ningún dato de flota', () => {
       await cajon.getByRole('button', { name: 'Guardar nota', exact: true }).click();
       expect((await respuesta).status()).toBe(200);
       await page.reload();
-      // La nota persistida se ve al reabrir el cajón: el campo trae el texto guardado (la tabla no repite la nota en la fila).
+      // La nota persistida se ve al volver a elegir la empresa: el campo trae el texto guardado (la tabla no repite la nota en la fila).
       await abrir();
       await expect(entrada).toHaveValue(nota);
       await expect(page.locator('body')).not.toContainText('Cartera ajena E2E');

@@ -7,7 +7,8 @@ import type { AgenteCliente } from '@/lib/auth/roles';
 import { getT } from '@/lib/i18n/servidor';
 import { sufijoTenant } from '../../sufijo';
 import { Proximamente } from '../proximamente';
-import { CONTENIDO_PROXIMAMENTE, textoProximamente } from '../contenido';
+import { trVisCuenta } from '../../agentes/vis-cuenta-tr';
+import { CONTENIDO_PROXIMAMENTE, listoProximamente, textoProximamente } from '../contenido';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,8 +39,9 @@ export default async function PaginaProximamente({
   if (!puedeVerRuta(rol, contenido.rutaReal, perfil)) redirect(`${inicioDe(rol, perfil)}${sufijo}`);
   if (!proximos.includes(modulo as AgenteCliente)) redirect(`${contenido.rutaReal}${sufijo}`);
 
-  const { t } = await getT('dashboard_a');
-  return <Proximamente contenido={textoProximamente(modulo as AgenteCliente, t)} render={contenido.render} hrefResumen={`/dashboard${sufijo}`} t={t} />;
+  const { t, idioma } = await getT('dashboard_a');
+  const tv = trVisCuenta(idioma);
+  return <Proximamente listo={listoProximamente(modulo as AgenteCliente, tv)} tv={tv} contenido={textoProximamente(modulo as AgenteCliente, t)} render={contenido.render} hrefResumen={`/dashboard${sufijo}`} t={t} />;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

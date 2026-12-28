@@ -161,6 +161,12 @@ describe('CUOTA_DOF contra la tabla verificada del DOF', () => {
     const semana = cuotaDieselVigente(tabla, CUOTA_DOF.registradaEl);
     expect(semana).not.toBeNull();
     expect(semana!.cuotaDisminuidaPorLitro).toBe(CUOTA_DOF.pesosPorLitro);
+    expect(semana!.hasta).toBe(CUOTA_DOF.vigenteHasta);
+  });
+
+  it('la cuota de un año no se usa en el siguiente, aunque no hayan pasado 14 días', () => {
+    expect(cuotaVencida('2026-12-31')).toBe(false);
+    expect(cuotaVencida('2027-01-01')).toBe(true);
   });
 
   it('no se publica una cuota más vieja que la última que el repo verificó', () => {

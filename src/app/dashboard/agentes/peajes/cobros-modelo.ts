@@ -10,7 +10,11 @@ export interface CandidatoDeCobro { indice: number; categoria: string; etiqueta:
 export interface FilaCobro {
   id: string; fecha: string | null; hora: string | null; caseta: string | null; unidad: string | null; cobrado: string;
   esperado: string | null; notaEsperado: string | null; diferencia: string | null;
-  tono: 'ok' | 'alerta' | 'gris'; estado: string; nota: string | null; detalle: Array<[string, string | null]>; candidatos: CandidatoDeCobro[];
+  tono: 'ok' | 'alerta' | 'gris'; estado: string; nota: string | null; tag: string | null; clase: string | null;
+  /** El viaje contra cuyo gasto se midió (folio), o que no lo hay; `contraGasto` = la diferencia medida, `null` = no hubo contra qué medir. */
+  viaje: string; contraGasto: string | null;
+  /** Ausente = el contraste con bitácoras no aplica a esta flota. */
+  bitacora?: string | null; candidatos: CandidatoDeCobro[];
 }
 export interface TarifaDeCobro { importe: number; confirmada: boolean; clase: number }
 
@@ -35,15 +39,9 @@ export function filasDeCobros(cobros: readonly CobroDeArchivo[], o: {
       esperado: tarifa ? mxn(tarifa.importe, idioma) : null, notaEsperado: nota,
       diferencia: tarifa ? mxn(Math.round((c.monto - tarifa.importe) * 100) / 100, idioma) : null,
       tono: reclamado ? 'gris' : c.estatus === 'cuadra' ? 'ok' : 'alerta', estado, nota: motivo,
-      detalle: [
-        [t('pjp.d.fecha'), c.fecha ? `${fechaCorta(c.fecha, idioma)}${c.hora ? ` ${c.hora}` : ''}` : null],
-        [t('pjp.col.unidad'), unidad], ['TAG', c.tag], [t('pjp.d.clase'), c.clase === null ? null : String(c.clase)],
-        [t('pjp.d.viaje'), c.viajeFolio ?? (c.tieneViaje ? t('pjp.d.viaje_sin_folio') : t('pjp.d.sin_viaje'))],
-        ...(o.bitacora ? [[t('pjp.b.rotulo'), textoCobertura(o.bitacora(c.unidadArchivo, c.fecha), t)] as [string, string | null]] : []),
-        [t('pjp.col.cobrado'), mxn(c.monto, idioma)],
-        [t('pjp.d.tarifa'), tarifa ? `${mxn(tarifa.importe, idioma)} · ${nota}` : null],
-        [t('pjp.d.contra_gasto'), c.diferencia === null ? null : mxn(c.diferencia, idioma)],
-      ],
+      tag: c.tag, clase: c.clase === null ? null : String(c.clase),
+      viaje: c.viajeFolio ?? (c.tieneViaje ? t('pjp.d.viaje_sin_folio') : t('pjp.d.sin_viaje')), contraGasto: c.diferencia === null ? null : mxn(c.diferencia, idioma),
+      ...(o.bitacora ? { bitacora: textoCobertura(o.bitacora(c.unidadArchivo, c.fecha), t) } : {}),
       candidatos: propios.map((x) => ({
         indice: x.indice, categoria: x.categoria, etiqueta: x.etiquetaCategoria, estado: ETIQUETA_ESTADO_CANDIDATO[x.estado], pendiente: x.estado === 'pendiente',
         quePaso: x.quePaso, queHacer: x.queHacer, puedeReclamar: x.estado === 'pendiente' && aplicaAccion(x, 'reclamado').ok,

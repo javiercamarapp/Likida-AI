@@ -1,0 +1,15 @@
+/* La ficha del operador: la persona primero (sus iniciales, en grande) y su actividad en barras. Colores y radios de proto.css. */
+.op-persona{gap:16px}
+.op-persona .av{width:72px;height:72px;font-size:26px;font-weight:600;letter-spacing:.5px}
+.op-dos{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:var(--gap)}
+.op-kv{gap:12px 14px} .op-kv dd{min-width:0;overflow-wrap:anywhere}
+.op-mas{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.op-act{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px 32px}
+.op-act h4{margin-bottom:10px;font-size:13px;font-weight:500;color:var(--muted)}
+.op-barras{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:14px}
+.op-barras li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px} .op-barras b{color:var(--ink);font-weight:550;overflow-wrap:anywhere} .op-barras .muted{font-size:12px;font-variant-numeric:tabular-nums}
+.op-barra{display:block;grid-column:1/-1;width:100%;height:6px;border-radius:99px;background:var(--line);overflow:hidden} .op-barra rect{fill:var(--ink);transform-origin:left}
+@media (max-width:1000px){.op-dos{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.op-persona .av{width:56px;height:56px;font-size:20px} .op-act{grid-template-columns:minmax(0,1fr);gap:20px}}
+@media (prefers-reduced-motion:no-preference){.anim .op-barra rect{animation:ancho .5s var(--ease) both}}
+.anim[data-vista] .op-barra rect{animation:none}

@@ -150,7 +150,7 @@ export default async function CobranzaPage({ searchParams }: { searchParams?: Pr
         <Tarjeta titulo={t('cobranza.facturas_por_cobrar_y')} variante="flush" clase="mt">
           <Tabla
             etiqueta={t('cobranza.facturas_por_cobrar_y')}
-            columnas={[{ titulo: t('cobranza.flota') }, { titulo: t('cobranza.total'), num: true }, { titulo: t('cobranza.corte') }, { titulo: t('cobranza.toques') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true }]}
+            columnas={[{ titulo: t('cobranza.flota'), movil: 'a' }, { titulo: t('cobranza.total'), num: true, movil: 'b' }, { titulo: t('cobranza.corte') }, { titulo: t('cobranza.toques') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true }]}
             vacio={{ titulo: t('neg5.co_cero_mensualidades'), sub: t('cobranza.no_hay_ninguna_factura'), icono: 'checkc' }}
             filas={filasVistas.map((f) => {
               const ultimo = f.toques[f.toques.length - 1];

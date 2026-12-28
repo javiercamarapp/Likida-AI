@@ -105,7 +105,7 @@ export default async function TrazaCorridaPage({
         <Kpi icono="clock" etiqueta={t('observabilidad.duracion')} valor={c.fin === null ? sinDato : duracion(c.duracionMs)} />
         <Kpi icono="coins" etiqueta={t('corridas_id.costo_de_ia_en_la_ventana')} valor={costo ? usd(costo.costoUsd) : sinDato} sub={costo ? t('corridas_id.correlacion_por_tiempo_no_un_cruce') : (costoNoDisponible ?? t('corridas_id.el_costo_de_esta_corrida_no'))} />
       </FilaKpi>
-      <Rejilla cols="g2">
+      <Rejilla cols="g2" clase="mt">
         <Tarjeta titulo={t('corridas_id.la_corrida')}>
           <dl className="kv">
             <dt>{t('observabilidad.agente')}</dt><dd>{etiquetaInterruptor(`agente:${c.agente}`, t)}</dd>

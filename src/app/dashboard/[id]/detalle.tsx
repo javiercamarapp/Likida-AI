@@ -2,9 +2,11 @@ import '../agentes/liquidacion/proto.css';
 import './detalle.css';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, Tabla, Tarjeta, Vacio } from '@/app/ui-proto/piezas';
 import { Cascada, suman, type PasoCascada } from '@/app/ui-proto/visual/graficas-visual';
+import { EscenarioVehiculo, tipoDeVehiculo } from '@/app/ui-proto/visual/vehiculo';
 import { Icono } from '@/app/ui-proto/iconos';
 import { Aviso, BotonEnlace, Casilla, Disclosure, FormaConAviso, type ResultadoAccion, type TonoEstado } from '../agentes/piezas';
 import type { LiquidacionDetalle } from '@/lib/likida/analytics';
+import type { VehiculoDeViaje } from '@/lib/likida/viaje_vehiculo';
 import type { ResumenLaboral } from '@/lib/likida/laboral/pagadero';
 import { filasDeducibilidad } from '@/lib/likida/liquidacion/deducibilidad';
 import { LEYENDA_CORTA } from '@/lib/likida/cuadre/leyendas';
@@ -31,7 +33,7 @@ import {
 // temporal (CLAUDE.md §Cómo se verifica) sin montar un login — y lo que se
 // mira es el componente REAL, no una copia.
 //
-// Orden de lectura: encabezado → avisos que ponen en duda lo demás → cifras → recorrido → ficha y cascada → acreditable → diferencias →
+// Orden de lectura: encabezado → avisos que ponen en duda lo demás → cifras → el viaje (camión, ruta y recorrido) → cascada y acreditable → diferencias →
 // comprobantes → firma → reabrir → leyenda.
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -98,13 +100,15 @@ export interface PropsDetalle {
     /** El CSV del contador, solo si el rol puede exportar. */
     exportar: { ocultos: ReadonlyArray<readonly [string, string]>; desde: string; hasta: string } | null;
   };
+  /** Qué camión se dibuja y si hay mercancía capturada; sin él, un tractocamión cerrado y «no se pudo leer». */
+  vehiculo?: VehiculoDeViaje | null;
   /** El traductor del namespace «dinero» (la página lo obtiene con `getT`); sin él, español. */
   tr?: Tr;
   /** Los textos de la capa visual (`getT('vis_operacion')`); sin él, español. */
   vis?: TrVis;
 }
 
-export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, decisiones, tr = trEs, vis = VIS_ES }: PropsDetalle) {
+export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfHref, revisionIlegible, reintentarPdf, wa, reasignar, reabrir, revision, decisiones, vehiculo = null, tr = trEs, vis = VIS_ES }: PropsDetalle) {
   // LA FOTO DEL TICKET SE GUARDA (CFF art. 30, conservación 5 años) PERO NO SE
   // ENSEÑA AQUÍ. El aviso de privacidad (privacidad.ts:498) le promete al
   // operador que un dato sensible que aparezca por accidente en su ticket "no
@@ -244,30 +248,33 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             : sinCfdiCruzable ? plural(tr, 'liquidacion.detalle.sinCfdiNota', idsSinCfdi.size) : plural(tr, 'liquidacion.detalle.sinCfdiNoCruzable', difsSinCfdi.length)} />
       </FilaKpi>
 
-      <Tarjeta clase="mt" titulo={vis.t('base.titulo')}>
-        <RecorridoViaje hitos={hitos} aria={vis.t('base.titulo')} tr={tr} />
-        <p className="muted sm mt-s">{tr('liquidacion.detalle.lineaNota')}</p>
-      </Tarjeta>
+      {/* El viaje, de un vistazo: ruta, camión y quién lo lleva; al lado, en qué va. Aquí no va ni un peso: las cifras viven en sus tarjetas. */}
+      <div className="mt det-viaje">
+        <EscenarioVehiculo prioridad etiqueta={vis.t('det.escenario')} tipo={tipoDeVehiculo(vehiculo?.configVehicular)} conCarga={vehiculo?.mercancia === true}
+          titulo={ruta ?? tr('liquidacion.detalle.sinRuta')} sub={d.operadorNombre}
+          datos={[
+            { etiqueta: tr('liquidacion.detalle.unidad'), valor: d.viaje.unidadEco
+              ? <>{d.viaje.unidadEco}{d.viaje.unidadPlacas && <span className="muted"> · {d.viaje.unidadPlacas}</span>}</> : vacio(tr('liquidacion.detalle.sinUnidad')) },
+            { etiqueta: tr('liquidacion.detalle.cliente'), valor: d.viaje.clienteNombre ?? vacio(tr('liquidacion.detalle.sinCliente')) },
+            { etiqueta: tr('liquidacion.detalle.inicio'), valor: d.viaje.fechaInicio ? fechaMx(d.viaje.fechaInicio) : '—' },
+            { etiqueta: vis.t('det.mercancia'), valor: vehiculo?.mercancia ? vis.t('det.mercancia.si') : vacio(vis.t(vehiculo?.mercancia === false ? 'det.mercancia.no' : 'det.mercancia.nd')) },
+            { etiqueta: tr('liquidacion.detalle.comprobantes'), valor: d.comprobantesEntre.n > 0 ? comprobantes(d.comprobantesEntre.n) : '—' },
+          ]}
+          // Solo dueño/encargado (permisos.ts: puedeAsignar): un contador no mueve viajes de chofer.
+          acciones={reasignar ? (
+            <FormaReasignar accion={reasignar.accion} buscar={reasignar.buscar}
+              actual={reasignar.actual} actualNombre={reasignar.actualNombre} total={reasignar.total} />
+          ) : null}
+          lateral={(
+            <>
+              <h3>{vis.t('base.titulo')}</h3>
+              <RecorridoViaje hitos={hitos} aria={vis.t('base.titulo')} tr={tr} />
+              <p className="muted sm">{tr('liquidacion.detalle.lineaNota')}</p>
+            </>
+          )} />
+      </div>
 
       <div className={hayCascada ? 'grid g2 mt' : 'mt'}>
-        <Tarjeta titulo={tr('liquidacion.detalle.fichaTitulo')}>
-          <dl className="liqp-datos">
-            <div><dt>{tr('liquidacion.detalle.operador')}</dt><dd>{d.operadorNombre}</dd></div>
-            <div><dt>{tr('liquidacion.detalle.inicio')}</dt><dd>{d.viaje.fechaInicio ? fechaMx(d.viaje.fechaInicio) : '—'}</dd></div>
-            <div><dt>{tr('liquidacion.detalle.ruta')}</dt><dd>{ruta ?? vacio(tr('liquidacion.detalle.sinRuta'))}</dd></div>
-            <div><dt>{tr('liquidacion.detalle.unidad')}</dt><dd>{d.viaje.unidadEco
-              ? <>{d.viaje.unidadEco}{d.viaje.unidadPlacas && <span className="muted"> · {d.viaje.unidadPlacas}</span>}</> : vacio(tr('liquidacion.detalle.sinUnidad'))}</dd></div>
-            <div><dt>{tr('liquidacion.detalle.cliente')}</dt><dd>{d.viaje.clienteNombre ?? vacio(tr('liquidacion.detalle.sinCliente'))}</dd></div>
-            <div><dt>{tr('liquidacion.detalle.comprobantes')}</dt><dd>{d.comprobantesEntre.n > 0 ? comprobantes(d.comprobantesEntre.n) : '—'}</dd></div>
-          </dl>
-          {/* Solo dueño/encargado (permisos.ts: puedeAsignar): un contador no mueve viajes de chofer. */}
-          {reasignar && (
-            <div className="liqp-bloque mt">
-              <FormaReasignar accion={reasignar.accion} buscar={reasignar.buscar}
-                actual={reasignar.actual} actualNombre={reasignar.actualNombre} total={reasignar.total} />
-            </div>
-          )}
-        </Tarjeta>
         {hayCascada ? (
           <Tarjeta titulo={vis.t('det.dinero')}>
             <Cascada aria={vis.t('det.dinero.aria')} formato={(v) => mxn(v)} inicio={{ etiqueta: vis.t('det.anticipo'), valor: d.totalAnticipo }} pasos={pasos}
@@ -275,11 +282,10 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
             <p className="muted sm mt-s">{vis.t(d.pdfPath ? 'det.dinero.nota' : 'det.dinero.nota_sin_pdf')}</p>
           </Tarjeta>
         ) : null}
-      </div>
 
       {/* ── Acreditable ── Litros, no pesos: el estímulo del LIF 20-A es cuota semanal del DOF × litros y esa cuota no la tenemos. `ieps` solo
           puede venir de filas viejas escritas antes del cambio; se conserva para no ocultarlas. */}
-      <Tarjeta clase="mt" titulo={tr('liquidacion.detalle.acreditableTitulo')}>
+      <Tarjeta titulo={tr('liquidacion.detalle.acreditableTitulo')}>
         {hayAcred && (
           <dl className="liqp-datos">
             <div><dt>{tr('liquidacion.detalle.dieselElegible')}</dt><dd>{d.litrosDiesel > 0 ? litros(d.litrosDiesel) : '—'}</dd></div>
@@ -308,6 +314,7 @@ export function DetalleLiquidacion({ d, sufijo, volverA, estatus, etiqueta, pdfH
         {/* DEDUCIBLE ≠ PAGADERO: el mismo resumen que imprime el PDF (LFT 110/111/263). */}
         {d.laboral && <SeccionLaboral laboral={d.laboral} tr={tr} />}
       </Tarjeta>
+      </div>
 
       {reintentarPdf && (
         <Tarjeta clase="mt" titulo={tr('liquidacion.detalle.pdfPendienteTitulo')}>

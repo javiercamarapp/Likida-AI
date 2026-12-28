@@ -1,9 +1,21 @@
 /* Calculadora pública: formulario y resultado con las piezas del sistema; solo la rejilla y el tipo de cifra viven aquí. */
-.rv-calc { display: grid; gap: 0; margin-top: 20px; }
-/* UNA sola tarjeta (la del marco, `rv-flujo`) y UN solo ancho para todo el marco público (640, como el `access-flow` de Rovaq): el formulario y la prosa llenan la columna de 544 y los bloques se separan con divisor y h2 de 16/600, sin tarjetas anidadas. */
+.rv-calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 20px; align-items: start; margin-top: 24px; }
+/* Formulario a la izquierda; el camión y, debajo, el resultado a la derecha. En celular el camión abre y el resultado sale bajo el botón. */
+.rv-calc > .rv-calc__bloque { grid-row: 1 / span 2; }
+.rv-calc > .rv-calc__bloque, .rv-calc__resultado { padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rv-calc__resultado { margin-top: 16px; }
+.rv-calc__espera { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
+@media (max-width: 860px) {
+  .rv-calc { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 14px; margin-top: 18px; }
+  .rv-calc > .rv-calc__bloque { grid-row: auto; }
+  .rv-calc > .esc-pub { order: -1; }
+  .rv-calc > .rv-calc__bloque, .rv-calc__resultado { padding: 18px 16px; }
+  .rv-calc__resultado { margin-top: 0; }
+}
+/* Los bloques se separan con divisor y h2 de 16/600, sin tarjetas anidadas. */
 .rv-calc__bloque { display: grid; gap: 12px; padding: 20px 0; border-top: 1px solid var(--line); }
-.rv-calc__bloque:first-child { padding-top: 0; border-top: 0; }
-.rv-calc__bloque:last-child { padding-bottom: 0; }
+.rv-calc__resultado .rv-calc__bloque:first-child { padding-top: 0; border-top: 0; }
+.rv-calc__resultado .rv-calc__bloque:last-child { padding-bottom: 0; }
 .rv-calc__bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rv-calc__bloque-cab h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
 .rv-calc__datos { display: grid; gap: 14px; }
@@ -19,8 +31,11 @@
 .rv-calc__texto strong { color: var(--ink); }
 .rv-calc__texto a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .rv-calc__cifra { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; color: var(--ink); }
-.rv-calc__cifra--total { font-size: 24px; }
-.rv-calc__rotulo { margin: 8px 0 0; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rv-calc__cifra--total { font-size: 32px; letter-spacing: -.02em; }
+.rv-calc__rotulo { margin: 8px 0 0; font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .rv-calc__lista { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 /* Honeypot: fuera de la vista y sin tamaño; un humano jamás lo llena. */
 .rv-calc__trampa { position: absolute; left: -9999px; width: 0; height: 0; opacity: 0; }
+/* La prosa del marco separa cada h2 28 px del texto anterior; aquí el h2 ya abre su bloque. */
+div[data-ui="v2"].rv-pub .rv-pub__prosa .rv-calc__bloque-cab h2 { margin: 0; }
+@media (pointer: coarse) { [data-ui="v2"] .rv-calc :is(input:not(.rv-calc__trampa), .rv-btn) { min-height: 44px; margin-inline: 0; } }

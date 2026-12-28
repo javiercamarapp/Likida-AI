@@ -30,9 +30,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface SemanaCuotaDiesel {
-  /** 'YYYY-MM-DD', el sábado. */
+  /** 'YYYY-MM-DD', el sábado (o el 1 de enero: el periodo se corta al cambiar la cuota completa). */
   desde: string;
-  /** 'YYYY-MM-DD', el viernes. */
+  /** 'YYYY-MM-DD', el viernes (o el 31 de diciembre). */
   hasta: string;
   /** $/litro. LA cifra del estímulo del transportista. */
   cuotaDisminuidaPorLitro: number;
@@ -43,8 +43,10 @@ export interface SemanaCuotaDiesel {
 }
 
 export interface TablaCuotaDiesel {
-  /** $/litro, la cuota completa de la que se resta la reducción (LIEPS 2o-I-D-1-c actualizada). */
+  /** $/litro, la cuota completa de 2026 (LIEPS 2o-I-D-1-c actualizada). La de otro año: `cuotaCompletaDe`. */
   cuotaCompleta: number;
+  /** La cuota completa se actualiza cada 1 de enero: año → $/litro. */
+  cuotasCompletas: Record<string, number>;
   semanas: SemanaCuotaDiesel[];
 }
 
@@ -59,8 +61,12 @@ const RE_FUENTE = /^\s+fuente:\s*\{\s*dof:\s*(\S+?),\s*edicion:\s*(\S+?),\s*codN
  */
 export function parsearCuotasDiesel(texto: string): TablaCuotaDiesel {
   const lineas = texto.split('\n');
-  const completa = lineas.map((l) => /^cuota_completa_lif_2026:\s*([\d.]+)/.exec(l)).find(Boolean);
-  if (!completa) throw new Error('cuota-ieps-diesel.yaml: falta cuota_completa_lif_2026');
+  const cuotasCompletas: Record<string, number> = {};
+  for (const l of lineas) {
+    const c = /^cuota_completa_lif_(\d{4}):\s*([\d.]+)/.exec(l);
+    if (c) cuotasCompletas[c[1]] = Number(c[2]);
+  }
+  if (cuotasCompletas['2026'] == null) throw new Error('cuota-ieps-diesel.yaml: falta cuota_completa_lif_2026');
   const semanas: SemanaCuotaDiesel[] = [];
   let actual: Partial<SemanaCuotaDiesel> | null = null;
   const cerrar = () => {
@@ -85,7 +91,7 @@ export function parsearCuotasDiesel(texto: string): TablaCuotaDiesel {
     }
   }
   cerrar();
-  return { cuotaCompleta: Number(completa[1]), semanas };
+  return { cuotaCompleta: cuotasCompletas['2026'], cuotasCompletas, semanas };
 }
 
 const diaSiguiente = (iso: string): string => {
@@ -95,29 +101,51 @@ const diaSiguiente = (iso: string): string => {
 };
 const diaSemanaUtc = (iso: string): number => new Date(`${iso}T00:00:00Z`).getUTCDay();
 
+/** La cuota completa del año de esa fecha, o `null` si no está capturada (nunca la del año anterior). */
+export function cuotaCompletaDe(t: TablaCuotaDiesel, fechaIso: string): number | null {
+  return t.cuotasCompletas[fechaIso.slice(0, 4)] ?? null;
+}
+
 /**
  * El contrato del archivo, como lista de violaciones (vacía = sano):
- *  - cada vigencia va de SÁBADO a VIERNES (7 días);
+ *  - cada vigencia va de SÁBADO a VIERNES, salvo el corte de año: la cuota
+ *    completa cambia el 1-ene, así que un periodo puede cerrar el 31-dic o
+ *    abrir el 1-ene, y ninguno cruza de un año a otro (DOF 24-dic-2026:
+ *    «periodo del 26 al 31 de diciembre»);
  *  - las semanas empalman sin hueco ni traslape, en orden;
- *  - reducción + disminuida = cuota completa, al diezmilésimo (el chequeo
+ *  - reducción + disminuida = cuota completa DE ESE AÑO, al diezmilésimo (el chequeo
  *    aritmético que la rutina hace al capturar, repetido aquí para que nadie
  *    lo salte a mano);
- *  - la cuota disminuida vive en un rango sano (0 < x < cuota completa).
+ *  - el porcentaje publicado corresponde a la reducción (±0.01);
+ *  - la cuota disminuida vive en un rango sano. Los extremos existen y solo
+ *    valen con su porcentaje: $0 con estímulo del 100% (12-sep a 20-nov-2026)
+ *    y la cuota completa con estímulo del 0%.
  */
 export function validarCuotasDiesel(t: TablaCuotaDiesel): string[] {
   const errores: string[] = [];
   if (!t.semanas.length) errores.push('sin semanas');
   t.semanas.forEach((s, i) => {
     const id = `semana ${s.desde} a ${s.hasta}`;
-    if (diaSemanaUtc(s.desde) !== 6) errores.push(`${id}: no empieza en sábado`);
-    if (diaSemanaUtc(s.hasta) !== 5) errores.push(`${id}: no termina en viernes`);
+    const abreAnio = s.desde.endsWith('-01-01');
+    const cierraAnio = s.hasta.endsWith('-12-31');
+    if (diaSemanaUtc(s.desde) !== 6 && !abreAnio) errores.push(`${id}: no empieza en sábado`);
+    if (diaSemanaUtc(s.hasta) !== 5 && !cierraAnio) errores.push(`${id}: no termina en viernes`);
     if (i > 0 && diaSiguiente(t.semanas[i - 1].hasta) !== s.desde) {
       errores.push(`${id}: no empalma con la anterior (${t.semanas[i - 1].hasta}) — hueco o traslape`);
     }
+    if (s.desde.slice(0, 4) !== s.hasta.slice(0, 4)) errores.push(`${id}: cruza de año y la cuota completa cambia el 1 de enero`);
+    if (s.hasta < s.desde || Date.parse(s.hasta) - Date.parse(s.desde) > 6 * 86_400_000) errores.push(`${id}: el periodo no dura entre 1 y 7 días`);
+    const completa = cuotaCompletaDe(t, s.desde);
+    if (completa === null) { errores.push(`${id}: falta cuota_completa_lif_${s.desde.slice(0, 4)}`); return; }
     const suma = Math.round((s.reduccionShcpPorLitro + s.cuotaDisminuidaPorLitro) * 10000) / 10000;
-    if (suma !== t.cuotaCompleta) errores.push(`${id}: reducción + disminuida = ${suma}, no ${t.cuotaCompleta}`);
-    if (!(s.cuotaDisminuidaPorLitro > 0 && s.cuotaDisminuidaPorLitro < t.cuotaCompleta)) {
-      errores.push(`${id}: cuota disminuida fuera de rango (${s.cuotaDisminuidaPorLitro})`);
+    if (suma !== completa) errores.push(`${id}: reducción + disminuida = ${suma}, no ${completa}`);
+    if (Math.abs((s.reduccionShcpPorLitro / completa) * 100 - s.porcentajeEstimulo) > 0.01) {
+      errores.push(`${id}: el porcentaje ${s.porcentajeEstimulo} no corresponde a la reducción ${s.reduccionShcpPorLitro}`);
+    }
+    const c = s.cuotaDisminuidaPorLitro;
+    const extremoReal = (c === 0 && s.porcentajeEstimulo === 100) || (c === completa && s.porcentajeEstimulo === 0);
+    if (!(c > 0 && c < completa) && !extremoReal) {
+      errores.push(`${id}: cuota disminuida fuera de rango (${c})`);
     }
   });
   return errores;
@@ -126,7 +154,9 @@ export function validarCuotasDiesel(t: TablaCuotaDiesel): string[] {
 /**
  * La cuota DISMINUIDA vigente en una fecha, o `null` si el archivo no la
  * cubre. FAIL-CLOSED: fuera de rango no se devuelve la última conocida, ni la
- * más cercana, ni la completa. Sin cuota no hay cifra.
+ * más cercana, ni la completa. Sin cuota no hay cifra. OJO: una cuota de $0 sí
+ * es un dato (estímulo del 100%); quien lea esto compara contra `null`, no con
+ * un «si hay valor».
  */
 export function cuotaDieselVigente(t: TablaCuotaDiesel, fechaIso: string): SemanaCuotaDiesel | null {
   const f = fechaIso.slice(0, 10);

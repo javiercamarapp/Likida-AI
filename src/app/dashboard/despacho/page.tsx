@@ -112,9 +112,6 @@ export default async function PaginaDespacho({
   const puedeCapturarDinero = puedeVerArea(rol, 'dinero');
   // Quien despacha (`puedeAsignar`) captura anticipo; ver `crear` abajo.
   const puedeCapturarAnticipo = puedeAsignar(rol);
-  const topeLeido = puedeCapturarAnticipo ? await topeAnticipoDeLaFlota(tenantId, puedeCapturarDinero) : null;
-  const topeAnticipo = topeLeido?.ok ? (topeLeido.tope?.tope ?? undefined) : undefined;
-  const topeAnticipoOrigen = topeLeido?.ok ? topeLeido.tope?.origen : undefined;
   const sufijo = sufijoTenant(sp);
   const destino = `/dashboard/despacho${sufijo}`;
   // `leerPagina` (repo_paginado.ts) ya clampa a `PAGINA_MAX_VIAJES_EN_CURSO`
@@ -145,7 +142,7 @@ export default async function PaginaDespacho({
   // filtrado en memoria — es su propia consulta, ordenada por urgencia
   // (primero lo no aceptado, y entre eso lo avisado hace más tiempo), con
   // `count: 'exact'` y un buscador por folio (`?q=`).
-  const [tablero, sinAsignar, activos, carga, totalOperadores, totalClientes, totalUnidades] = await Promise.all([
+  const [tablero, sinAsignar, activos, carga, totalOperadores, totalClientes, totalUnidades, topeLeido, perfil, tr, vis] = await Promise.all([
     safe(() => getTableroOperacion(tenantId)),
     // 12 = `MAX_FILAS` de la vista: solo se trae lo que se pinta, y el total real viaja aparte.
     getViajesSinAsignar(tenantId, 12),
@@ -154,8 +151,13 @@ export default async function PaginaDespacho({
     contarCatalogo(tenantId, 'operador'),
     puedeCapturarDinero ? contarCatalogo(tenantId, 'cliente') : Promise.resolve(null),
     contarCatalogo(tenantId, 'unidad'),
+    puedeCapturarAnticipo ? topeAnticipoDeLaFlota(tenantId, puedeCapturarDinero) : null,
+    perfilDeTenant(tenantId),
+    getT('operacion'),
+    getT('vis_operacion'),
   ]);
-
+  const topeAnticipo = topeLeido?.ok ? (topeLeido.tope?.tope ?? undefined) : undefined;
+  const topeAnticipoOrigen = topeLeido?.ok ? topeLeido.tope?.origen : undefined;
 
   /**
    * La búsqueda de catálogo del panel, como server action: el `tenantId` va
@@ -413,12 +415,11 @@ export default async function PaginaDespacho({
     redirect(destino);
   }
 
-  const tr = await getT('operacion');
   return (
     <VistaDespacho
       tr={tr}
-      vis={await getT('vis_operacion')}
-      pestanas={pestanasViajes({ activa: 'despacho', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
+      vis={vis}
+      pestanas={pestanasViajes({ activa: 'despacho', rol, perfil, sufijo, tr })}
       puedeCapturarDinero={puedeCapturarDinero}
       puedeCapturarAnticipo={puedeCapturarAnticipo}
       topeAnticipo={topeAnticipo}

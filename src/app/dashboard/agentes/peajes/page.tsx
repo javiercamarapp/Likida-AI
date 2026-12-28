@@ -32,6 +32,7 @@ import { accionesDeReclamos } from './reclamacion/acciones';
 import { PestanaCatalogo } from './configuracion/pestana';
 import { seccionCatalogo } from './configuracion/secciones';
 import { EstadoError } from '../piezas';
+import { vigilar } from '../../bloque';
 import { Tarjeta as TarjetaProto, Vacio } from '@/app/ui-proto/piezas';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
 import { FichaCorridas } from '../ficha-corridas';
@@ -72,6 +73,10 @@ function safe<T>(fn: () => Promise<T>): Promise<T | null> {
   return leerONull('dashboard.peajes.seccion_sin_leer', fn);
 }
 
+/** Los renglones ya reclamados del archivo; `null` = no se pudo leer. */
+const indicesReclamados = (decisiones: Awaited<ReturnType<typeof listarDecisionesCandidatos>> | null): number[] | null =>
+  (decisiones ? [...new Set(decisiones.filter((d) => d.accion === 'reclamado').map((d) => d.indice))] : null);
+
 /** Los parámetros de las cuatro pestañas: los de Excepciones y Reclamaciones conservan sus nombres (hay enlaces ya enviados). */
 interface ParamsPeajes {
   vista?: string; tenant?: string; rol?: string; tab?: string; desglose?: string; aviso?: string; error?: string;
@@ -107,38 +112,56 @@ export default async function PaginaAgentePeajes({
   // Cada pestaña conserva la puerta de la pantalla que era antes: sin ella ni se ofrece ni se pinta.
   const pestanas = PESTANAS_PEAJES.filter((p) => p === 'conciliacion' || puedeVerRuta(rol, p === 'catalogo' ? '/dashboard/agentes/peajes/configuracion' : '/dashboard/agentes/peajes/reclamacion'));
   const tab: PestanaPeajes = pestanas.find((p) => p === spCompleto.tab) ?? 'conciliacion';
+  const filtro: FiltroCobros = FILTROS_COBROS.find((f) => f === spCompleto.f) ?? 'sin_conciliar';
+  const busqueda = limpiarBusquedaCobros(spCompleto.q ?? '');
+  const enConciliacion = tab === 'conciliacion';
+
+  // Velocidad: cada lectura sale en cuanto tiene lo que necesita, no en fila detrás de las que no usa. Todas van con `safe()`: un fallo degrada
+  // SOLO lo que depende de ella (y nunca bloquea subir, anular o conciliar), igual que cuando iban en serie.
   // T-A2-31: qué del stand-by se lee y se pinta. Con perfil `cinco_agentes` (o sin poder leerlo: falla cerrado) nada de eso.
-  const superficie = await superficiePeajesDeTenant(tenantId);
-
-  const [cola, archivosProveedor, seguimiento, consolidadosChofer, porRevisarCorreo] = await Promise.all([
+  const pSuperficie = vigilar(superficiePeajesDeTenant(tenantId));
+  // Los desgloses del proveedor (F5): null = no se pudo leer, y se dice.
+  const pArchivos = safe(() => listarArchivosDesglose(tenantId));
+  const pSeguimiento = safe(() => listarReclamos(tenantId, hoyMx()));
+  const pPorRevisar = safe(() => contarArchivosPorRevisar(tenantId));
+  const pTarifas = enConciliacion ? safe(() => listarTarifas(tenantId)) : Promise.resolve(null);
+  const pCasetas = enConciliacion ? safe(() => listarReglasCasetas(tenantId)) : Promise.resolve(null);
+  const pStandBy = vigilar(pSuperficie.then((superficie) => Promise.all([
     superficie.cfdiYTickets ? safe(() => getLineasPorConciliar(tenantId)) : Promise.resolve(null),
-    // Los desgloses del proveedor (F5): null = no se pudo leer, y se dice.
-    safe(() => listarArchivosDesglose(tenantId)),
-    safe(() => listarReclamos(tenantId, hoyMx())),
     superficie.cfdiYTickets ? safe(() => listarConsolidadosEnEspera(tenantId)) : Promise.resolve([]),
-    safe(() => contarArchivosPorRevisar(tenantId)),
-  ]);
+  ])));
 
+  const archivosProveedor = await pArchivos;
   // El desglose abierto en detalle: el de `?desglose=` SOLO si aparece en la
   // lista del tenant (la lista ya viene acotada a la flota — un uuid ajeno en
   // la URL cae al más reciente, no a datos de otro), o el del periodo más reciente.
   const archivoSel = archivosProveedor?.find((d) => d.desgloseId === spCompleto.desglose)
     ?? archivosProveedor?.[0]
     ?? null;
-  // Los conteos solo del archivo abierto. `null` con archivo elegido = no se pudo leer, y se dice (nunca «sin archivos»).
-  const desgloseSel = archivoSel ? await safe(() => resumenConciliacion(tenantId, archivoSel.desgloseId)) : null;
-  // Cada lectura con `safe()`: un fallo degrada SOLO lo que depende de ella y nunca bloquea subir, anular o conciliar.
-  const [reporteCobros, decisionesSel] = desgloseSel
-    ? await Promise.all([
-        safe(() => revisionDeDesglose(tenantId, desgloseSel.desgloseId)),
-        // A37-A2-06: qué líneas ya se reclamaron, descartaron o justificaron.
-        safe(() => listarDecisionesCandidatos(tenantId, desgloseSel.desgloseId)),
-      ])
-    : [null, null];
+  const idSel = archivoSel?.desgloseId ?? null;
+  // A37-A2-06: qué líneas ya se reclamaron, descartaron o justificaron.
+  const pDecisiones = idSel ? safe(() => listarDecisionesCandidatos(tenantId, idSel)) : Promise.resolve(null);
+  // Los cobros de la pestaña: solo el filtro «En reclamación» necesita saber antes qué se reclamó; sin eso no puede decir «no hay», y es `null`.
+  const pReclamados: Promise<number[] | null> = filtro === 'reclamacion' ? pDecisiones.then(indicesReclamados) : Promise.resolve([]);
+  const deCobros = <T,>(leer: (id: string, reclamados: number[]) => Promise<T>): Promise<T | null> => (enConciliacion && idSel
+    ? pReclamados.then((r) => (r === null ? null : safe(() => leer(idSel, r)))) : Promise.resolve(null));
+  const pPagina = deCobros((id, r) => cobrosDeArchivo(tenantId, id, { filtro, busqueda, pagina: Number(spCompleto.p) || 1, reclamados: r }));
+  const pPorDia = deCobros((id, r) => montosPorDia(tenantId, id, { filtro, busqueda, reclamados: r }));
+  const pContraste = enConciliacion && idSel ? safe(() => contrasteConBitacoras(tenantId, idSel)) : Promise.resolve(null);
+
+  const [superficie, [cola, consolidadosChofer], seguimiento, porRevisarCorreo, desgloseSel, revision, decisiones] = await Promise.all([
+    pSuperficie, pStandBy, pSeguimiento, pPorRevisar,
+    // Los conteos solo del archivo abierto. `null` con archivo elegido = no se pudo leer, y se dice (nunca «sin archivos»).
+    idSel ? safe(() => resumenConciliacion(tenantId, idSel)) : Promise.resolve(null),
+    idSel ? safe(() => revisionDeDesglose(tenantId, idSel)) : Promise.resolve(null),
+    pDecisiones,
+  ]);
+  // Sin los conteos del archivo no se pinta nada suyo, aunque la revisión sí se haya leído.
+  const [reporteCobros, decisionesSel] = desgloseSel ? [revision, decisiones] : [null, null];
   const candidatos = reporteCobros && decisionesSel
     ? filasDeCandidatos(reporteCobros.revision.candidatos, reporteCobros.atipicos.atipicos, decisionesSel) : null;
   const pendientes = candidatos ? new Set(candidatos.filter((c) => c.estado === 'pendiente').map((c) => c.indice)).size : null;
-  const reclamados = decisionesSel ? [...new Set(decisionesSel.filter((d) => d.accion === 'reclamado').map((d) => d.indice))] : null;
+  const reclamados = indicesReclamados(decisionesSel);
   const abiertos = reclamosAbiertos(seguimiento?.reclamos);
 
   async function subirDesglose(
@@ -427,18 +450,7 @@ export default async function PaginaAgentePeajes({
         archivos={opcionesDeArchivo(archivosProveedor, tr)} />
     );
   } else {
-    const filtro: FiltroCobros = FILTROS_COBROS.find((f) => f === spCompleto.f) ?? 'sin_conciliar';
-    const busqueda = limpiarBusquedaCobros(spCompleto.q ?? '');
-    const [pagina, porDia, tarifas, casetas, contraste] = await Promise.all([
-      // Sin saber qué se reclamó, el filtro «En reclamación» no puede decir «no hay»: se dice que no se pudo leer.
-      filtro === 'reclamacion' && reclamados === null ? Promise.resolve(null)
-        : safe(() => cobrosDeArchivo(tenantId, desgloseSel.desgloseId, { filtro, busqueda, pagina: Number(spCompleto.p) || 1, reclamados: reclamados ?? [] })),
-      filtro === 'reclamacion' && reclamados === null ? Promise.resolve(null)
-        : safe(() => montosPorDia(tenantId, desgloseSel.desgloseId, { filtro, busqueda, reclamados: reclamados ?? [] })),
-      safe(() => listarTarifas(tenantId)),
-      safe(() => listarReglasCasetas(tenantId)),
-      safe(() => contrasteConBitacoras(tenantId, desgloseSel.desgloseId)),
-    ]);
+    const [pagina, porDia, tarifas, casetas, contraste] = await Promise.all([pPagina, pPorDia, pTarifas, pCasetas, pContraste]);
     // Lo esperado sale del tarifario de la flota (con la misma regla de clase de la reclamación). Sin tarifa vigente: «sin dato».
     const evaluadas = pagina && tarifas ? evaluarContraTarifa(
       pagina.filas.map((c) => ({ indice: c.indice, caseta: c.caseta, clase: c.clase, monto: c.monto, unidad: c.unidadArchivo, fecha: c.fecha })), tarifas,

@@ -94,33 +94,32 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const jarra = await cookies();
   // «Próximamente» por flota (1038): qué agentes se ven en el menú con la etiqueta y sin enlace. Misma flota de menú que el perfil.
   // Ya no hay dos marcos: `tenant_ui` (v1/v2) dejó de decidir el dibujo; todas las flotas ven el marco del prototipo.
-  const [perfil, proximos] = await Promise.all([
-    perfilDeTenant(tenantDelMenu),
-    agentesProximamenteDeTenant(tenantDelMenu),
-  ]);
+  // Las cuatro lecturas de este bloque no dependen entre sí y van a la vez: el marco se pinta en TODAS las páginas y en fila sumaban su espera.
+  // Cada una conserva su propia respuesta cuando falla; ninguna empieza antes del veredicto del segundo factor de arriba.
 
   // Nombre de la flota para la etiqueta de la barra. `null` = no se pudo leer: no se nombra ninguna flota.
-  let organizacion: { id: string; nombre: string } | null | undefined;
-  if (sinFlotaDeMenu) {
-    organizacion = null; // F16: sin lectura; el pie dice «Sin dato» (nunca el nombre de una flota a una sesión sin segundo factor)
-  } else if (tenantDelMenu) {
+  const leerOrganizacion = async (): Promise<{ id: string; nombre: string } | null | undefined> => {
+    if (sinFlotaDeMenu) return null; // F16: sin lectura; el pie dice «Sin dato» (nunca el nombre de una flota a una sesión sin segundo factor)
+    if (!tenantDelMenu) return undefined;
     try {
       const { data, error } = await supabaseAdmin().from('tenant').select('nombre').eq('id', tenantDelMenu).maybeSingle();
-      organizacion = !error && data?.nombre ? { id: tenantDelMenu, nombre: String(data.nombre) } : null;
-    } catch { organizacion = null; }
-  }
+      return !error && data?.nombre ? { id: tenantDelMenu, nombre: String(data.nombre) } : null;
+    } catch { return null; }
+  };
 
   // Solo el SUPERADMIN: la lista de flotas para la etiqueta de la barra. El layout no ve `?tenant=`; el pie (cliente) elige el nombre con esta lista y la URL.
   // Lectura acotada, con orden y desempate; caída = `null` y el pie dice «Sin dato» (nunca el nombre de otra flota). Quien es de flota no la recibe.
-  let flotas: Array<{ id: string; nombre: string }> | null | undefined;
-  if (sinFlotaDeMenu) {
-    flotas = null; // F16: ni la lista ni un solo nombre ni uuid de flota viajan a una sesión que no pasó la puerta del segundo factor
-  } else if (sesion.rol === 'superadmin') {
+  const leerFlotas = async (): Promise<Array<{ id: string; nombre: string }> | null | undefined> => {
+    if (sinFlotaDeMenu) return null; // F16: ni la lista ni un solo nombre ni uuid de flota viajan a una sesión que no pasó la puerta del segundo factor
+    if (sesion.rol !== 'superadmin') return undefined;
     try {
       const { data, error } = await supabaseAdmin().from('tenant').select('id, nombre').order('nombre').order('id').limit(1000);
-      flotas = !error && data ? data.map((t) => ({ id: String(t.id), nombre: String(t.nombre ?? t.id) })) : null;
-    } catch { flotas = null; }
-  }
+      return !error && data ? data.map((t) => ({ id: String(t.id), nombre: String(t.nombre ?? t.id) })) : null;
+    } catch { return null; }
+  };
+  const [perfil, proximos, organizacion, flotas] = await Promise.all([
+    perfilDeTenant(tenantDelMenu), agentesProximamenteDeTenant(tenantDelMenu), leerOrganizacion(), leerFlotas(),
+  ]);
 
   async function cerrarSesion() {
     'use server';
@@ -137,33 +136,32 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const rutasDelRecorrido = (onb?.rutas ?? []).filter((r) => puedeVerRuta(sesion.rol, r, perfil));
   // Estado de la guía por persona y flota (0983) e interruptor de la invitación por flota: una lectura por carga del panel. Si la tabla
   // no existe todavía o la base falla, la guía sigue con su respaldo local y la invitación sigue el interruptor global. «Ver como» no lee ni escribe.
-  let estadoGuia: { estado: EstadoGuia; version: number } | null = null;
-  let invitacionDeLaFlota = false;
-  if (onb?.principal && tenantDelMenu && !sinPuertaMfa && sesion.rol !== 'superadmin') {
+  const leerGuia = async (): Promise<{ guia: { estado: EstadoGuia; version: number } | null; invitacion: boolean }> => {
+    if (!(onb?.principal && tenantDelMenu && !sinPuertaMfa && sesion.rol !== 'superadmin')) return { guia: null, invitacion: false };
     try {
       const db = supabaseAdmin();
       const [leido, encendida] = await Promise.all([leerEstado(db, sesion.userId, tenantDelMenu), invitacionEncendida(db, tenantDelMenu)]);
-      if (leido.ok) estadoGuia = { estado: leido.estado, version: leido.version };
-      invitacionDeLaFlota = encendida;
-    } catch { /* respaldo local */ }
-  }
+      return { guia: leido.ok ? { estado: leido.estado, version: leido.version } : null, invitacion: encendida };
+    } catch { return { guia: null, invitacion: false }; /* respaldo local */ }
+  };
   // El número de «Avisos» del pie: los no leídos de ESTA persona, de la MISMA bandeja que pinta /dashboard/notificaciones. Solo para roles
   // reales de una flota: un superadmin «viendo como» puede estar mirando otra flota que la del layout (que no ve `?tenant=`), y un número
   // de otra flota bajo este encabezado mentiría; ahí el pie no lleva cifra. Lectura caída = sin cifra, nunca 0.
-  let avisosPendientes: string | undefined;
-  let campana: CampanaMarco = { n: null, href: null, items: [] };
-  if (sesion.rol !== 'superadmin' && !sinPuertaMfa && sesion.tenantId && puedeVerRuta(sesion.rol, HREF_AVISOS, perfil)) {
+  const leerCampana = async (): Promise<CampanaMarco> => {
+    const sinCifra: CampanaMarco = { n: null, href: null, items: [] };
+    if (sesion.rol === 'superadmin' || sinPuertaMfa || !sesion.tenantId || !puedeVerRuta(sesion.rol, HREF_AVISOS, perfil)) return sinCifra;
     try {
       const b = await resolverBandeja(clienteAvisos(), { tipo: 'flota', tenantId: sesion.tenantId }, sesion.userId, await leerAvisosFlota(sesion.tenantId, sesion.rol));
-      if (b.noLeidos !== null) avisosPendientes = String(b.noLeidos);
       // La campana: los no leídos más recientes de la MISMA bandeja (máx. 5), con su pantalla donde se resuelven.
       const items: AvisoMarco[] = b.avisos.filter((a) => !b.leidas.has(a.clave)).slice(0, 5).map((a) => ({
         href: a.href ?? HREF_AVISOS, titulo: a.titulo, ...(a.detalle ? { sub: a.detalle } : {}),
         icono: a.severidad === 'critica' ? 'alert' : 'bell',
       }));
-      campana = { n: b.noLeidos, href: HREF_AVISOS, items };
-    } catch { /* sin cifra */ }
-  }
+      return { n: b.noLeidos, href: HREF_AVISOS, items };
+    } catch { return sinCifra; }
+  };
+  const [{ guia: estadoGuia, invitacion: invitacionDeLaFlota }, campana] = await Promise.all([leerGuia(), leerCampana()]);
+  const avisosPendientes = campana.n !== null ? String(campana.n) : undefined;
   const insignias: Record<string, string> = {
     ...(avance ? { '/dashboard/puesta-en-marcha': avance } : {}),
     ...(avisosPendientes !== undefined ? { [HREF_AVISOS]: avisosPendientes } : {}),
@@ -185,7 +183,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   );
 
   // «Cerrar sesión»: la server action se arma aquí (servidor) y baja dentro del formulario del marco.
-  const salir = <SalirMarco accion={cerrarSesion} />;
+  const salir = <SalirMarco key="salir" accion={cerrarSesion} />;
   // Un superadmin sin flota de menú no tiene campana de flota: no se pinta un número que no es de nadie.
   const campanaFinal: CampanaMarco = sesion.rol === 'superadmin' ? { n: 0, href: null, items: [] } : campana;
 
@@ -198,7 +196,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           {...(organizacion !== undefined ? { organizacion } : {})}
           {...(flotas !== undefined ? { flotas } : {})}
           {...(sesion.rol === 'superadmin' ? { backOffice: { grupos: gruposBackOffice(), buscables: buscablesBackOffice() } } : {})}
-          campana={campanaFinal} salir={salir} antes={<AvisoRol rolReal={sesion.rol} />}
+          campana={campanaFinal} salir={salir} antes={<AvisoRol key="rol" rolReal={sesion.rol} />}
         >
           {/* El área del menú (la etiqueta y las pestañas sobre cada título de las páginas que aún no se rediseñan). */}
           {contenido}

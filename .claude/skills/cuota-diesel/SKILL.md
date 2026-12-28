@@ -12,7 +12,9 @@ La cuota pasó de **$6.2858** (27-jun-2026) a **$2.0925/L** (25-jul-2026). Tres 
 ## CRITICAL
 
 - **Sin cuota vigente para la fecha, el motor NO calcula.** Nunca cae al último valor conocido. Un número viejo se ve idéntico a uno correcto y sale impreso citando un artículo — es el peor fallo posible de este producto.
-- **La edición es la VESPERTINA.** Los 10 acuerdos verificados salieron ahí. Barrer solo la matutina es no barrer.
+- **La edición casi siempre es la VESPERTINA del viernes, pero no siempre.** El del 26 al 31-dic-2026 salió en la MATUTINA del jueves 24. Se barren todas las ediciones, y desde el jueves si el viernes es festivo.
+- **La cuota completa cambia el 1 de enero.** El periodo se corta el 31-dic y abre el 1-ene, aunque no sea sábado; ninguno cruza de año. Antes de la primera fila del año se captura `cuota_completa_lif_<año>` del acuerdo que la actualiza (sale en diciembre).
+- **Cero es una cuota.** Con estímulo del 100% la cuota disminuida es $0.0000 (12-sep a 20-nov-2026). Se registra; no es un hueco.
 - **El SIDOF devuelve `200` con arrays vacíos cuando falla.** No se distingue "no hubo DOF" de "la API no respondió". Hay que cruzar contra `/diarios/porFecha/` antes de concluir que no se publicó nada.
 - **Un viernes hábil sin acuerdo es una alarma, no un silencio.** Se han publicado 10 de 10 viernes consecutivos. Que falte uno significa que algo se rompió, casi nunca que no lo publicaron.
 
@@ -37,7 +39,7 @@ Escribir en **`normas/datos/cuota-ieps-diesel.yaml`** (en `datos/`, no en la ra�
     fuente: { dof: 2026-08-21, edicion: vespertina, codNota: 5796xxx }
 ```
 
-**Aritmética obligatoria:** `reduccion_shcp_por_litro + cuota_disminuida_por_litro = cuota_completa_lif_2026` (7.3634), al diezmilésimo. Si no cierra, no se escribe: se reporta con las cifras crudas.
+**Aritmética obligatoria:** `reduccion_shcp_por_litro + cuota_disminuida_por_litro = la `cuota_completa_lif_<año>` del periodo (2026: 7.3634; 2027: 7.6483), al diezmilésimo. Si no cierra, no se escribe: se reporta con las cifras crudas.
 
 **Se agrega, no se sobrescribe**: el histórico es lo que permite liquidar un viaje de hace tres semanas con la cuota que estaba vigente ese día.
 
@@ -53,7 +55,7 @@ Reintentar el viernes y el sábado antes de escalar. Si el sábado sigue sin apa
 
 Un número extraído por regex no se cree hasta compararlo. Tres chequeos, los tres baratos:
 
-1. **Rango sano.** La cuota histórica vive entre $0 y ~$8/L. Fuera de eso, el regex agarró otra cifra del documento.
+1. **Rango sano.** La cuota histórica vive entre $0 y ~$8/L. Un $0 solo vale con estímulo del 100%. Fuera de eso, el regex agarró otra cifra del documento.
 2. **Contra la anterior.** Un salto de más de 2x se reporta en el PR de forma destacada — no se bloquea, porque el salto de junio a julio fue real, pero merece que alguien lo mire.
 3. **La vigencia empalma.** El sábado con que abre la `vigencia` nueva es el día siguiente del viernes con que cierra la anterior. Un hueco significa un viernes perdido (`validarCuotasDiesel` lo reporta como «no empalma»).
 

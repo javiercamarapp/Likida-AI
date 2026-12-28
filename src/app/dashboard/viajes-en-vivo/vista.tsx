@@ -95,6 +95,8 @@ function Detalle({ f, gpsDisponible, t }: { f: FilaViaje; gpsDisponible: boolean
   return (
     <>
       <div className="row"><h3>{f.folio ?? t('vv.sin_folio')}</h3><span className="sp" />{fr ? <InsigniaEstado tono={fr.tono}>{fr.etiqueta}</InsigniaEstado> : <Insignia tono="alerta">{gpsDisponible ? t('vv.sin_senal') : t('op.gps_no_consultado')}</Insignia>}</div>
+      <p className="vv-ruta">{f.origen ?? '?'} → {f.destino ?? '?'}</p>
+      <p className="muted sm">{f.chofer || t('vv.sin_operador')}</p>
       <dl className="kv">
         <dt>{t('llaves.estado')}</dt><dd><PillSemaforo semaforo={f.semaforo} /></dd>
         <dt>{t('vv.ultimo_reporte')}</dt><dd>{f.ultimoHito ? <>{f.ultimoHito.etiqueta}{f.ultimoHito.cuando ? ` · ${fechaHoraMx(f.ultimoHito.cuando)}` : ''}</> : t('vv.sin_hitos')}</dd>
@@ -231,7 +233,7 @@ export function VistaViajesEnVivo({ tablero, filtros, catalogo, accionUrl, ocult
           ) : null}
           filas={filas.map((f) => filaEnVivo(f, tablero.gpsDisponible, masVieja, t))}
           textos={{
-            lista: t('op.viajes_en_vivo_y_su_estado'), masVieja: t('vv.mas_vieja'), nota: t('ini.mapa.nota', { n: numero(camiones.length, idioma) }),
+            lista: t('op.viajes_en_vivo_y_su_estado'), ficha: vis.t('vv.ficha'), masVieja: t('vv.mas_vieja'), nota: t('ini.mapa.nota', { n: numero(camiones.length, idioma) }),
             etiquetaMapa: t('ini.mapa.etiqueta'), mapa: textosMapa(t),
             sinPosicion: { titulo: t('vv.mapa.vacio'), sub: tablero.gpsDisponible ? t('vv.mapa.vacio.sub') : t('op.no_se_pudieron_leer_las_posiciones') },
             leyenda: { con: t('vv.leyenda.con'), sin: t('vv.leyenda.sin') },

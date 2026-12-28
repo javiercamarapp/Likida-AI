@@ -99,33 +99,31 @@ export function PestanaConciliacion({
           </div>
         </BotonCajon>
       </div>
-      <div className="grid g21">
-        <div className="stack">
-          {sel.total > 0 && !sinComparar && (
-            <Tarjeta titulo={v('pj.reparto.titulo')}>
-              <Franja aria={v('pj.reparto.titulo')} formato={n} total={sel.total} partes={[
-                { etiqueta: v('pj.reparto.conciliados'), valor: sel.cuadra, tono: 'ok' },
-                { etiqueta: v('pj.reparto.no_cuadra'), valor: sel.noCuadra, tono: 'alerta' },
-                { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'medio' },
-                ...(porComparar > 0 ? [{ etiqueta: v('pj.reparto.por_revisar'), valor: porComparar, tono: 'claro' as const }] : []),
-              ]} />
-            </Tarjeta>
+      <div className="stack">
+        {sel.total > 0 && !sinComparar && (sel.cuadra === 0 ? (
+          <p className="pj-reparto">{v('pj.reparto.cero')} <b>{n(sel.sinContraparte)}</b> {v('pj.reparto.cero_sin_gasto')} <b>{n(sel.noCuadra)}</b> {v('pj.reparto.cero_no_cuadra')}</p>
+        ) : (
+          <Tarjeta titulo={v('pj.reparto.titulo')}>
+            <Franja aria={v('pj.reparto.titulo')} formato={n} total={sel.total} partes={[
+              { etiqueta: v('pj.reparto.conciliados'), valor: sel.cuadra, tono: 'ok' },
+              { etiqueta: v('pj.reparto.no_cuadra'), valor: sel.noCuadra, tono: 'alerta' },
+              { etiqueta: v('pj.reparto.sin_gasto'), valor: sel.sinContraparte, tono: 'medio' },
+              ...(porComparar > 0 ? [{ etiqueta: v('pj.reparto.por_revisar'), valor: porComparar, tono: 'claro' as const }] : []),
+            ]} />
+          </Tarjeta>
+        ))}
+          {pagina === null ? <section className="card flush" aria-label={t('pjp.tabla')}><div className="pj-vacio"><EstadoError>{t('pjp.error_cobros')}</EstadoError></div></section> : (
+            <TablaCobros filas={pagina.filas} desglose={sel.desgloseId} decidir={decidir}
+              vacio={busqueda ? { titulo: t('pjp.vacio_busqueda') } : filtro === 'sin_conciliar' ? { titulo: t('pjp.todo_cuadra'), sub: t('pjp.todo_cuadra_sub') } : { titulo: t('pjp.vacio_filtro') }} />
           )}
-          <section className="card flush" aria-label={t('pjp.tabla')}>
-            {pagina === null ? <div className="pj-vacio"><EstadoError>{t('pjp.error_cobros')}</EstadoError></div> : (
-              <TablaCobros filas={pagina.filas} desglose={sel.desgloseId} decidir={decidir}
-                vacio={busqueda ? { titulo: t('pjp.vacio_busqueda') } : filtro === 'sin_conciliar' ? { titulo: t('pjp.todo_cuadra'), sub: t('pjp.todo_cuadra_sub') } : { titulo: t('pjp.vacio_filtro') }} />
-            )}
-          </section>
-          {pagina !== null && pagina.paginas > 1 && (
-            <nav className="row" aria-label={t('pjp.paginas')}>
-              <span className="muted sm">{t('pjp.pagina', { p: n(pagina.pagina), total: n(pagina.paginas), n: n(pagina.total) })}</span><span className="sp" />
-              {pagina.pagina > 1 && <BotonEnlace tam="sm" href={url({ p: pagina.pagina - 1 })}>{t('rest.anterior')}</BotonEnlace>}
-              {pagina.pagina < pagina.paginas && <BotonEnlace tam="sm" href={url({ p: pagina.pagina + 1 })}>{t('rest.siguiente')}</BotonEnlace>}
-            </nav>
-          )}
-        </div>
-        <div className="stack">
+        {pagina !== null && pagina.paginas > 1 && (
+          <nav className="row" aria-label={t('pjp.paginas')}>
+            <span className="muted sm">{t('pjp.pagina', { p: n(pagina.pagina), total: n(pagina.paginas), n: n(pagina.total) })}</span><span className="sp" />
+            {pagina.pagina > 1 && <BotonEnlace tam="sm" href={url({ p: pagina.pagina - 1 })}>{t('rest.anterior')}</BotonEnlace>}
+            {pagina.pagina < pagina.paginas && <BotonEnlace tam="sm" href={url({ p: pagina.pagina + 1 })}>{t('rest.siguiente')}</BotonEnlace>}
+          </nav>
+        )}
+        <div className="pj-graficas">
           <Tarjeta titulo={t('pjp.g.por_tipo')}>
             {porTipo === null ? <EstadoError>{t('pjp.error_revision')}</EstadoError>
               : porTipo.length === 0 ? <Vacio titulo={t('pjp.sin_diferencias')} sub={t('pjp.g.sin_tipos')} icono="checkc" /> : <BarrasH filas={porTipo} />}

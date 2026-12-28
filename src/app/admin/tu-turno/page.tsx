@@ -56,6 +56,7 @@ export default async function PaginaTuTurno({
   await requireSuperadmin();
   const { t } = await getT('admin_inicio');
   const { t: tv } = await getT('vis_admin');
+  const { t: tSis } = await getT('admin_sistema');
   const { aviso, error } = await searchParams;
   const ahora = ahoraMs();
 
@@ -116,7 +117,7 @@ export default async function PaginaTuTurno({
 
   return (
     <VistaTuTurno
-      t={t} tv={tv}
+      t={t} tv={tv} tSis={tSis}
       bus={bus}
       escalaciones={escalaciones}
       envios={envios}

@@ -74,7 +74,7 @@ test.describe('la consola del superadmin', () => {
     await page.goto('/admin');
     await expect(page).toHaveURL(/\/admin\/flotas$/);
     await expect(page.locator('body')).toContainText(MARCA_CONSOLA);
-    await expect(page.getByRole('table', { name: 'Flotas' })).toContainText('Flota E2E B');
+    await expect(page.getByRole('region', { name: 'Flotas', exact: true }).getByRole('listitem').filter({ hasText: 'Flota E2E B' })).toBeVisible();
     await sinOverlayDeNext(page);
     expect(errores, `pageerror en /admin: ${errores.join(' | ')}`).toHaveLength(0);
   });

@@ -254,7 +254,8 @@ function PorAntiguedad({ pendientes, idioma }: { pendientes: readonly FacturaPro
     { etiqueta: v('prov.edad.vieja'), valor: n.vieja, tono: 'critico' }, { etiqueta: v('prov.edad.mes'), valor: n.mes, tono: 'alerta' },
     { etiqueta: v('prov.edad.semana'), valor: n.semana, tono: 'tinta' }, { etiqueta: v('prov.edad.sin_fecha'), valor: n.sin_fecha, tono: 'claro' },
   ] satisfies ParteFranja[]).filter((p) => p.valor > 0);
-  if (partes.length < 2) return null;
+  // Con un puñado, la fecha de cada renglón ya lo dice: una barra de lado a lado para tres facturas solo grita.
+  if (partes.length < 2 || pendientes.length < 5) return null;
   return (
     <div className="mb">
       <p className="ag-nota">{v('prov.edad.titulo')}</p>

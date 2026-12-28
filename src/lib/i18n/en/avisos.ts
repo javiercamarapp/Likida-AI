@@ -2,6 +2,9 @@ import type { avisos as avisosEs } from '../es/avisos';
 
 // «avisos» en inglés (US). El tipo exige EXACTAMENTE las claves de es.
 export const avisos: Record<keyof typeof avisosEs, string> = {
+  'planPausa.titulo.pausada': 'Plan paused: agents are not sending anything',
+  'planPausa.titulo.cancelada': 'Plan cancelled: agents are not sending anything',
+  'planPausa.titulo.ilegible': 'The fleet\'s plan could not be read: for safety, agents send nothing until it is confirmed',
   'planPausa.ilegible': 'Data and receipts keep coming in; outgoing messages resume once the plan is confirmed.',
   'planPausa.frena': 'Data and receipts keep coming in; no automatic message or email goes out until the plan is reactivated.',
   'notif.titulo': 'Notices',

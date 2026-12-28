@@ -15,7 +15,8 @@ idéntico a uno correcto.
 
     GET https://sidofqa.segob.gob.mx/dof/sidof/notas/{DD-MM-AAAA}
 
-JSON sin auth. El acuerdo sale en la edición VESPERTINA: los 10 verificados salieron ahí.
+JSON sin auth. El acuerdo suele salir en la VESPERTINA del viernes, pero el del 26 al
+31-dic-2026 salió en la MATUTINA del jueves 24: revisa todas las ediciones.
 Filtra títulos que contengan "cuotas disminuidas" y "combustibles".
 
 ## 2. Si no aparece, distingue vacío de caído
@@ -54,7 +55,8 @@ hace tres semanas con la cuota que estaba vigente ese día. Esquema (cópialo de
 existentes): `vigencia: <sábado> a <viernes>`, `porcentaje_estimulo`,
 `reduccion_shcp_por_litro` (el recorte de la SHCP), `cuota_disminuida_por_litro` (ÉSTA es
 el estímulo por litro de la flota) y `fuente: { dof, edicion, codNota }`. La suma
-reducción + disminuida DEBE dar `cuota_completa_lif_2026` (7.3634). Antes del PR:
+reducción + disminuida DEBE dar la `cuota_completa_lif_<año>` del periodo (2026: 7.3634;
+2027: 7.6483). El periodo se corta el 31-dic y abre el 1-ene. Antes del PR:
 `npx vitest run src/lib/likida/cuadre/cuota_diesel.test.ts` (lee el archivo real).
 
 ## 6. Entrega

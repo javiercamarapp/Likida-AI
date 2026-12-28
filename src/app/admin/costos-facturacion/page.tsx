@@ -189,8 +189,8 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
         <Tabla
           etiqueta={t('costos_facturacion.plan_y_estado_de')}
           columnas={[
-            { titulo: t('costos_facturacion.flota') }, { titulo: t('costos_facturacion.plan') }, { titulo: t('costos_facturacion.estado') },
-            { titulo: t('costos_facturacion.corte_del_periodo') }, { titulo: t('costos_facturacion.se_gestiona') },
+            { titulo: t('costos_facturacion.flota'), movil: 'a' }, { titulo: t('costos_facturacion.plan'), movil: 'c' }, { titulo: t('costos_facturacion.estado'), movil: 'b' },
+            { titulo: t('costos_facturacion.corte_del_periodo') }, { titulo: t('costos_facturacion.se_gestiona'), movil: 'd' },
           ]}
           vacio={flotas === null ? { titulo: t('costos_facturacion.no_se_pudo_leer_4'), icono: 'alert' }
             : suscripciones === null ? { titulo: t('costos_facturacion.no_se_pudo_leer_5'), icono: 'alert' }
@@ -199,10 +199,10 @@ export default async function CostosFacturacionPage({ searchParams }: { searchPa
           filas={!legibles ? [] : filasFlota.map((f) => ({
             clave: f.id, href: `/admin/flotas/${f.id}`,
             celdas: [
-              <b key="n">{f.nombre}</b>, f.suscripcion?.planNombre ?? '—',
+              <b key="n">{f.nombre}</b>, f.suscripcion?.planNombre ?? <span key="gp" className="bo-guion">—</span>,
               f.suscripcion ? <Insignia key="e" tono={TONO_SUSCRIPCION[f.suscripcion.estado]}>{rotuloSuscripcion(t)[f.suscripcion.estado]}</Insignia> : <Insignia key="e" tono="gris">{t('costos_facturacion.sin_plan_asignado')}</Insignia>,
-              f.suscripcion?.periodoFin ? <span key="c">{f.suscripcion.periodoFin} {f.suscripcion.vencida ? <Insignia tono="alerta">{t('neg5.cf_vencido')}</Insignia> : null}</span> : '—',
-              f.suscripcion ? (f.suscripcion.stripeSubscriptionId ? t('costos_facturacion.en_stripe') : t('costos_facturacion.aqui')) : '—',
+              f.suscripcion?.periodoFin ? <span key="c">{f.suscripcion.periodoFin} {f.suscripcion.vencida ? <Insignia tono="alerta">{t('neg5.cf_vencido')}</Insignia> : null}</span> : <span key="gc" className="bo-guion">—</span>,
+              f.suscripcion ? (f.suscripcion.stripeSubscriptionId ? t('costos_facturacion.en_stripe') : t('costos_facturacion.aqui')) : <span key="gs" className="bo-guion">—</span>,
             ],
           }))}
         />

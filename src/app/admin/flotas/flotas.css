@@ -1,0 +1,38 @@
+/* Flotas: la lista a la izquierda y la flota elegida, grande, a la derecha. Solo tokens de `ui-proto/proto.css`. */
+.fl{display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:var(--gap);align-items:start}
+.fl-lista{overflow:hidden}
+.fl-fila.on .badge.b-gris{background:var(--panel)}
+.fl-lista ul,.fl-falta{margin:0;padding:0;list-style:none}
+.fl-fila{display:flex;align-items:center;gap:10px;padding-right:14px;border-bottom:1px solid var(--line)}
+.fl-fila:last-child{border-bottom:0}
+.fl-fila>a{flex:1;min-width:0;display:grid;gap:6px;padding:12px 0 12px 16px;color:inherit}
+.fl-fila:hover{background:var(--panel2)}
+.fl-fila.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--ink)}
+.fl-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;color:var(--ink)}
+.fl-n b{overflow-wrap:anywhere}
+.fl-s{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;color:var(--muted)}
+.fl-cab{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.fl-cab h2{margin-bottom:6px;font-size:26px;line-height:1.15;letter-spacing:-.5px;overflow-wrap:anywhere}
+.fl-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.fl-dos h3{margin-bottom:12px;font-size:15px}
+.fl-dos section{min-width:0}
+.fl-falta{margin-top:14px}
+.fl-falta li{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.fl-falta a{flex:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.fl-pie{margin-top:16px}
+.fl-meses{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:16px}
+/* La ficha: las demás flotas a la izquierda, fijas al bajar; abajo de 1180 px sobra el lado y queda «Volver». */
+.fl-ficha{display:flex;gap:var(--gap);align-items:flex-start}
+.fl-ficha__c{flex:1;min-width:0}
+.fl-otras{position:sticky;top:84px;flex:0 0 220px;max-height:calc(100vh - 108px);overflow-y:auto}
+.fl-otras .fl-fila{padding-right:0}
+.fl-aviso:not(:empty){margin-bottom:var(--gap)}
+.fl-seccion{scroll-margin-top:84px}
+@media (max-width:1180px){.fl-otras{display:none}}
+@media (max-width:1100px){.fl{grid-template-columns:minmax(0,1fr)} .fl[data-elegida] .fl-det{order:-1}}
+@media (max-width:640px){
+  .fl-dos{grid-template-columns:minmax(0,1fr)} .fl-cab h2{font-size:22px} .fl-cab .btn,.fl-fila .btn,.fl-pie .btn{min-height:44px}
+  .fl-falta a{display:inline-flex;align-items:center;min-height:44px;margin-block:-10px}
+}
+@media (prefers-reduced-motion:no-preference){.anim .fl-cuerpo{animation:fl-entra .28s var(--ease) both}}
+@keyframes fl-entra{from{opacity:0;transform:translateY(6px)}}

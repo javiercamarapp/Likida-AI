@@ -8,3 +8,12 @@
 .tt-pieza__cuerpo summary{cursor:pointer}
 .tt-pieza__acciones{margin-top:auto}
 .tt-una{grid-template-columns:minmax(0,1fr)}
+
+/* Lo primero, en la tarjeta oscura de la pantalla: ocupa el alto de la cola y su botón queda abajo. */
+.tt-turno .card.dark{display:flex;flex-direction:column}
+.tt-turno .card.dark .card-b{flex:1;display:flex}
+.tt-turno .bo-prota{flex:1;grid-template-rows:auto auto auto 1fr auto}
+.tt-turno .bo-prota h2{font-size:28px;color:var(--on-oscuro)}
+.tt-turno .bo-prota>.btn{grid-row:-2}
+.tt-turno .li>.sp{min-width:0;overflow-wrap:anywhere}
+@media (max-width:640px){.tt-turno .bo-prota h2{font-size:22px}}

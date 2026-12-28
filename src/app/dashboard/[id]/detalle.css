@@ -1,2 +1,10 @@
-/* El recorrido del viaje llega a nueve paradas: en pantallas medianas pasa a otro renglón en vez de encimar los textos. */
-@media (min-width:701px){.det-rec .vz-rec{flex-wrap:wrap;row-gap:18px} .det-rec .vz-rec li{flex:1 1 124px}}
+/* El recorrido va al lado del camión, de arriba abajo: así cada parada cabe en un renglón y se lee en el orden en que pasó. */
+.det-rec .vz-rec{flex-direction:column;flex-wrap:nowrap;row-gap:0}
+.det-rec .vz-rec li{flex:none;flex-direction:row;gap:10px;padding:0 0 12px}
+.det-rec .vz-rec li:last-child{padding-bottom:0}
+.det-rec .vz-rec li:not(:last-child)::before{left:11px;right:auto;top:26px;bottom:2px;width:2px;height:auto;background:var(--line2)}
+.det-rec .vz-rec li.hecho:not(:last-child)::before{background:var(--ink)}
+.det-rec .vz-rec-p{flex:none;width:24px;height:24px}
+.det-viaje .vh-esc-r{padding-left:18px;border-left:1px solid var(--line)}
+.det-viaje .vh-esc-c{justify-content:space-between}
+@media (max-width:1100px){.det-viaje .vh-esc-r{padding:16px 0 0;border-left:0;border-top:1px solid var(--line)}}

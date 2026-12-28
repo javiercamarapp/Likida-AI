@@ -212,17 +212,15 @@ export async function cargarDetalle(tenantId: string, id: string): Promise<Lectu
     // ya está subido en la ruta direccionada por contenido.
     const conArchivo = [...ent.valor].filter((x) => x.xlsxRuta).sort((a, b) => b.generacion - a.generacion)[0];
     const ruta = conArchivo?.xlsxRuta ?? rc.rutaXlsxDesglose(tenantId, liq.claveExterna, liq.huella);
-    let descargaUrl: string | null = null;
-    let sinArchivo = false;
-    try {
-      descargaUrl = await rc.firmarXlsx(tenantId, ruta, DIA_SEG, nombreDescarga(bitacoraVisible(cab.valor)));
-    } catch (e) {
-      descargaUrl = null;
-      sinArchivo = rc.esArchivoInexistente(e);
-    }
-    // Los nombres legibles son un agregado: si la configuración no se lee, el detalle sigue con los nombres del sistema de la flota.
-    const config = await rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null);
-    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, descargaUrl, sinArchivo, fuera: await leerFuera(tenantId, liq) }) };
+    // Las tres a la vez: ninguna depende de otra. Que falle la firma o la configuración no tumba el detalle; que falle `leerFuera`, sí.
+    const [archivo, config, fuera] = await Promise.all([
+      rc.firmarXlsx(tenantId, ruta, DIA_SEG, nombreDescarga(bitacoraVisible(cab.valor)))
+        .then((descargaUrl) => ({ descargaUrl, sinArchivo: false }), (e: unknown) => ({ descargaUrl: null, sinArchivo: rc.esArchivoInexistente(e) })),
+      // Los nombres legibles son un agregado: si la configuración no se lee, el detalle sigue con los nombres del sistema de la flota.
+      rc.leerConfigCorreo(tenantId).then((c) => (c.ok ? c.valor : null)).catch(() => null),
+      leerFuera(tenantId, liq),
+    ]);
+    return { estado: 'ok', detalle: armarDetalle({ config, liq, desglose: cab.valor, entregas: ent.valor, excepciones: exc.valor, ...archivo, fuera }) };
   } catch {
     return { estado: 'error' };
   }

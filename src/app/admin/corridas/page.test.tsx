@@ -127,3 +127,14 @@ it('ya no pinta el mapa de calor de la página', async () => {
   dobles.corridasFiltradas.mockResolvedValue({ corridas: [CORRIDA_OK], pagina: 1, paginas: 1, total: 1 });
   expect(await renderizar()).not.toContain('rv-calor');
 });
+
+it('la portada enseña la última corrida con fallo y su motivo antes de la lista; con filtro o en otra página, no', async () => {
+  const fallida = { ...CORRIDA_OK, id: 'c-9', estado: 'fallo', error: 'el PAC no contestó' };
+  dobles.corridasFiltradas.mockImplementation(async (f: { estado?: string }) => (
+    f.estado === 'fallo' ? { corridas: [fallida], pagina: 1, paginas: 1, total: 1 } : { corridas: [CORRIDA_OK], pagina: 1, paginas: 1, total: 1 }));
+  const html = await renderizar();
+  expect(html).toContain('Últimas corridas con fallo');
+  expect(html.indexOf('el PAC no contestó')).toBeLessThan(html.indexOf('<table'));
+  expect(await renderizar({ agente: 'cobranza' })).not.toContain('Últimas corridas con fallo');
+  expect(await renderizar({ p: '2' })).not.toContain('Últimas corridas con fallo');
+});

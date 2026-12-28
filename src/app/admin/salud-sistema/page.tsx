@@ -312,9 +312,9 @@ export default async function SaludSistemaPage() {
   const mal = renglones.filter((r) => r.tono === 'bad' || r.tono === 'warn');
   const resto = renglones.filter((r) => !mal.includes(r));
   const nBien = resto.filter((r) => r.tono === 'ok').length;
-  const tabla = (filas: RenglonSistema[]) => (
+  const tabla = (filas: RenglonSistema[], abrirPrimero = false) => (
     <TablaServicios
-      renglones={filas} etiqueta={tb('sal.servicios')} sinDato={<SinDato texto={tb('comun.sin_dato')} />}
+      renglones={filas} abrirPrimero={abrirPrimero} etiqueta={tb('sal.servicios')} sinDato={<SinDato texto={tb('comun.sin_dato')} />}
       columnas={{ servicio: tx('salud_sistema.col_servicio'), estado: tx('salud_sistema.estado'), disponibilidad: tb('sal.disponibilidad'), enlace: tx('salud_sistema.col_enlace') }}
       comoArreglar={tx('crons_vista.como_arreglarlo')}
     />
@@ -373,12 +373,12 @@ export default async function SaludSistemaPage() {
       <Rejilla cols="g21" clase="mt bo-arriba">
         <Pila>
           <Tarjeta titulo={tb('sal.servicios')} variante="flush">
-            {mal.length > 0 ? tabla(mal) : <div className="bo-pie"><VacioCorto titulo={tb('sal.todo_en_orden')} icono="checkc" /></div>}
+            {mal.length > 0 ? tabla(mal, true) : <div className="bo-pie"><VacioCorto titulo={tb('sal.todo_en_orden')} icono="checkc" /></div>}
             <Plegado clase="" titulo={tb(nBien === 1 ? 'sal.bien_uno' : 'sal.bien_n', { n: nBien })} resumen={<Insignia tono="gris">{tb('sal.sin_medir', { n: resto.length - nBien })}</Insignia>}>{tabla(resto)}</Plegado>
           </Tarjeta>
           <Tarjeta titulo={tb('sal.incidentes')}>
             {incidentes.length === 0
-              ? <Vacio titulo={sinIncidentes ? noLeido : tb('sal.sin_incidentes')} sub={sinIncidentes ? tb('sal.sin_leer_incidentes') : tb('sal.sin_incidentes_sub')} icono={sinIncidentes ? 'alert' : 'checkc'} />
+              ? <VacioCorto titulo={sinIncidentes ? noLeido : tb('sal.sin_incidentes')} sub={sinIncidentes ? tb('sal.sin_leer_incidentes') : tb('sal.sin_incidentes_sub')} icono={sinIncidentes ? 'alert' : 'checkc'} />
               : (
                 <>
                   <Lista etiqueta={tb('sal.incidentes')}>
@@ -437,7 +437,7 @@ export default async function SaludSistemaPage() {
         </Plegado>
       </Rejilla>
 
-      <div className="mt"><BloqueAgentesParados datos={parados} cola={cola} t={ti} td={td} /></div>
+      <div className="mt"><BloqueAgentesParados datos={parados} cola={cola} t={ti} td={td} tv={tv} /></div>
     </>
   );
 }

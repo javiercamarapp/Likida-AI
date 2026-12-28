@@ -1,3 +1,4 @@
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { resolverTenantEfectivo } from '@/lib/auth/tenant-efectivo';
@@ -49,26 +50,22 @@ export default async function PaginaPatios({
 
   // UNA LECTURA CAÍDA NO TUMBA LA PANTALLA ni se pinta como «no hay patios»:
   // la vista dice que no pudo leer.
-  let patios: FilaPatio[] | null = null;
-  try { patios = await getTerminalesConConteos(tenantId); } catch { patios = null; }
-
-  let jefes: FilaJefe[] | null = null;
-  let sinPatio: { operadores: number; unidades: number } | null = null;
-  if (administra) {
-    try {
-      jefes = (await getJefesDeTrafico(tenantId)).map((j) => ({
-        userId: j.userId, etiqueta: j.nombre ? `${j.nombre} (${j.email})` : j.email, terminalId: j.terminalId ?? '',
-      }));
-    } catch { jefes = null; }
-    try { sinPatio = await contarSinPatio(tenantId); } catch { sinPatio = null; }
-  }
+  // Ninguna lectura depende de otra: van juntas, y cada una conserva su propio trato de error.
+  const [patios, jefes, sinPatio, alcance, perfil, tr, vis] = await Promise.all([
+    leerONull<FilaPatio[]>('dashboard.patios.sin_patios', () => getTerminalesConConteos(tenantId)),
+    administra ? leerONull('dashboard.patios.sin_jefes', async () => (await getJefesDeTrafico(tenantId)).map((j): FilaJefe => ({
+      userId: j.userId, etiqueta: j.nombre ? `${j.nombre} (${j.email})` : j.email, terminalId: j.terminalId ?? '',
+    }))) : null,
+    administra ? leerONull('dashboard.patios.sin_conteo', () => contarSinPatio(tenantId)) : null,
+    administra ? null : alcanceDePatio(tenantId, userId, rol),
+    perfilDeTenant(tenantId),
+    getT('operacion'),
+    getT('vis_operacion'),
+  ]);
 
   // Si quien mira es un jefe con patio, se le dice cuál es el suyo.
-  let patioDelJefe: string | null = null;
-  if (!administra) {
-    const alcance = await alcanceDePatio(tenantId, userId, rol);
-    if (alcance?.tipo === 'patio') patioDelJefe = (patios ?? []).find((p) => p.id === alcance.terminalId)?.nombre ?? (await getT('dashboard_a')).t('pat.tuPatio');
-  }
+  const patioDelJefe = alcance?.tipo === 'patio'
+    ? (patios ?? []).find((p) => p.id === alcance.terminalId)?.nombre ?? (await getT('dashboard_a')).t('pat.tuPatio') : null;
 
   async function crear(_previo: ResultadoForma, fd: FormData): Promise<ResultadoForma> {
     'use server';
@@ -156,12 +153,11 @@ export default async function PaginaPatios({
     }
   }
 
-  const tr = await getT('operacion');
   return (
     <VistaPatios
       tr={tr}
-      vis={await getT('vis_operacion')}
-      pestanas={pestanasViajes({ activa: 'patios', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
+      vis={vis}
+      pestanas={pestanasViajes({ activa: 'patios', rol, perfil, sufijo, tr })}
       patios={patios}
       jefes={jefes}
       sinPatio={sinPatio}
