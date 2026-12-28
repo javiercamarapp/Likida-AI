@@ -444,7 +444,7 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 /* Con la barra inferior a la vista, el panel termina encima de ella: el campo nunca queda tapado. */
 @media (max-width: 860px) { .sk-app > .sk-capa.rv-copiloto-panel { height: calc(100dvh - 86px - 76px); } }
 @media (prefers-reduced-motion: no-preference) {
-  .rv-copiloto-panel { transition: width var(--chat-hist) var(--ui-ease), margin-left var(--chat-hist) var(--ui-ease); }
+  .rv-copiloto-panel { transition: width .26s var(--ui-ease), margin-left .26s var(--ui-ease); }
 }
 
 /* «Decide hoy» en la portada del Copiloto (F5): tarjetas con la decisión propuesta; la tarjeta y sus filas llevan el filete del prototipo. */
