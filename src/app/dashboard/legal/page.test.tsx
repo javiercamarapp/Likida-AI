@@ -61,6 +61,13 @@ describe('/dashboard/legal', () => {
     expect(html).toContain('mandata expresamente esa gestión');
   });
 
+  it('un superadmin que mira la cuenta como el dueño no puede aceptar ni otorgar nada en su nombre', async () => {
+    d.sesion = { tenantId: 't-1', rol: 'flota_admin', rolReal: 'superadmin', userId: 'u-likida' };
+    const html = renderToStaticMarkup(await PaginaLegal(sp));
+    expect(html).not.toContain('Otorgo el mandato en nombre de mi empresa');
+    expect(html).not.toContain('Acepto los Términos y el Aviso de privacidad vigentes');
+  });
+
   it('con el mandato vigente dice quién/cuándo y ofrece retirarlo (no otorgarlo otra vez)', async () => {
     d.filas = [{ documento: 'mandato_autofacturacion', version: MANDATO_AUTOFACTURACION.version, aceptadoEn: '2026-10-02T15:00:00Z', userId: 'u-dueno', revocadoEn: null }];
     const html = renderToStaticMarkup(await PaginaLegal(sp));

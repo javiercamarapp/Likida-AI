@@ -46,8 +46,6 @@ export const proto: Record<keyof typeof es, string> = {
   'm.sub_agentes': 'Your fleet’s agents',
   'ini.equipo': 'team',
   'ini.ver_vivo': 'See live trips',
-  'ini.superadmin': 'Superadmin',
-  'ini.superadmin_ayuda': 'You are viewing this fleet as superadmin',
   'ini.no_se_leyo': 'Could not be read',
   'ini.sin_dato': 'No data',
   'ini.k.ruta': 'Trips on the road',

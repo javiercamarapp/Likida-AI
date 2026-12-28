@@ -45,8 +45,6 @@ export const proto = {
   'm.sub_agentes': 'Los agentes de tu flota',
   'ini.equipo': 'equipo',
   'ini.ver_vivo': 'Ver viajes en vivo',
-  'ini.superadmin': 'Superadmin',
-  'ini.superadmin_ayuda': 'Estás viendo esta flota como superadmin',
   'ini.no_se_leyo': 'No se pudo leer',
   'ini.sin_dato': 'Sin dato',
   'ini.k.ruta': 'Viajes en ruta',

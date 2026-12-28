@@ -12,7 +12,7 @@ import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { getT } from '@/lib/i18n/servidor';
 import { MapaSeguimiento, type TextosMapa } from '@/app/ui-v2/mapa/mapa-seguimiento';
 import {
-  BotonEnlace, EncabezadoPagina, Etiqueta, FilaKpi, FilaLista, Insignia, Kpi, Lista, Pila, Rejilla, SinDato, Tabla, Tarjeta, Vacio,
+  BotonEnlace, EncabezadoPagina, FilaKpi, FilaLista, Insignia, Kpi, Lista, Pila, Rejilla, SinDato, Tabla, Tarjeta, Vacio,
 } from '@/app/ui-proto/piezas';
 import { Barras, Dona, Leyenda, Linea } from '@/app/ui-proto/graficas';
 import { Periodos } from '@/app/ui-proto/graficas-cliente';
@@ -192,7 +192,7 @@ export async function InicioProto({
   const encabezado = (
     <EncabezadoPagina
       titulo={`${saludo(new Date(ahora))}, ${(nombre?.trim() || t('ini.equipo')).split(' ')[0]}`}
-      sub={<>{fechaConDiaMx(new Date(ahora), idioma)}{flota ? ` · ${flota}` : ''}{tenantNombre ? <> <Etiqueta titulo={t('ini.superadmin_ayuda')}>{t('ini.superadmin')}</Etiqueta></> : null}</>}
+      sub={<>{fechaConDiaMx(new Date(ahora), idioma)}{flota ? ` · ${flota}` : ''}</>}
       acciones={hrefVivo ? <BotonEnlace href={hrefVivo} variante="p" icono="live">{t('ini.ver_vivo')}</BotonEnlace> : null}
     />
   );

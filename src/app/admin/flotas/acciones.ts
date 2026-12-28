@@ -148,8 +148,9 @@ export async function entrarComoFlota(formData: FormData): Promise<void> {
   }
   if (!(await guardarSeleccionFlota(tenantId))) redirect(conError(destino, 'firma'));
   await anotarSeleccionEnBitacora(userId, tenantId, esDemo);
-  // Se aterriza CON la flota en la URL, no solo en la cookie: con `?tenant=` la cinta «viendo como superadmin» sale desde el primer render.
-  redirect(`${destino}${destino.includes('?') ? '&' : '?'}${esDemo ? 'vista=demo' : `tenant=${encodeURIComponent(tenantId)}`}`);
+  // Se aterriza CON la flota en la URL, no solo en la cookie, y con `rol=flota_admin`: el panel se ve tal como lo ve el cliente.
+  const comoDueno = destino.startsWith('/dashboard') ? '&rol=flota_admin' : '';
+  redirect(`${destino}${destino.includes('?') ? '&' : '?'}${esDemo ? 'vista=demo' : `tenant=${encodeURIComponent(tenantId)}`}${comoDueno}`);
 }
 
 export async function salirDeFlota(): Promise<void> {
