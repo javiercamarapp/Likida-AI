@@ -134,7 +134,7 @@
 .pj-cobro-nota { margin: 10px 0 0; font-size: 13px; }
 .pj-reparto { margin: 0; font-size: 14px; }
 .pj-reparto b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.pj-graficas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--gap); align-items: start; }
+.pj-graficas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--gap); align-items: stretch; }
 @media (prefers-reduced-motion: no-preference) {
   .anim .pj-elegido .pj-cobro { animation: pj-entra .2s ease-out both; }
   @keyframes pj-entra { from { opacity: 0; transform: translateY(6px); } }
