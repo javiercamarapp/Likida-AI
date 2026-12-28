@@ -17,7 +17,7 @@ import type { PropsMapaSeguimiento } from './mapa-tipos';
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** El worker de MapLibre se sirve del mismo origen (CSP `worker-src 'self'`): versión fijada, la prueba compara el archivo con el paquete. */
-export const URL_WORKER_MAPLIBRE = '/vendor/maplibre/maplibre-gl-worker-6.23.0.js';
+export const URL_WORKER_MAPLIBRE = '/vendor/maplibre/maplibre-gl-worker-6.23.1.js';
 
 const ID_FUENTE_RUTAS = 'likida-rutas';
 
