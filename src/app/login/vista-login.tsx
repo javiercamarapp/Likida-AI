@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { Icono } from '../ui-proto/iconos';
 import { BotonEnvio } from './boton-envio';
 import { Casillas } from './casillas';
@@ -13,7 +14,7 @@ type TraductorLogin = Traductor<DiccionarioDe<'login'>>;
 /** El traductor en español: lo que dice /login sin idioma elegido (y lo que usan las pruebas que recorren `VistaLogin`). */
 const TRADUCTOR_ES: TraductorLogin = crearTraductor<DiccionarioDe<'login'>>('es', loginEs, loginEs);
 
-const MOTIVOS_ERROR = ['caducado', 'caducado_reciente', 'navegador', 'codigo'] as const;
+const MOTIVOS_ERROR = ['caducado', 'caducado_reciente', 'navegador', 'codigo', 'clave'] as const;
 /** Los estados en los que ofrecer el código de 6 dígitos: se acaba de pedir un correo, o el enlace falló por usado/otro navegador. */
 const MOTIVOS_CON_CODIGO: readonly string[] = ['caducado', 'caducado_reciente', 'navegador', 'codigo'];
 /** El texto del motivo de fallo (`?error=…`): el parámetro desconocido o `1` cae al mensaje genérico, como `mensajeDeError`. */
@@ -36,6 +37,10 @@ export type PropsVistaLogin = {
   entrarConEmail: (formData: FormData) => void | Promise<void>;
   /** Entrar con el código de 6 dígitos del correo (cualquier navegador). Sin ella, el bloque no se pinta. */
   entrarConCodigo?: (formData: FormData) => void | Promise<void>;
+  /** Entrar con la contraseña creada en Mi perfil. Sin ella, el cambio de método no se ofrece. */
+  entrarConClave?: (formData: FormData) => void | Promise<void>;
+  /** `?metodo=contrasena`: la pantalla pide correo y contraseña en vez de mandar el enlace. */
+  conClave?: boolean;
   /** El traductor del namespace `login` (la página lo arma en el servidor con `getT`). Sin él, español. */
   tr?: TraductorLogin;
 };
@@ -55,9 +60,11 @@ function Separador({ texto }: { texto: string }) {
   return <div className="row login-o"><hr />{texto}<hr /></div>;
 }
 
-export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, entrarConEmail, entrarConCodigo, tr = TRADUCTOR_ES }: PropsVistaLogin) {
+export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, entrarConEmail, entrarConCodigo, entrarConClave, conClave: pideClave = false, tr = TRADUCTOR_ES }: PropsVistaLogin) {
   const { t } = tr;
   const conCodigo = !!entrarConCodigo && (enviado || (error !== undefined && MOTIVOS_CON_CODIGO.includes(error)));
+  const conClave = pideClave && !!entrarConClave && !conCodigo;
+  const siguiente = `/login?next=${encodeURIComponent(next)}`;
   // El aviso legal lleva dos enlaces: la frase completa es UNA clave con `{terminos}` y `{privacidad}`, y aquí solo se parte donde están.
   const piezasLegal = t('pie.aceptas').split(/(\{terminos\}|\{privacidad\})/);
   return (
@@ -66,7 +73,7 @@ export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, e
         {/* eslint-disable-next-line @next/next/no-img-element -- SVG local de la marca, sin optimización que hacer */}
         <img className="login-logo" src="/brand/likida-logo-horizontal-positivo.svg" alt="Likida" width={127} height={26} />
         <h1>{conCodigo ? t('codigo.titulo') : t('titulo')}</h1>
-        <p className="muted login-sub">{enviado ? t('enviado.detalle') : conCodigo ? t('codigo.detalle') : t('intro')}</p>
+        <p className="muted login-sub">{enviado ? t('enviado.detalle') : conCodigo ? t('codigo.detalle') : conClave ? t('clave.intro') : t('intro')}</p>
 
         {/* `role="alert"` y texto por motivo: un enlace usado o caducado no dice «intenta otra vez». Habla del estado del ENLACE,
             nunca de la cuenta (sin oráculo de enumeración). */}
@@ -93,12 +100,24 @@ export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, e
 
         {/* UN solo campo Correo. Con código a la vista, el mismo formulario lleva las dos salidas: entrar con el código y, bajo la raya,
             reenviar el enlace a ese correo (`formAction`: funciona también sin JavaScript). */}
-        <form action={conCodigo ? entrarConCodigo : entrarConEmail} aria-label={conCodigo ? t('codigo.resumen') : t('correo.formulario')}>
+        <form action={conCodigo ? entrarConCodigo : conClave ? entrarConClave : entrarConEmail} aria-label={conCodigo ? t('codigo.resumen') : conClave ? t('clave.formulario') : t('correo.formulario')}>
           <input type="hidden" name="next" value={next} />
-          <div className="fld">
+          <div className="fld login-correo">
             <label htmlFor="login-email">{t('correo.etiqueta')}</label>
             <CampoCorreo id="login-email" placeholder={t('correo.placeholder')} />
+            {/* A la vista en el renglón de la etiqueta y después del campo al tabular. Es un enlace: funciona sin JavaScript y conserva el correo escrito. */}
+            {entrarConClave && !conCodigo && (
+              <Link className="login-metodo" href={conClave ? siguiente : `${siguiente}&metodo=contrasena`} replace scroll={false} prefetch={false}>
+                {conClave ? t('clave.con_enlace') : t('clave.con_clave')}
+              </Link>
+            )}
           </div>
+          {conClave && (
+            <div className="fld">
+              <label htmlFor="login-clave">{t('clave.etiqueta')}</label>
+              <input className="inp" id="login-clave" name="clave" type="password" required maxLength={200} autoComplete="current-password" />
+            </div>
+          )}
           {conCodigo && (
             <>
               <div className="fld">
@@ -112,6 +131,7 @@ export function VistaLogin({ next, enviado, reenviado, error, entrarConGoogle, e
           <TurnstileWidget />
           {conCodigo
             ? <BotonEnvio variante="s" icono={<Icono nombre="mail" />} accion={entrarConEmail} valida="email" reposo={t('correo.reenviar')} enVuelo={t('correo.enVuelo')} />
+            : conClave ? <BotonEnvio variante="p" reposo={t('codigo.reposo')} enVuelo={t('codigo.enVuelo')} />
             : <BotonEnvio variante="p" icono={<Icono nombre="mail" />} reposo={t('correo.reposo')} enVuelo={t('correo.enVuelo')} />}
         </form>
 

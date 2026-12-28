@@ -16,10 +16,9 @@ import '../ui-v2/onboarding.css';
 import '../ui-proto/chat.css';
 import '../ui-proto/proto.css';
 import MarcoDashboard from './marco/marco-dashboard';
-import { buscablesBackOffice, gruposBackOffice } from '../admin/marco/menu-admin';
+import { salirDeFlota } from '../admin/flotas/acciones';
 import { ProveedorNotificaciones } from '../admin/ui/notificaciones';
 import { ROL_BADGE, type RolAppUser } from '@/lib/auth/provisionar';
-import AvisoRol from './aviso-rol';
 import { SalirMarco } from '@/app/ui-proto/marco/salir';
 import type { AvisoMarco, CampanaMarco } from '@/app/ui-proto/marco/tipos';
 import { PulsoProducto } from './pulso-producto';
@@ -195,8 +194,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           {...(Object.keys(insignias).length > 0 ? { insignias } : {})}
           {...(organizacion !== undefined ? { organizacion } : {})}
           {...(flotas !== undefined ? { flotas } : {})}
-          {...(sesion.rol === 'superadmin' ? { backOffice: { grupos: gruposBackOffice(), buscables: buscablesBackOffice() } } : {})}
-          campana={campanaFinal} salir={salir} antes={<AvisoRol key="rol" rolReal={sesion.rol} />}
+          {...(sesion.rol === 'superadmin' ? { volver: salirDeFlota } : {})}
+          campana={campanaFinal} salir={salir}
         >
           {/* El área del menú (la etiqueta y las pestañas sobre cada título de las páginas que aún no se rediseñan). */}
           {contenido}

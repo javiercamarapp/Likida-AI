@@ -22,6 +22,7 @@ import { SelectorMes } from '../selector-mes';
 import { accionAnularGasto, accionConciliarGasto, accionCrearGasto } from './acciones';
 import { FormaAnular, FormaConciliar, FormaGasto } from './forma-gasto';
 import '../../bo/bo.css';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 export const dynamic = 'force-dynamic';
 
@@ -161,7 +162,7 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
             clave: g.id,
             celdas: [
               g.fecha,
-              <span key="p" className="bo-dos"><b>{g.proveedor ?? t('gastos.sin_proveedor')}</b><span className="muted sm">{g.concepto ?? '—'}</span></span>,
+              <span key="p" className="bo-dos"><b><ConLogo nombre={g.proveedor ?? t('gastos.sin_proveedor')} /></b><span className="muted sm">{g.concepto ?? '—'}</span></span>,
               g.cuentaContable ?? <span key="c" className="sd">{sd}</span>,
               <b key="m">{mxn(g.totalCent / 100)}</b>,
               <Insignia key="i" tono={TONO_COMPROBANTE[g.comprobante]}>{rotuloComprobante(g.comprobante, t)}</Insignia>,

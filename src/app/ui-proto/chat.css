@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    «PREGÚNTALE» (/dashboard/chat), el Copiloto (/admin/copiloto) y su panel lateral.
 
-   El armado es el del prototipo 01 · Base (encabezado de página y UNA tarjeta con el saludo, las pastillas y el campo con «Enviar») y
-   conserva lo propio de Likida: el campo de puntos vivo, la portada que entra escalonada, el hilo que scrollea por dentro, la traza en
+   El armado es el de Atiende (28-dic-2026): la portada flota sobre el campo de puntos, sin tarjeta ni encabezado de página, con «Historial»
+   arriba a la derecha; marca, título, campo, temas en pastillas y tres tarjetas ilustradas. Conserva lo propio de Likida: el campo de puntos vivo, la portada que entra escalonada, el hilo que scrollea por dentro, la traza en
    vivo y los bloques de respuesta. Todo el movimiento vive dentro de `no-preference` (lo vigila `movimiento_css.test.ts`).
    Sin `style=`: solo clases y `data-*`. Los tokens de duración (`--chat-*`, `--ui-*`) van aquí mismo, en `:root`.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -27,7 +27,7 @@
   --chat-portada: 380ms;
   --chat-paso-portada: 70ms;
   --chat-revela: 320ms;
-  --chat-hist: 360ms;
+  --chat-trazo: 700ms;   /* el trazo de cada tarjeta se dibuja una vez al entrar y otra al pasar el puntero */
   position: relative; display: flex; flex: 1 1 auto; min-height: 0; width: 100%; font-family: var(--font); }
 
 /* ── UNA página sin scroll de documento: el alto lo da la ventana menos la barra, el relleno del marco y el teclado ── */
@@ -39,66 +39,86 @@ html[data-teclado="abierto"] .sk-view:has(.rv-chat-pagina) { padding-bottom: 8px
 html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 
 /* ── Marco del agente ── */
-.rv-chat__principal { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.rv-chat__principal > :is(.ph, .rv-chat__fila) { flex: none; }
-.rv-chat__principal > .ph .ph-a { align-items: center; }
-.rv-chat__fila { display: flex; align-items: center; gap: 8px; margin: 10px 0 8px; }
-.rv-chat__fila h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rv-chat__principal { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.rv-chat__principal > :not(.rv-chat__pixeles) { position: relative; }
+.rv-chat__fila { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 8px; }
+.rv-chat[data-variante="panel"] .rv-chat__fila { margin-top: 10px; }
+.rv-chat__fila .rv-chat__titulo { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 16px/22px var(--font); letter-spacing: -.01em; color: var(--ink); }
+.rv-chat__fila-a { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.rv-chat .btn.rv-chat__nuevo { height: 34px; min-height: 34px; }
 .rv-chat__cinta {
   display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 999px;
   background: var(--surface); font: 600 12px/16px var(--font); color: var(--ink2);
 }
-/* La tarjeta del prototipo: radio 24, filete y panel blanco; dentro, el campo de puntos. */
-.rv-chat__agente {
-  position: relative; flex: 1 1 auto; min-height: 0; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; overflow: hidden;
-  padding: 18px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: 0 1px 2px #0e0e1008;
-}
+/* Sin marco: la portada se desplaza por dentro cuando el lienzo es bajo; con una conversación abierta, solo se desplaza el hilo. */
+.rv-chat__agente { flex: 1 1 auto; min-height: 0; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; }
+.rv-chat__agente[data-has="false"] { padding: 6px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.rv-chat__agente[data-has="true"] { overflow: hidden; }
 .rv-chat__agente > * { flex: none; min-width: 0; }
-.rv-chat__agente > :not(.rv-chat__pixeles) { position: relative; }
-.rv-chat__pixeles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--ink); }
+.rv-chat__pixeles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--ink);
+  -webkit-mask-image: radial-gradient(54% 56% at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(54% 56% at 50% 50%, #000 62%, transparent 100%); }
 .rv-chat[data-has="true"] .rv-chat__pixeles { opacity: 0; }
-.rv-chat[data-has="false"] .rv-chat__pixeles { opacity: .5; }
+.rv-chat[data-has="false"] .rv-chat__pixeles { opacity: .55; }
 
-/* ── Portada: marca, saludo, temas, pastillas y campo como UN grupo centrado (escritorio) ── */
-.rv-chat__agente > .rv-chat__portada {
-  order: 1; flex: 0 1 auto; min-height: 0; box-sizing: border-box; width: 100%; margin-top: auto; padding: 6px; display: flex; flex-direction: column; align-items: center;
-  overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
-}
-.rv-chat__portada > * { flex: none; }
-.rv-chat__hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.rv-chat__logo { margin-bottom: 18px; color: var(--ink); }
-.rv-chat__saludo { margin: 0; max-width: 560px; padding: 10px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; line-height: 20px; color: var(--ink2); }
-.rv-chat__sug { margin-top: 18px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: 100%; max-width: var(--col-chat); }
-.rv-chat__dock { order: 3; margin-top: 12px; display: flex; justify-content: center; width: 100%; max-width: var(--col-chat); }
-.rv-chat__agente[data-has="false"] > .rv-chat__dock { margin-bottom: auto; }
-.rv-chat__agente[data-has="true"] > .rv-chat__dock { margin-top: 10px; }
-.rv-chat__saludo { box-shadow: 0 0 0 6px var(--surface); }
-/* Pantallas bajas o teclado abierto: la portada cede para que el campo nunca quede tapado. */
+/* ── Portada: marca, título, campo, temas, tarjetas y aclaración como UN grupo centrado ── */
+.rv-chat__hero { margin-top: auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rv-chat__logo { margin-bottom: 16px; color: var(--ink); }
+.rv-chat .rv-chat__h1 { margin: 0; font: 650 26px/32px var(--font); letter-spacing: -.02em; color: var(--ink); }
+.rv-chat__saludo { margin: 6px 0 0; max-width: 560px; font-size: 14px; line-height: 20px; text-wrap: balance; color: var(--ink2); }
+.rv-chat__dock { display: flex; justify-content: center; width: 100%; max-width: var(--col-chat); }
+.rv-chat__agente[data-has="false"] > .rv-chat__dock { margin-top: 22px; }
+.rv-chat__agente[data-has="true"] > .rv-chat__dock { order: 3; margin-top: 10px; }
+.rv-chat__sug { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: var(--col-chat); }
+.rv-chat__aclara { margin: 16px 0 auto; max-width: 560px; font-size: 12px; line-height: 16px; text-align: center; color: var(--muted); }
+.rv-chat__agente:has(> .rv-chat__briefing) > .rv-chat__aclara { margin-bottom: 0; }
+.rv-chat__agente > .rv-chat__briefing { margin-bottom: auto; }
 @media (max-height: 640px) { .rv-chat__hero .rv-chat__logo.rv-chat__logo { display: none; } }
-@media (max-height: 560px) { .rv-chat__principal > .ph .ph-s, .rv-chat__saludo { display: none; } .rv-chat__preguntas .rv-chat__q:nth-child(n+3) { display: none; } }
-@media (max-height: 480px) { .rv-chat__preguntas .rv-chat__q:nth-child(n+2) { display: none; } }
 
-/* ── Temas (texto con raya de tinta) y sus preguntas como las pastillas del prototipo ── */
-.rv-chat__temas { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; width: 100%; }
+/* ── Temas: pastillas; la elegida va en tinta (relleno y peso, nunca color) ── */
+.rv-chat__temas { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
 .rv-chat .rv-chat__tema {
-  position: relative; display: inline-flex; align-items: center; box-sizing: border-box; height: 36px; min-height: 36px; margin: 0 0 -1px; padding: 0 2px;
-  border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 -2px 0 transparent; white-space: nowrap;
-  font: 500 13px/1 var(--font); letter-spacing: 0; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: center; box-sizing: border-box; height: 32px; min-height: 32px; margin: 0; padding: 0 14px;
+  border: 1px solid var(--line2); border-radius: 99px; background: var(--surface); box-shadow: none; white-space: nowrap;
+  font: 500 13px/1 var(--font); letter-spacing: 0; color: var(--ink2); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-/* El tema elegido: peso 600, tinta y raya de 2 px sobre el filete (forma y peso, nunca color). */
-.rv-chat .rv-chat__tema[aria-pressed="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink); }
-.rv-chat .rv-chat__tema:hover { background: transparent; color: var(--ink); }
-.rv-chat .rv-chat__tema:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.rv-chat__preguntas { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.rv-chat .chip.rv-chat__q {
-  display: inline-flex; align-items: center; width: auto; max-width: 100%; height: auto; min-height: 28px; margin: 0; padding: 4px 12px;
-  border: 1px solid var(--line2); border-radius: 99px; background: var(--surface); box-shadow: none; text-align: left; white-space: normal;
-  line-height: 18px; letter-spacing: 0; color: var(--ink2); cursor: pointer; -webkit-tap-highlight-color: transparent;
+.rv-chat .rv-chat__tema:hover { border-color: var(--ink); color: var(--ink); }
+.rv-chat .rv-chat__tema[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); font-weight: 600; }
+.rv-chat .rv-chat__tema:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .rv-chat .rv-chat__tema { height: 36px; min-height: 36px; } }
+
+/* ── Tarjetas de pregunta: la ilustración de lo que se pregunta, el trazo de la respuesta y la frase ── */
+.rv-chat__preguntas { display: flex; justify-content: center; align-items: stretch; gap: 10px; }
+.rv-chat .rv-chat__q {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; flex: 0 1 calc((100% - 20px) / 3); box-sizing: border-box; min-width: 0; height: auto; min-height: 140px; margin: 0; padding: 12px 14px 14px;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 1px 2px #0e0e1008; text-align: left; white-space: normal;
+  font: 600 13px/18px var(--font); letter-spacing: 0; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.rv-chat .chip.rv-chat__q:hover:not(:disabled) { border-color: var(--ink); background: var(--surface); color: var(--ink); }
-.rv-chat .chip.rv-chat__q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.rv-chat .chip.rv-chat__q:disabled { opacity: .5; cursor: not-allowed; }
-@media (pointer: coarse) { .rv-chat .chip.rv-chat__q { min-height: 36px; } }
+.rv-chat .rv-chat__q:hover:not(:disabled) { border-color: var(--ink); box-shadow: 0 16px 32px -24px #0e0e1066; }
+.rv-chat .rv-chat__q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rv-chat .rv-chat__q:disabled { opacity: .5; cursor: not-allowed; }
+.rv-chat__q-v { display: flex; align-items: center; justify-content: space-between; }
+.rv-chat__q-r { width: 72px; height: 72px; object-fit: contain; }
+.rv-chat__q-t { min-width: 0; overflow-wrap: anywhere; }
+.rv-chat__trazo { flex: none; stroke-linecap: round; stroke-linejoin: round; }
+.rv-chat__trazo :is(.t-h, .t-p) { fill: var(--ink); }
+.rv-chat__trazo .t-claro { fill: var(--line2); }
+.rv-chat__trazo .t-linea { stroke: var(--ink); stroke-width: 2.5; }
+.rv-chat__trazo :is(.t-aro, .t-arco) { stroke-width: 5; stroke-linecap: butt; }
+.rv-chat__trazo .t-aro { stroke: var(--line2); }
+.rv-chat__trazo .t-arco { stroke: var(--ink); stroke-dasharray: .64 1; }
+.rv-chat__trazo .t-riel { fill: var(--ink); }
+.rv-chat__trazo .t-perilla { fill: var(--surface); }
+/* En el teléfono y en el panel lateral, cada tarjeta es una fila: ilustración a la izquierda y la frase al lado. */
+.rv-chat[data-variante="panel"] .rv-chat__preguntas { flex-direction: column; gap: 8px; }
+.rv-chat[data-variante="panel"] .rv-chat__q { flex: none; flex-direction: row; align-items: center; justify-content: flex-start; min-height: 60px; padding: 7px 14px 7px 10px; }
+.rv-chat[data-variante="panel"] .rv-chat__q-r { width: 44px; height: 44px; }
+.rv-chat[data-variante="panel"] .rv-chat__trazo { display: none; }
+@media (max-width: 767.98px) {
+  .rv-chat__preguntas { flex-direction: column; gap: 8px; }
+  .rv-chat .rv-chat__q { flex: none; flex-direction: row; align-items: center; justify-content: flex-start; min-height: 60px; padding: 7px 14px 7px 10px; }
+  .rv-chat__q-r { width: 44px; height: 44px; }
+  .rv-chat__trazo { display: none; }
+}
 
 /* ── Recuadro de escribir: campo grande redondeado, adjuntar a la izquierda y enviar a la derecha ── */
 .rv-chat__composer {
@@ -121,7 +141,7 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat__composer .rv-chat__enviar { grid-column: 3; grid-row: 1; }
 /* Con un archivo adjunto, su chip ocupa la primera fila y los controles bajan a la segunda. */
 .rv-chat__composer[data-documento] :is(textarea, .rv-chat__clip, .rv-chat__enviar) { grid-row: 2; }
-.rv-chat .btn.rv-chat__enviar { height: 36px; min-height: 36px; padding: 0 14px; gap: 8px; font: 650 14px/1 var(--font); }
+.rv-chat .btn.rv-chat__enviar { justify-content: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
 .rv-chat .btn.rv-chat__enviar svg { width: 16px; height: 16px; }
 .rv-chat__cuenta { position: absolute; right: 14px; bottom: calc(100% + 4px); font: 500 12px/15px var(--font); color: var(--muted); }
 .rv-chat__documento {
@@ -139,14 +159,11 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat .btn.rv-chat__enviar:disabled { opacity: .5; background: var(--ink); border-color: var(--ink); color: #fff; }
 @media (max-width: 767.98px) {
   .rv-chat__composer textarea { font-size: 16px; line-height: 22px; min-height: 36px; max-height: 120px; padding: 7px 4px; }
-  /* Celular: el campo queda en el fondo de la tarjeta, junto al pulgar, y todos los temas a la vista. */
-  .rv-chat__agente { padding: 14px; }
-  .rv-chat__agente > .rv-chat__portada { flex: 1 1 auto; margin-top: 0; padding-bottom: 16px; mask-image: linear-gradient(to top, transparent, #000 16px); }
-  .rv-chat__hero { margin-top: auto; }
-  .rv-chat__sug { margin-bottom: auto; }
-  .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin: 6px 0 0; }
-  .rv-chat__hero .rv-chat__logo.rv-chat__logo { display: none; }
-  .rv-chat__temas { gap: 0 14px; }
+  .rv-chat__hero .rv-chat__logo.rv-chat__logo { margin-bottom: 12px; }
+  .rv-chat .rv-chat__h1 { font-size: 20px; line-height: 26px; }
+  .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin-top: 16px; }
+  .rv-chat__sug { margin-top: 14px; gap: 12px; }
+  .rv-chat__nuevo > span { display: none; }
 }
 
 /* ── Hilo: SOLO él scrollea, anclado abajo; el borde se difumina en vez de cortarse ── */
@@ -173,7 +190,7 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat__respuesta > :not(.rv-chat__respuesta-texto) { margin-left: 26px; }
 .rv-chat__marca { display: inline-flex; flex: none; margin-top: 12px; color: var(--ink); }
 .rv-chat__texto { margin: 0; min-width: 0; max-width: 72ch; font-size: 14px; line-height: 1.625; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
-.rv-chat__respuesta-texto > .rv-chat__texto { padding: 10px 13px; border-radius: 14px; background: var(--bg); line-height: 1.5; }
+.rv-chat__respuesta-texto > .rv-chat__texto { padding: 10px 13px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); line-height: 1.5; }
 .rv-chat__cancelada { margin: 0 0 0 24px; font-size: 14px; color: var(--muted); }
 .rv-chat__aviso {
   display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 10px 14px; border: 1px solid var(--line2); border-radius: 14px;
@@ -205,8 +222,10 @@ html[data-teclado="abierto"]:has(.rv-chat-pagina) .sk-dock { display: none; }
 .rv-chat__tabla { overflow-x: auto; border-radius: 20px; }
 .rv-chat__tabla:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rv-chat__kv { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
-.rv-chat__kv-fila { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.rv-chat__kv-fila { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; padding: 0 20px; border-bottom: 1px solid var(--line); }
 .rv-chat__kv-fila:last-child { border-bottom: 0; }
+/* La barra de cada renglón, solo entre pesos comparables (`barrasDe`): el tamaño se ve antes de leer la cifra. */
+.rv-chat__kv-barra { position: absolute; left: 20px; right: 20px; bottom: 0; width: calc(100% - 40px); height: 3px; fill: var(--ink); }
 .rv-chat__kv dt { margin: 0; font-weight: 400; color: var(--muted); }
 .rv-chat__kv dd { margin: 0; font-weight: 600; text-align: right; color: var(--ink); }
 
@@ -223,6 +242,7 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 
 /* ── «Pensando» en vivo y traza de pasos ── */
 .rv-traza { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--muted); }
+.rv-traza__r { flex: none; margin-left: auto; opacity: .9; }
 .rv-traza__cuerpo { min-width: 0; display: grid; gap: 4px; }
 .rv-traza__fase { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; font-weight: 500; color: var(--ink2); }
 /* Los tres puntos de «sigue trabajando»: tinta tenue; respiran escalonados solo con movimiento permitido. */
@@ -245,28 +265,29 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 .rv-traza__paso[data-listo="false"] .rv-traza__titulo { color: var(--muted); }
 .rv-traza__meta { margin-left: 8px; font: 500 12px var(--font); color: var(--muted); }
 
-/* ── Historial: columna en flujo sobre `lg`; bajo `lg` lo pinta el Drawer del motor único ── */
-.rv-chat__hist-boton[data-oculto] { visibility: hidden; }
+/* ── Historial: el cajón del motor único en todos los anchos (hoja inferior en el teléfono), como en Atiende ── */
 /* Botón «Historial»: la píldora secundaria del prototipo (34 px). */
 .rv-chat .btn.rv-chat__hist-boton { box-sizing: border-box; height: 34px; min-height: 34px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 99px; background: var(--btn-soft, var(--canvas)); font: 650 14px/1 var(--font); }
-.rv-chat__fila .rv-chat__hist-boton { margin-left: auto; }
 .rv-chat__hist-cuenta { display: inline-block; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--canvas); font: 600 12px/20px var(--font); text-align: center; color: var(--ink); }
-.rv-chat__hist { display: none; }
-@media (min-width: 1024px) {
-  .rv-chat__hist { display: block; flex: none; align-self: stretch; width: 0; overflow: hidden; }
-  .rv-chat__hist[data-abierto="true"] { width: 352px; }
+.rv-chat__hist-cuerpo { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; }
+.sk-app .rv-ov.rv-ov--drawer:has(.rv-historial) .rv-ov__cuerpo { display: flex; flex-direction: column; min-height: 0; padding-top: 12px; }
+/* Escritorio: flota a 8 px de la orilla, 400 px y esquinas redondas. */
+@media (min-width: 768px) {
+  .sk-app .rv-ov.rv-ov--drawer:has(.rv-historial) { inset: 8px 8px 8px auto; width: min(400px, calc(100vw - 16px)); }
+  .sk-app .rv-ov.rv-ov--drawer:has(.rv-historial) .rv-ov__panel { border-radius: 20px; }
 }
-.rv-chat__hist-caja { width: 320px; height: 100%; box-sizing: border-box; margin-left: 16px; }
-.rv-chat__hist-cuerpo { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.rv-chat__hist-caja.rv-chat__hist-cuerpo { padding: 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-s); }
-.rv-chat__hist-top { display: flex; align-items: center; gap: 6px; }
-.rv-chat .btn.rv-chat__hist-nuevo { flex: 1 1 auto; justify-content: flex-start; }
-.rv-chat__hist-cerrar:hover { background: var(--bg); }
+.rv-chat__hist-sub { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.rv-chat__hist-top { display: flex; align-items: center; gap: 8px; }
+.rv-chat .btn.rv-chat__hist-nuevo { flex: none; height: 36px; min-height: 36px; }
 .rv-chat__hist-buscar .ic { width: 15px; height: 15px; }
-.rv-chat__hist-buscar { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--muted); }
+.rv-chat__hist-buscar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--muted); }
 .rv-chat__hist-buscar input { flex: 1 1 auto; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 400 13px/20px var(--font); }
 .rv-chat__hist-buscar:focus-within { border-color: var(--input); }
 .rv-chat__hist-lista { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; }
+.rv-chat__hist-vacio { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 0; text-align: center; }
+.rv-chat__hist-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rv-chat__hist-pie p { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.rv-chat__hist-pie > :last-child { flex: none; opacity: .6; }
 .rv-chat__hist-carga { display: grid; gap: 8px; padding: 4px; }
 .rv-chat__hist-ayuda { margin: 0; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
 .rv-chat__hist-error { margin: 0; padding: 0 4px; font-size: 12px; color: var(--bad); }
@@ -313,8 +334,6 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
   .rv-traza__puntos i { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
   .rv-traza__puntos i:nth-child(2) { animation-delay: 180ms; }
   .rv-traza__puntos i:nth-child(3) { animation-delay: 360ms; }
-  /* El historial: el contenido aparece en fundido al abrir la columna. */
-  .rv-chat__hist[data-abierto="true"] .rv-chat__hist-caja { animation: rv-chat-campo var(--chat-entra) ease-out both; }
   .rv-traza__paso { animation: rv-chat-paso var(--chat-paso) ease-out both; }
   .rv-traza__paso[data-listo="false"] .rv-traza__punto { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
   .rv-chat__marca[data-estado="pensando"] { animation: rv-chat-respira var(--chat-respira) var(--ui-ease) infinite; }
@@ -323,31 +342,47 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
   /* Portada: entrada ESCALONADA (logo, saludo, temas, preguntas, campo), 380 ms cada pieza con 70 ms entre una y
      otra. Vuelve a correr al abrir un chat nuevo (la portada se monta otra vez). */
   @keyframes rv-chat-portada { from { opacity: 0; transform: translateY(10px); } }
-  .rv-chat__agente[data-has="false"] :is(.rv-chat__logo, .rv-chat__saludo, .rv-chat__temas, .rv-chat__preguntas, .rv-chat__dock) {
+  .rv-chat__agente[data-has="false"] :is(.rv-chat__logo, .rv-chat__h1, .rv-chat__saludo, .rv-chat__dock, .rv-chat__temas, .rv-chat__aclara) {
     /* `backwards`, no `both`: con el relleno final, el recuadro seguiría siendo el bloque contenedor de lo `fixed` y el menú de adjuntar
        (que nace dentro) quedaría recortado por la tarjeta. */
     animation: rv-chat-portada var(--chat-portada) var(--ui-ease) backwards;
   }
-  .rv-chat__agente[data-has="false"] .rv-chat__saludo { animation-delay: var(--chat-paso-portada); }
-  .rv-chat__agente[data-has="false"] .rv-chat__temas { animation-delay: calc(var(--chat-paso-portada) * 2); }
-  .rv-chat__agente[data-has="false"] .rv-chat__preguntas { animation-delay: calc(var(--chat-paso-portada) * 3); }
-  .rv-chat__agente[data-has="false"] .rv-chat__dock { animation-delay: calc(var(--chat-paso-portada) * 4); }
+  .rv-chat__agente[data-has="false"] :is(.rv-chat__h1, .rv-chat__saludo) { animation-delay: var(--chat-paso-portada); }
+  .rv-chat__agente[data-has="false"] .rv-chat__dock { animation-delay: calc(var(--chat-paso-portada) * 2); }
+  .rv-chat__agente[data-has="false"] :is(.rv-chat__temas, .rv-chat__aclara) { animation-delay: calc(var(--chat-paso-portada) * 3); }
   /* El campo de puntos aparece en fundido (ambiental). */
   @keyframes rv-chat-campo { from { opacity: 0; } }
   .rv-chat__pixeles { animation: rv-chat-campo var(--chat-portada) ease-out both; }
 
   /* Cambiar de tema: sus preguntas entran escalonadas 0 / 50 / 100 ms. */
-  .rv-chat__preguntas .rv-chat__q { animation: rv-chat-entra var(--chat-chip) var(--ui-ease) both; }
+  .rv-chat__preguntas .rv-chat__q { animation: rv-chat-entra var(--chat-chip) var(--ui-ease) backwards; }
   .rv-chat__preguntas .rv-chat__q:nth-child(2) { animation-delay: var(--chat-escalon); }
   .rv-chat__preguntas .rv-chat__q:nth-child(3) { animation-delay: calc(var(--chat-escalon) * 2); }
+  /* La tarjeta responde al puntero: sube 2 px, la ilustración se acerca y el trazo se vuelve a dibujar. */
+  .rv-chat .rv-chat__q:hover:not(:disabled) { transform: translateY(-2px); }
+  .rv-chat .rv-chat__q-r { transition: transform var(--ui-slow) var(--ui-ease); }
+  .rv-chat .rv-chat__q:hover:not(:disabled) .rv-chat__q-r { transform: scale(1.08) rotate(-2deg); }
+  /* Al entrar se descubre de izquierda a derecha (una vez); con el puntero encima, cada pieza se dibuja de nuevo. */
+  @keyframes rv-trazo-entra { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @keyframes rv-trazo-linea { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes rv-trazo-arco { from { stroke-dasharray: 0 1; } }
+  @keyframes rv-trazo-crece { from { transform: scaleX(0); } }
+  @keyframes rv-trazo-perilla { from { transform: translateX(-16px); } }
+  .rv-chat__trazo { animation: rv-trazo-entra var(--chat-trazo) var(--ui-ease) 160ms backwards; }
+  .rv-chat__q:hover .rv-chat__trazo .t-linea { stroke-dasharray: 1; animation: rv-trazo-linea var(--chat-trazo) var(--ui-ease); }
+  .rv-chat__q:hover .rv-chat__trazo .t-arco { animation: rv-trazo-arco var(--chat-trazo) var(--ui-ease); }
+  .rv-chat__q:hover .rv-chat__trazo .t-h { transform-box: fill-box; transform-origin: left center; animation: rv-trazo-crece var(--chat-trazo) var(--ui-ease); }
+  .rv-chat__q:hover .rv-chat__trazo .t-perilla { animation: rv-trazo-perilla var(--chat-trazo) var(--ui-ease); }
+  /* Las barras de una tabla crecen con su renglón; la ilustración de «pensando» flota despacio. */
+  .rv-chat__respuesta[data-nuevo="true"] .rv-chat__kv-barra rect { transform-box: fill-box; transform-origin: left center; animation: rv-trazo-crece var(--chat-trazo) var(--ui-ease) 200ms backwards; }
+  @keyframes rv-traza-flota { 50% { transform: translateY(-4px); } }
+  .rv-traza__r { animation: rv-traza-flota 2.4s ease-in-out infinite; }
 
   /* Controles: color, borde y fondo a 150 ms como los de Vexa. */
-  .rv-chat .rv-chat__tema, .rv-chat .chip.rv-chat__q, .rv-chat__composer, .rv-chat .rv-chat__quitar, .rv-chat .rv-chat__hist-fila, .rv-chat .rv-traza__alternar svg {
+  .rv-chat .rv-chat__tema, .rv-chat .rv-chat__q, .rv-chat__composer, .rv-chat .rv-chat__quitar, .rv-chat .rv-chat__hist-fila, .rv-chat .rv-traza__alternar svg {
     transition: background-color var(--chat-control) ease, border-color var(--chat-control) ease, color var(--chat-control) ease, box-shadow var(--chat-control) ease, transform var(--chat-control) ease;
   }
   .rv-chat[data-has] .rv-chat__pixeles { transition: opacity var(--ui-slow) var(--ui-ease); }
-  /* El historial abre empujando el chat: el ancho anima con la curva del producto. */
-  .rv-chat__hist { transition: width var(--chat-hist) var(--ui-ease); }
 }
 /* Con movimiento reducido las respuestas aparecen ya completas y quietas; el paso en curso se distingue por su punto lleno. */
 @media (prefers-reduced-motion: reduce) {
@@ -392,13 +427,9 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 
 /* Variante PANEL (el lateral de 400 px de /admin): la misma pantalla, compacta. */
 .rv-chat[data-variante="panel"] { --col-chat: 100%; padding: 0 12px 12px; box-sizing: border-box; }
-/* El panel ya es la tarjeta: la conversación no lleva otra adentro. */
-.rv-chat[data-variante="panel"] .rv-chat__agente { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-.rv-chat[data-variante="panel"] .rv-chat__pixeles { border-radius: var(--radius-m); }
-.rv-chat[data-variante="panel"] .rv-chat__agente > .rv-chat__portada { flex: 1 1 auto; margin-top: 0; }
-.rv-chat[data-variante="panel"] .rv-chat__hero { margin-top: auto; }
-.rv-chat[data-variante="panel"] .rv-chat__sug { margin-bottom: auto; }
-.rv-chat[data-variante="panel"] .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin: 6px 0 0; }
+/* El panel lateral es angosto: campo y título más juntos. */
+.rv-chat[data-variante="panel"] .rv-chat__agente[data-has="false"] { padding: 0 0 6px; }
+.rv-chat[data-variante="panel"] .rv-chat__agente[data-has="false"] > .rv-chat__dock { margin-top: 14px; }
 
 /* El panel lateral persistente del marco de /admin: cerrado es ancho 0 (no se desmonta: la conversación sobrevive a la navegación). */
 .rv-copiloto-panel { flex: none; position: sticky; top: 16px; align-self: flex-start; height: calc(100dvh - 2rem); overflow: hidden; width: 0; margin-left: -16px; }
@@ -412,12 +443,12 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
 /* Con la barra inferior a la vista, el panel termina encima de ella: el campo nunca queda tapado. */
 @media (max-width: 860px) { .sk-app > .sk-capa.rv-copiloto-panel { height: calc(100dvh - 86px - 76px); } }
 @media (prefers-reduced-motion: no-preference) {
-  .rv-copiloto-panel { transition: width var(--chat-hist) var(--ui-ease), margin-left var(--chat-hist) var(--ui-ease); }
+  .rv-copiloto-panel { transition: width .26s var(--ui-ease), margin-left .26s var(--ui-ease); }
 }
 
 /* «Decide hoy» en la portada del Copiloto (F5): tarjetas con la decisión propuesta; la tarjeta y sus filas llevan el filete del prototipo. */
 .rv-chat__agente > .rv-chat__briefing { flex: 0 1 auto; min-height: 46px; box-sizing: border-box; }
-.rv-chat__briefing { order: 7; width: 100%; max-width: var(--col-chat); margin-top: 14px; padding: 10px 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
+.rv-chat__briefing { width: 100%; max-width: var(--col-chat); margin-top: 14px; padding: 10px 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); }
 .rv-chat__briefing-resumen { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; }
 .rv-chat__briefing-resumen::-webkit-details-marker { display: none; }
 .rv-chat__briefing-resumen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -440,9 +471,11 @@ summary.btn.rv-chat__resumen::marker { content: ""; }
   }
   /* Base fija en `flex`: el alto no depende de cuánto mide la conversación, así el hilo sigue desplazándose por dentro. */
   .rv-chat-pagina .rv-chat__agente { flex: 1 0 var(--lienzo); min-height: var(--lienzo); }
+  /* La portada mide lo que ocupa: se desplaza la página, nunca un recuadro por dentro. */
+  .rv-chat-pagina .rv-chat__agente[data-has="false"] { flex-basis: auto; overflow: visible; }
   html[data-teclado="abierto"] .rv-chat-pagina .rv-chat { --lienzo: clamp(240px, calc(100dvh - var(--teclado, 0px) - 80px), 480px); }
   /* Al llegar al tope de las sugerencias o del hilo, el gesto sigue con la página. */
-  .rv-chat-pagina :is(.rv-chat__portada, .rv-chat__hilo) { overscroll-behavior: auto; }
+  .rv-chat-pagina :is(.rv-chat__agente, .rv-chat__hilo) { overscroll-behavior: auto; }
 }
 
 /* Descarga del reporte que sustenta la respuesta: ancho de su texto, completo en el celular y cómodo de tocar. */

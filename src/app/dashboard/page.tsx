@@ -32,7 +32,7 @@ export default async function DashboardInicio({
   searchParams: Promise<{ vista?: string; tenant?: string; rango?: string; rol?: string }>;
 }) {
   const sp = await searchParams;
-  const { tenantId, tenantNombre, nombre, rol, tenantExiste } = await resolverTenantEfectivo('/dashboard', sp);
+  const { tenantId, tenantNombre, nombre, rol, rolReal, tenantExiste } = await resolverTenantEfectivo('/dashboard', sp);
 
   // EL PERFIL DE LA FLOTA (0770): una flota con perfil `cinco_agentes` tiene su
   // propio Resumen reducido a los cinco agentes y NO pasa por el onboarding
@@ -79,7 +79,8 @@ export default async function DashboardInicio({
       avisoFiscalPospuesto = !listo && pospuesto;
     } catch { /* sigue al resumen */ }
   }
-  if (faltaOnboarding) redirect(`/dashboard/onboarding${sufijo}`);
+  // Por el rol REAL: un superadmin que mira la cuenta como el dueño no contesta su alta.
+  if (faltaOnboarding && rolReal !== 'superadmin') redirect(`/dashboard/onboarding${sufijo}`);
 
   // Los enlaces y los insights del Resumen se limitan a lo que ESE rol abre (y, con perfil, a lo que el perfil deja operar).
   const { principales, fallidos } = await leerInsightsResumen(tenantId, rol, perfilFlota);

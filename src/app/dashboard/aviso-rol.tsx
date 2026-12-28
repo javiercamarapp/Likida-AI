@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useT } from '@/lib/i18n/proveedor';
+import { Icono } from '@/app/ui-proto/iconos';
+import { Boton } from '@/app/ui-proto/piezas';
 import { rico } from '@/lib/i18n/rico';
 import { dashboard_b as dashboard_bEs } from '@/lib/i18n/es/dashboard_b';
 import { shell as shellEs } from '@/lib/i18n/es/shell';
@@ -17,69 +19,41 @@ const PREVISUALIZABLES = ['flota_admin', 'encargado', 'contador'] as const;
 const CLAVE_ROL = { flota_admin: 'rol.flota_admin', encargado: 'rol.encargado', contador: 'rol.contador' } as const;
 
 /**
- * La cinta que avisa "estás viendo el panel con los ojos de otro rol".
+ * La leyenda que ve SOLO un superadmin dentro de la cuenta de una flota (28-dic-2026): de quién es la cuenta y la salida a su panel. Es lo
+ * único propio que lleva la pantalla: el encabezado, el riel y las páginas son los del cliente, sin las opciones del back-office. Se pinta
+ * SIEMPRE que la sesión real es superadmin, venga la flota de la URL o de la selección guardada: un modo que cambia lo que ves y no se
+ * anuncia es un bug reportado por el usuario. «Volver a mi panel» suelta la flota (`salirDeFlota`), para que el back-office abra limpio.
  *
- * Sin esto, `?rol=encargado` es indistinguible de la sesión propia: el
- * superadmin vería media app y concluiría que faltan pantallas. Un modo que
- * cambia lo que ves y no se anuncia es un bug reportado por el usuario.
- *
- * Solo se pinta si el rol REAL es superadmin — para cualquier otro el
- * parámetro se ignora del lado del servidor (`rolEfectivo`), así que anunciar
- * algo aquí sería mentir sobre lo que está pasando.
- *
- * ── TAMBIÉN SE PINTA SIN `?rol=`, Y ESA ES LA MITAD QUE FALTABA ───────────
- *
- * `/dashboard?vista=demo` (el link de siempre del sidebar de /admin) no lleva
- * `?rol=`, así que la cinta no salía. Y la insignia del sidebar se esconde a
- * propósito para superadmin —decía SUPERADMIN encima del panel del cliente—,
- * de modo que en esa vista NADA en pantalla decía dónde estabas parado: el
- * panel del cliente, con el nombre y el saludo del dueño, servido a la sesión
- * de Javier. Previsualizar sin `?rol=` sigue siendo previsualizar.
- *
- * ── Y LLEVA LA PUERTA DE SALIDA ──────────────────────────────────────────
- *
- * /dashboard no tenía un solo link de vuelta a /admin: el sidebar es el del
- * cliente y lo único que hay abajo es "Cerrar sesión". Se salía con el botón
- * de atrás del navegador o tecleando la URL — y "cerrar sesión" estaba justo
- * donde el ojo busca la salida. La cinta es lo único que aparece en las
- * cuatro vistas, así que el regreso vive aquí.
+ * Con `?rol=flota_admin` (así entra «Entrar») la pantalla es exactamente la del dueño; con otro rol, la suya. Sin `?rol=` es el acceso de
+ * soporte (enlaces de la ficha), que en Conexiones enseña además lo que opera Likida: la leyenda lo dice y ofrece verla como el cliente.
  */
-export default function AvisoRol({ rolReal }: { rolReal: string }) {
+export default function AvisoRol({ rolReal, flota, salir }: { rolReal: string; flota?: string | null; salir?: () => Promise<void> }) {
   const { t } = useT('dashboard_b', dashboard_bEs);
   const { t: ts } = useT('shell', shellEs);
   const sp = useSearchParams();
   const pathname = usePathname();
-  const rolVista = sp.get('rol');
-
   if (rolReal !== 'superadmin') return null;
 
-  const comoRol = rolVista && (PREVISUALIZABLES as readonly string[]).includes(rolVista)
-    ? ts(CLAVE_ROL[rolVista as keyof typeof CLAVE_ROL])
-    : null;
-  // Sin rol previsualizado, esta cinta solo aplica al "ver como" por query
-  // string (`?vista=demo` o `?tenant=`). Un superadmin SIN esos params está en
-  // la flota que eligió en /admin/flotas (cookie de admin-context.ts,
-  // 16-ago-2026) — ese camino no pasa por aquí (esto es un Client Component
-  // que solo ve la URL): su aviso es el badge "viendo como superadmin ·
-  // <flota>" que las páginas pintan con `tenantNombre` del servidor.
-  const enPanelDeFlota = sp.get('vista') !== null || sp.get('tenant') !== null;
-  if (!comoRol && !enPanelDeFlota) return null;
-
-  // Salir del ROL conserva el tenant que estabas viendo y solo tira `?rol=`:
-  // perder la flota al salir del modo te devolvería al tenant demo sin avisar.
-  const restantes = new URLSearchParams(sp.toString());
-  restantes.delete('rol');
-  const qs = restantes.toString();
+  const pedido = sp.get('rol');
+  const rolVista = PREVISUALIZABLES.find((r) => r === pedido) ?? null;
+  // Pasar a la vista del dueño conserva la flota que se está viendo y solo cambia `?rol=`.
+  const comoDueno = new URLSearchParams(sp.toString());
+  comoDueno.set('rol', 'flota_admin');
+  const strong = { strong: (c: ReactNode) => <strong>{c}</strong> };
+  const nombre = flota ?? t('avr.sin_nombre');
 
   return (
     <div className="sk-previa" role="status">
+      <Icono nombre="eye" />
       <span className="sp">
-        {comoRol
-          ? rico(t('avr.como', { rol: comoRol }), { strong: (c) => <strong>{c}</strong> })
-          : rico(t('avr.previa'), { strong: (c) => <strong>{c}</strong> })}
+        {rolVista === 'flota_admin' ? rico(t('avr.previa', { flota: nombre }), strong)
+          : rolVista ? rico(t('avr.como', { flota: nombre, rol: ts(CLAVE_ROL[rolVista]) }), strong)
+            : rico(t('avr.soporte', { flota: nombre }), strong)}
       </span>
-      {comoRol && <Link href={`${pathname}${qs ? `?${qs}` : ''}`}>{t('avr.quitar')}</Link>}
-      <Link href="/admin/flotas"><ArrowLeft width={12} height={12} strokeWidth={2} aria-hidden="true" /> {t('avr.volver')}</Link>
+      {rolVista !== 'flota_admin' && <Link href={`${pathname}?${comoDueno.toString()}`}>{t('avr.ver_dueno')}</Link>}
+      {salir
+        ? <form action={salir}><Boton type="submit" tam="sm" icono="logout">{t('avr.volver')}</Boton></form>
+        : <Link href="/admin/flotas">{t('avr.volver')}</Link>}
     </div>
   );
 }

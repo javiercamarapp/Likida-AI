@@ -16,6 +16,7 @@ import { useT } from '@/lib/i18n/proveedor';
 import { agentes as agentesEs } from '@/lib/i18n/es/agentes';
 import { type TAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
 import { rico as ricoT } from '@/lib/i18n/rico';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 // ════════════════════════════════════════════════════════════════════════════
 // LA EMISIÓN REAL, CON LAS MANOS DE UNA PERSONA (0542).
@@ -122,7 +123,7 @@ function FilaLote({ l, flota }: { l: LotePantalla; flota: string | null }) {
   return (
     <li className="ag-reglon">
       <span className="ag-nota">
-        <strong>{l.nombre}</strong>{' '}{tx('rest.ticket', { tickets: l.tickets })}{l.tickets === 1 ? '' : 's'} · {mxn(l.montoTotal)}
+        <strong><ConLogo nombre={l.nombre} /></strong>{' '}{tx('rest.ticket', { tickets: l.tickets })}{l.tickets === 1 ? '' : 's'} · {mxn(l.montoTotal)}
         <span className="ag-sub">
           {l.estado === 'confirmado' ? tx('rest.confirmado_sale_en_la_proxima_corrida') : tx('rest.esperando_tu_confirmacion')}{' '}{tx('rest.propuesto_vence', { fechaCorta: fechaCorta(l.propuestoEn), fechaCorta2: fechaCorta(l.expiraEn) })}</span>
       </span>
@@ -150,7 +151,7 @@ function FilaPortalControl({ f, minimo, esDueno, flota }: { f: PortalControlPant
   return (
     <li className="ag-reglon">
       <span className="ag-nota">
-        <strong>{f.nombre}</strong> · {f.fase === 'autonoma' ? tx('rest.autonomo') : tx('rest.supervisado')} · {tx(f.emisionesConfirmadas === 1 ? 'rest.n_emision_con_uuid.uno' : 'rest.n_emision_con_uuid.otros', { n: f.emisionesConfirmadas })}<span className="ag-sub"><StatusChip tono={TONO_VERIF[f.verificacion]}>{verif(tx)[f.verificacion]}</StatusChip></span>
+        <strong><ConLogo nombre={f.nombre} /></strong> · {f.fase === 'autonoma' ? tx('rest.autonomo') : tx('rest.supervisado')} · {tx(f.emisionesConfirmadas === 1 ? 'rest.n_emision_con_uuid.uno' : 'rest.n_emision_con_uuid.otros', { n: f.emisionesConfirmadas })}<span className="ag-sub"><StatusChip tono={TONO_VERIF[f.verificacion]}>{verif(tx)[f.verificacion]}</StatusChip></span>
       </span>
       {f.fase === 'autonoma' ? (
         <form action={devolver}><CampoFlota valor={flota} /><input type="hidden" name="comercio" value={f.clave} /><Boton pendiente={pD}>{tx('rest.volver_a_supervisado')}</Boton></form>

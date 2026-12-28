@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DashboardKpis } from '@/lib/likida/analytics';
 import type { AcreditablesOFuera } from './respuestas';
 import LogoV2 from '../shell/logo-v2';
-import { EncabezadoPagina } from '@/app/ui-proto/piezas';
+import { Boton } from '@/app/ui-proto/piezas';
 import { Icono } from '@/app/ui-proto/iconos';
 import { CampoPixeles } from '../pixeles';
 import Composer, { MAX_PREGUNTA } from './composer';
@@ -19,16 +19,7 @@ import { useAnalista } from './use-analista';
 import { useCopiloto } from './use-copiloto';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
-
-// ¿Bajo `lg` (1024 px)? Ahí el historial es un Drawer (hoja inferior en <820, cajón en 820–1023); sobre `lg`, una columna.
-const CONSULTA_LG = '(max-width: 1023.98px)';
-function useBajoLg(): boolean {
-  return useSyncExternalStore(
-    (cb) => { const m = window.matchMedia(CONSULTA_LG); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
-    () => window.matchMedia(CONSULTA_LG).matches,
-    () => false,
-  );
-}
+import { rico } from '@/lib/i18n/rico';
 
 /** A cuántos px del fondo ya cuenta como «estoy al final» (por debajo de eso no se ofrece el botón de bajar). */
 const UMBRAL_FONDO_PX = 96;
@@ -44,7 +35,7 @@ const UMBRAL_FONDO_PX = 96;
  * adaptadores se importan AQUÍ, dentro del cliente.
  *
  * Una sola pantalla sin scroll de página en `variante="pagina"`; en `variante="panel"` (el lateral de 400 px del chrome de /admin) es
- * la misma pantalla compacta y el historial siempre se abre como hoja del motor de overlays.
+ * la misma pantalla compacta. El historial es siempre el cajón del motor de overlays, encima de la conversación.
  */
 export interface PropsAgente {
   modo: ModoAgente;
@@ -93,7 +84,6 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   const [texto, setTexto] = useState('');
   const [histAbierto, setHistAbierto] = useState(false);
   const [lejosDelFondo, setLejosDelFondo] = useState(false);
-  const movil = useBajoLg() || panel; // el panel de 400 px no tiene sitio para la columna: su historial es la hoja del motor de overlays
   const reducido = useMovimientoReducido();
   const botonHist = useRef<HTMLButtonElement>(null);
   const hilo = useRef<HTMLDivElement>(null);
@@ -188,7 +178,7 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   const nuevoChat = () => { a.nuevoChat(); setTexto(''); cerrarHistorial(); };
 
   const botonHistorial = (
-    <BotonHistorial convs={a.convs} expandido={histAbierto} oculto={histAbierto && !movil} boton={botonHist} onClick={() => (histAbierto ? cerrarHistorial() : abrirHistorial())} />
+    <BotonHistorial convs={a.convs} expandido={histAbierto} boton={botonHist} onClick={() => (histAbierto ? cerrarHistorial() : abrirHistorial())} />
   );
   const composer = (
     <Composer valor={texto} onCambio={setTexto} onEnviar={() => preguntar(texto)} onDetener={a.detener}
@@ -198,23 +188,27 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
   );
 
   return (
-    <div className="rv-chat" data-modo={modo} data-variante={variante} data-has={hay} data-ocupado={a.ocupado || undefined} data-hist={histAbierto && !movil ? 'abierto' : undefined}>
+    <div className="rv-chat" data-modo={modo} data-variante={variante} data-has={hay} data-ocupado={a.ocupado || undefined}>
       <div className="rv-chat__principal">
-        {/* UN solo encabezado de nivel 1 por página: el panel lateral del Copiloto vive en el marco de /admin junto al título de cada pantalla, así que ahí baja a nivel 2. */}
-        {panel ? <div className="rv-chat__fila"><h2>{tx.titulo}</h2>{botonHistorial}</div> : (
-          <EncabezadoPagina titulo={tx.titulo} sub={tx.subtitulo} acciones={<>{cabecera}{botonHistorial}</>} />
-        )}
+        <CampoPixeles intensidad="vexa" pausado={hay} />
+        {/* UN solo encabezado de nivel 1 por página: en la portada va al centro y, con una conversación abierta, en esta fila. El panel lateral
+            del Copiloto no lleva: ya se nombra en su cabecera, y cerrado seguiría contando como título de cada pantalla de /admin. */}
+        <div className="rv-chat__fila">
+          {!panel && hay && <h1 className="rv-chat__titulo" data-onboarding="pantalla.titulo">{tx.titulo}</h1>}
+          <span className="rv-chat__fila-a">
+            {cabecera}
+            {hay && !panel && <Boton icono="plus" className="rv-chat__nuevo" disabled={a.ocupado} onClick={nuevoChat}>{rico(tl('ch.e0_nuevo_chat_e0'), { e0: (c) => <span>{c}</span> })}</Boton>}
+            {botonHistorial}
+          </span>
+        </div>
+        {/* La portada, el recuadro y las tarjetas son hermanos: al preguntar solo se va lo que sobra y el recuadro conserva el foco. */}
         <div className="rv-chat__agente" data-has={hay}>
-          <CampoPixeles intensidad="vexa" pausado={hay} />
-          {/* La portada cede y se desplaza por dentro cuando el lienzo es bajo (avisos inferiores, teclado): el recuadro nunca la tapa. */}
           {!hay && (
-            <div className="rv-chat__portada">
-              <header className="rv-chat__hero" data-onboarding="pantalla.titulo">
-                <LogoV2 variante={marca === 'simbolo' ? 'simbolo' : 'horizontal'} alto={28} className="rv-chat__logo" />
-                <p className="rv-chat__saludo">{tx.saludo}</p>
-              </header>
-              <TemasRapidos temas={listaTemas} onPreguntar={preguntar} deshabilitado={a.ocupado} />
-            </div>
+            <header className="rv-chat__hero" data-onboarding="pantalla.titulo">
+              <LogoV2 variante={marca === 'simbolo' ? 'simbolo' : 'horizontal'} alto={30} className="rv-chat__logo" />
+              {!panel && <h1 className="rv-chat__h1">{tx.titulo}</h1>}
+              <p className="rv-chat__saludo">{tx.subtitulo}</p>
+            </header>
           )}
           {hay && (
             <div className="rv-chat__hilo-caja">
@@ -239,11 +233,13 @@ function VistaAgente({ modo, variante = 'pagina', endpoint, temas, textos, marca
             </div>
           )}
           <div className="rv-chat__dock">{composer}</div>
-          {/* «Decide hoy»: tarjeta aparte, plegada y DESPUÉS del recuadro: nada entre los temas y el campo. */}
+          {!hay && <TemasRapidos temas={listaTemas} onPreguntar={preguntar} deshabilitado={a.ocupado} />}
+          {!hay && <p className="rv-chat__aclara">{tx.nota}</p>}
+          {/* «Decide hoy»: tarjeta aparte, plegada y al final: nada entre el campo y los temas. */}
           {!hay && modo === 'superadmin' && !panel && <BriefingDecideHoy onPreguntar={preguntar} deshabilitado={a.ocupado} endpoint={endpointAccion} />}
         </div>
       </div>
-      <PanelHistorial movil={movil} abierto={histAbierto} onCerrar={cerrarHistorial} convs={a.convs} activa={a.conversacionId}
+      <PanelHistorial abierto={histAbierto} onCerrar={cerrarHistorial} convs={a.convs} activa={a.conversacionId}
         errorCarga={a.errorCarga} onNuevo={nuevoChat} onAbrir={(id) => void abrirConversacion(id)} />
     </div>
   );

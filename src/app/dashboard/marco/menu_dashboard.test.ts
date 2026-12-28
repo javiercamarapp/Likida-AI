@@ -39,7 +39,7 @@ describe.each(ROLES)('rol %s', (rol) => {
     const m = menuDashboardProto({ rol, proximos: AGENTES_CLIENTE });
     const vivos = [...destinos(m).filter((d) => !d.proximamente).map((d) => d.href), ...m.buscables.map((b) => b.href)];
     for (const h of vivos) expect(h, h).not.toMatch(/^\/dashboard\/agentes\//);
-    for (const d of [...m.rail, ...m.dock]) expect(d.proximamente, d.href).toBeUndefined();
+    for (const d of m.dock) expect(d.proximamente, d.href).toBeUndefined();
   });
 });
 
@@ -50,7 +50,10 @@ describe('la composición del prototipo', () => {
       expect(nombres(m)).toEqual([
         ['Inicio', ['Resumen', 'Agentes']], ['Operación', ['Liquidaciones', 'Peajes', 'Carta Porte', 'Viajes', 'Viajes en vivo']], ['Cuenta', ['Conexiones', 'Equipo y usuarios']],
       ]);
-      expect(m.rail.map((d) => d.nombre)).toEqual(['Resumen', 'Agentes', 'Liquidaciones', 'Viajes en vivo', 'Conexiones']);
+      // El riel son los cinco agentes, cada uno con su ícono; el inicio es el logo.
+      expect(m.rail).toHaveLength(5);
+      expect(m.rail.map((d) => d.icono)).toEqual(['receipt', 'toll', 'doc', 'phone', 'wa']);
+      expect(m.rail.map((d) => d.href)).not.toContain(m.inicio);
       expect(m.dock.map((d) => d.nombre)).toEqual(['Resumen', 'Agentes', 'Liquidaciones', 'Viajes en vivo']);
       expect(m.menuCuenta.map((d) => d.nombre)).toEqual(['Mi perfil y seguridad', 'Equipo y usuarios', 'Soporte', 'Pregúntale']);
       expect(m.inicio).toBe('/dashboard');
@@ -83,10 +86,10 @@ describe('la composición del prototipo', () => {
     for (const rol of ['vendedor', 'rol_futuro']) expect(hrefs(menuDashboardProto({ rol })), rol).toEqual([]);
   });
 
-  it('Viajes en vivo es del agente de conductores: si la flota lo tiene en «Próximamente» se ve sin enlace y sale del riel, del dock y del buscador', () => {
+  it('Viajes en vivo es del agente de conductores: si la flota lo tiene en «Próximamente» se ve sin enlace y sale del buscador; en el riel, sus agentes quedan apagados', () => {
     const m = menuDashboardProto({ rol: 'flota_admin', perfil: 'cinco_agentes', proximos: ['vigia', 'conductor', 'comprobantes'] as AgenteCliente[] });
     expect(m.grupos[1].items.find((d) => d.nombre === 'Viajes en vivo')?.proximamente).toBe(true);
-    expect(m.rail.map((d) => d.nombre)).toEqual(['Resumen', 'Agentes', 'Liquidaciones', 'Conexiones']);
+    expect(m.rail.map((d) => Boolean(d.proximamente))).toEqual([false, false, false, true, true]);
     expect(m.buscables.map((b) => b.href)).not.toContain(HREF_VIVO);
   });
 });

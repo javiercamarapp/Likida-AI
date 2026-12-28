@@ -12,6 +12,7 @@ import { acotada } from '@/lib/likida/presupuesto';
 import { mensajeParaPantalla } from '@/lib/likida/administracion';
 import { logger } from '@/lib/logger';
 import { AvisoCompacto, BotonEnlace, CampoSelect, CampoTexto, Fieldset, FormaConAviso, Tarjeta, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 /**
  * TIMBRADO (0226) — el perfil del EMISOR y el estado del PAC, en el panel del
@@ -109,7 +110,7 @@ export async function Timbrado({ searchParams, tenantExiste, sufijo = '' }: {
             { etiqueta: 'PAC conectado', valor: String(pac.proveedor ?? '').toUpperCase() },
             { etiqueta: 'Ambiente', valor: pac.pareceSandbox ? 'Pruebas' : tr('contador.timbrado.produccion'), nota: pac.pareceSandbox ? tr('contador.timbrado.losTimbresNoAmparan') : 'Timbres fiscales reales.' },
             { etiqueta: tr('contador.timbrado.csdDeLaFlota'), valor: tr('contador.timbrado.enLaBovedaDel'), nota: tr('contador.timbrado.seCargaEnSu') },
-          ].map((c) => <div key={c.etiqueta}><dt>{c.etiqueta}</dt><dd>{c.valor}<span className="ag-sub">{c.nota}</span></dd></div>)}
+          ].map((c) => <div key={c.etiqueta}><dt>{c.etiqueta}</dt><dd><ConLogo nombre={c.valor} /><span className="ag-sub">{c.nota}</span></dd></div>)}
         </dl>
       ) : (
         <p className="ag-nota">

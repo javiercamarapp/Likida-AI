@@ -82,11 +82,10 @@ it('un fallo de KPIs no tumba el chat — pasa null, no rompe la página (fail-o
   expect(chat.props.kpis).toBeNull();
 });
 
-it('superadmin viendo-como otra flota: se le dice CUÁL, para no contestar sobre "mi flota" en el aire', async () => {
-  sesion = { tenantId: 't-otra', rol: 'superadmin', tenantNombre: 'Transportes Otra Flota', tenantExiste: true };
+it('superadmin en la cuenta de una flota: ve la página tal como el cliente (quién es la flota lo dice la leyenda del marco)', async () => {
+  sesion = { tenantId: 't-otra', rol: 'flota_admin', tenantNombre: 'Transportes Otra Flota', tenantExiste: true };
   const html = (await import('react-dom/server')).renderToStaticMarkup(await PaginaChat({ searchParams: SP }));
-  expect(html).toContain('viendo como superadmin');
-  expect(html).toContain('Transportes Otra Flota');
+  expect(html).not.toMatch(/superadmin/i);
 });
 
 it('flota que ya no existe (H13): avisa ANTES de la conversación, no la deja pasar como si fuera real', async () => {

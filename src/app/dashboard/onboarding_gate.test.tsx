@@ -93,6 +93,12 @@ describe('/dashboard — la compuerta de onboarding (FE-19-1)', () => {
     expect(redirect).toHaveBeenCalledWith('/dashboard/onboarding?tenant=t-9');
   });
 
+  it('un superadmin que mira la cuenta como el dueño ve el Resumen: no contesta el alta del cliente', async () => {
+    resolverTenantEfectivo.mockResolvedValue({ tenantId: 'tenant-1', tenantNombre: 'X', nombre: 'Soporte', rol: 'flota_admin', rolReal: 'superadmin', tenantExiste: true } as never);
+    await DashboardInicio({ searchParams: SIN_PARAMS });
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   it('perfil YA completo: no redirige — la puerta solo cierra cuando falta algo', async () => {
     onboardingFiscalListo.mockReturnValue(true);
     await expect(DashboardInicio({ searchParams: SIN_PARAMS })).resolves.toBeTruthy();

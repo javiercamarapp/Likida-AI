@@ -3,9 +3,8 @@
  *
  * Los trazados (un solo `<path>`, viewBox 0 0 24 24) se copiaron TAL CUAL del paquete público `simple-icons` (licencia CC0 1.0, dominio público;
  * https://github.com/simple-icons/simple-icons), en la versión que declara cada entrada en `fuente`:
- *  - v16.35.0: HubSpot, Zendesk, WhatsApp, Gmail, Google, SAP, Resend, Supabase (los mismos trazados que usa Rovaq en apps/web/src/components/ui/brand-marks.data.ts
- *    para HubSpot, Zendesk, WhatsApp, Gmail, Google y Supabase). Sentry, Vercel y Meta (R9c) salen de la misma versión.
- *  - v11.14.0 (la última que incluía las marcas de Microsoft): Microsoft, Outlook y Excel (Excel coincide con el trazado de Rovaq).
+ *  - v16.35.0: HubSpot, Zendesk, SAP, Resend, Supabase, Odoo, OpenRouter, Upstash, Cloudflare. Vercel y Meta (R9c) salen de la misma versión.
+ *  - v11.14.0 (la última que incluía las marcas de Microsoft): Microsoft y Oracle.
  * El paquete NO es dependencia del repositorio: solo se copian los trazados necesarios. Los colores son el `hex` oficial de simple-icons.
  * Las marcas pertenecen a sus dueños y se usan solo para identificar la integración; no implican respaldo ni alianza.
  * CSV no tiene marca: usa un icono genérico de lucide (`FileSpreadsheet`). NO se inventa ningún trazado de marca; un id desconocido
@@ -26,23 +25,83 @@ export interface LogoIntegracion {
   path: string;
 }
 export interface GenericoIntegracion { tipo: 'generico'; nombre: string; icono: 'archivo' }
-export type DefIntegracion = LogoIntegracion | GenericoIntegracion;
+/** Original a color en `public/images/marcas/<id>.webp` (128 px): el ícono que la propia marca publica en su sitio o en la App Store. */
+export interface ImagenIntegracion { tipo: 'imagen'; nombre: string }
+export type DefIntegracion = LogoIntegracion | ImagenIntegracion | GenericoIntegracion;
 
 export const INTEGRACIONES = {
  hubspot: { tipo: 'logo', nombre: 'HubSpot', color: '#FF7A59', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M18.164 7.93V5.084a2.198 2.198 0 001.267-1.978v-.067A2.2 2.2 0 0017.238.845h-.067a2.2 2.2 0 00-2.193 2.193v.067a2.196 2.196 0 001.252 1.973l.013.006v2.852a6.22 6.22 0 00-2.969 1.31l.012-.01-7.828-6.095A2.497 2.497 0 104.3 4.656l-.012.006 7.697 5.991a6.176 6.176 0 00-1.038 3.446c0 1.343.425 2.588 1.147 3.607l-.013-.02-2.342 2.343a1.968 1.968 0 00-.58-.095h-.002a2.033 2.033 0 102.033 2.033 1.978 1.978 0 00-.1-.595l.005.014 2.317-2.317a6.247 6.247 0 104.782-11.134l-.036-.005zm-.964 9.378a3.206 3.206 0 113.215-3.207v.002a3.206 3.206 0 01-3.207 3.207z' },
  zendesk: { tipo: 'logo', nombre: 'Zendesk', color: '#03363D', fuente: 'simple-icons v16.35.0', monoEnOscuro: true, path: 'M12.914 2.904V16.29L24 2.905H12.914zM0 2.906C0 5.966 2.483 8.45 5.543 8.45s5.542-2.484 5.543-5.544H0zm11.086 4.807L0 21.096h11.086V7.713zm7.37 7.84c-3.063 0-5.542 2.48-5.542 5.543H24c0-3.06-2.48-5.543-5.543-5.543z' },
- whatsapp: { tipo: 'logo', nombre: 'WhatsApp', color: '#25D366', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z' },
- gmail: { tipo: 'logo', nombre: 'Gmail', color: '#EA4335', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z' },
- google: { tipo: 'logo', nombre: 'Google', color: '#4285F4', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z' },
  sap: { tipo: 'logo', nombre: 'SAP', color: '#0FAAFF', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M0 6.064v11.872h12.13L24 6.064zm3.264 2.208h.005c.863.001 1.915.245 2.676.633l-.82 1.43c-.835-.404-1.255-.442-1.73-.467-.708-.038-1.064.215-1.069.488-.007.332.669.633 1.305.838.964.306 2.19.715 2.377 1.9L7.77 8.437h2.046l2.064 5.576-.007-5.575h2.37c2.257 0 3.318.764 3.318 2.519 0 1.575-1.09 2.514-2.936 2.514h-.763l-.01 2.094-3.588-.003-.25-.908c-.37.122-.787.189-1.23.189-.456 0-.885-.071-1.263-.2l-.358.919-2 .006.09-.462c-.029.025-.057.05-.087.074-.535.43-1.208.629-2.037.644l-.213.002a5.075 5.075 0 0 1-2.581-.675l.73-1.448c.79.467 1.286.572 1.956.558.347-.007.598-.07.761-.239a.557.557 0 0 0 .156-.369c.007-.376-.53-.553-1.185-.756-.531-.164-1.135-.389-1.606-.735-.559-.41-.825-.924-.812-1.65a1.99 1.99 0 0 1 .566-1.377c.519-.537 1.357-.863 2.363-.863zm10.597 1.67v1.904h.521c.694 0 1.247-.23 1.248-.964 0-.709-.554-.94-1.248-.94zm-5.087.767l-.748 2.362c.223.085.481.133.757.133.268 0 .52-.047.742-.126l-.736-2.37z' },
  resend: { tipo: 'logo', nombre: 'Resend', color: '#000000', fuente: 'simple-icons v16.35.0', monoEnOscuro: true, path: 'M14.679 0c4.648 0 7.413 2.765 7.413 6.434s-2.765 6.434-7.413 6.434H12.33L24 24h-8.245l-8.88-8.44c-.636-.588-.93-1.273-.93-1.86 0-.831.587-1.565 1.713-1.883l4.574-1.224c1.737-.465 2.936-1.81 2.936-3.572 0-2.153-1.761-3.4-3.939-3.4H0V0z' },
- outlook: { tipo: 'logo', nombre: 'Microsoft Outlook', color: '#0078D4', fuente: 'simple-icons v11.14.0', monoEnOscuro: false, path: 'M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z' },
  microsoft: { tipo: 'logo', nombre: 'Microsoft', color: '#5E5E5E', fuente: 'simple-icons v11.14.0', monoEnOscuro: true, path: 'M0 0v11.408h11.408V0zm12.594 0v11.408H24V0zM0 12.594V24h11.408V12.594zm12.594 0V24H24V12.594z' },
- excel: { tipo: 'logo', nombre: 'Microsoft Excel', color: '#217346', fuente: 'simple-icons v11.14.0', monoEnOscuro: false, path: 'M23 1.5q.41 0 .7.3.3.29.3.7v19q0 .41-.3.7-.29.3-.7.3H7q-.41 0-.7-.3-.3-.29-.3-.7V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h5V2.5q0-.41.3-.7.29-.3.7-.3zM6 13.28l1.42 2.66h2.14l-2.38-3.87 2.34-3.8H7.46l-1.3 2.4-.05.08-.04.09-.64-1.28-.66-1.29H2.59l2.27 3.82-2.48 3.85h2.16zM14.25 21v-3H7.5v3zm0-4.5v-3.75H12v3.75zm0-5.25V7.5H12v3.75zm0-5.25V3H7.5v3zm8.25 15v-3h-6.75v3zm0-4.5v-3.75h-6.75v3.75zm0-5.25V7.5h-6.75v3.75zm0-5.25V3h-6.75v3Z' },
  supabase: { tipo: 'logo', nombre: 'Supabase', color: '#3FCF8E', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z' },
- sentry: { tipo: 'logo', nombre: 'Sentry', color: '#362D59', fuente: 'simple-icons v16.35.0', monoEnOscuro: true, path: 'M13.91 2.505c-.873-1.448-2.972-1.448-3.844 0L6.904 7.92a15.478 15.478 0 0 1 8.53 12.811h-2.221A13.301 13.301 0 0 0 5.784 9.814l-2.926 5.06a7.65 7.65 0 0 1 4.435 5.848H2.194a.365.365 0 0 1-.298-.534l1.413-2.402a5.16 5.16 0 0 0-1.614-.913L.296 19.275a2.182 2.182 0 0 0 .812 2.999 2.24 2.24 0 0 0 1.086.288h6.983a9.322 9.322 0 0 0-3.845-8.318l1.11-1.922a11.47 11.47 0 0 1 4.95 10.24h5.915a17.242 17.242 0 0 0-7.885-15.28l2.244-3.845a.37.37 0 0 1 .504-.13c.255.14 9.75 16.708 9.928 16.9a.365.365 0 0 1-.327.543h-2.287c.029.612.029 1.223 0 1.831h2.297a2.206 2.206 0 0 0 1.922-3.31z' },
  vercel: { tipo: 'logo', nombre: 'Vercel', color: '#000000', fuente: 'simple-icons v16.35.0', monoEnOscuro: true, path: 'm12 1.608 12 20.784H0Z' },
  meta: { tipo: 'logo', nombre: 'Meta', color: '#0467DF', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M6.915 4.03c-1.968 0-3.683 1.28-4.871 3.113C.704 9.208 0 11.883 0 14.449c0 .706.07 1.369.21 1.973a6.624 6.624 0 0 0 .265.86 5.297 5.297 0 0 0 .371.761c.696 1.159 1.818 1.927 3.593 1.927 1.497 0 2.633-.671 3.965-2.444.76-1.012 1.144-1.626 2.663-4.32l.756-1.339.186-.325c.061.1.121.196.183.3l2.152 3.595c.724 1.21 1.665 2.556 2.47 3.314 1.046.987 1.992 1.22 3.06 1.22 1.075 0 1.876-.355 2.455-.843a3.743 3.743 0 0 0 .81-.973c.542-.939.861-2.127.861-3.745 0-2.72-.681-5.357-2.084-7.45-1.282-1.912-2.957-2.93-4.716-2.93-1.047 0-2.088.467-3.053 1.308-.652.57-1.257 1.29-1.82 2.05-.69-.875-1.335-1.547-1.958-2.056-1.182-.966-2.315-1.303-3.454-1.303zm10.16 2.053c1.147 0 2.188.758 2.992 1.999 1.132 1.748 1.647 4.195 1.647 6.4 0 1.548-.368 2.9-1.839 2.9-.58 0-1.027-.23-1.664-1.004-.496-.601-1.343-1.878-2.832-4.358l-.617-1.028a44.908 44.908 0 0 0-1.255-1.98c.07-.109.141-.224.211-.327 1.12-1.667 2.118-2.602 3.358-2.602zm-10.201.553c1.265 0 2.058.791 2.675 1.446.307.327.737.871 1.234 1.579l-1.02 1.566c-.757 1.163-1.882 3.017-2.837 4.338-1.191 1.649-1.81 1.817-2.486 1.817-.524 0-1.038-.237-1.383-.794-.263-.426-.464-1.13-.464-2.046 0-2.221.63-4.535 1.66-6.088.454-.687.964-1.226 1.533-1.533a2.264 2.264 0 0 1 1.088-.285z' },
+ odoo: { tipo: 'logo', nombre: 'Odoo', color: '#714B67', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M21.1002 15.7957c-1.6015 0-2.8997-1.2983-2.8997-2.8998s1.2983-2.8997 2.8997-2.8997c1.6015 0 2.8998 1.2982 2.8998 2.8997 0 1.5999-1.2979 2.8998-2.8998 2.8998zm0-1.2c.9388.0006 1.7003-.7601 1.7008-1.6989.0004-.9388-.7602-1.7003-1.699-1.7007h-.0018c-.9388.0004-1.6994.7619-1.699 1.7007.0005.9381.761 1.6985 1.699 1.699zm-6.0655 1.2c-1.6014 0-2.8997-1.2983-2.8997-2.8998s1.2983-2.8997 2.8997-2.8997c1.6015 0 2.8998 1.2982 2.8998 2.8997 0 1.5999-1.2999 2.8998-2.8998 2.8998zm0-1.2c.9389.0006 1.7003-.7601 1.7008-1.6989.0005-.9388-.7602-1.7003-1.699-1.7007h-.0018c-.9388.0004-1.6994.7619-1.699 1.7007.0005.9381.761 1.6985 1.699 1.699zM11.865 12.858c0 1.6199-1.2979 2.9378-2.8977 2.9378s-2.8998-1.314-2.8998-2.9358 1.1799-2.8597 2.8998-2.8597c.6359 0 1.2239.134 1.6998.484v-1.68a.6.6 0 0 1 1.2 0v4.0537h-.002zm-2.8977 1.7399c.9388.0005 1.7002-.7602 1.7007-1.699.0005-.9388-.7602-1.7003-1.699-1.7007h-.0017c-.9389.0004-1.6995.7619-1.699 1.7007.0004.9381.7608 1.6985 1.699 1.699zm-6.0675 1.1979C1.2983 15.7957 0 14.4974 0 12.8959s1.2983-2.8997 2.8998-2.8997 2.8997 1.2982 2.8997 2.8997c0 1.5999-1.2999 2.8998-2.8997 2.8998zm0-1.2c.9388.0006 1.7002-.7601 1.7007-1.699.0005-.9387-.7602-1.7002-1.699-1.7006h-.0017c-.9388.0004-1.6995.7619-1.699 1.7007.0004.9381.7608 1.6985 1.699 1.699z' },
+ oracle: { tipo: 'logo', nombre: 'Oracle', color: '#F80000', fuente: 'simple-icons v11.14.0', monoEnOscuro: false, path: 'M16.412 4.412h-8.82a7.588 7.588 0 0 0-.008 15.176h8.828a7.588 7.588 0 0 0 0-15.176zm-.193 12.502H7.786a4.915 4.915 0 0 1 0-9.828h8.433a4.914 4.914 0 1 1 0 9.828z' },
+ openrouter: { tipo: 'logo', nombre: 'OpenRouter', color: '#94A3B8', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z' },
+ upstash: { tipo: 'logo', nombre: 'Upstash', color: '#00E9A3', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M13.8027 0C11.193 0 8.583.9952 6.5918 2.9863c-3.9823 3.9823-3.9823 10.4396 0 14.4219 1.9911 1.9911 5.2198 1.9911 7.211 0 1.991-1.9911 1.991-5.2198 0-7.211L12 12c.9956.9956.9956 2.6098 0 3.6055-.9956.9955-2.6099.9955-3.6055 0-2.9866-2.9868-2.9866-7.8297 0-10.8164 2.9868-2.9868 7.8297-2.9868 10.8164 0l1.8028-1.8028C19.0225.9952 16.4125 0 13.8027 0zM12 12c-.9956-.9956-.9956-2.6098 0-3.6055.9956-.9955 2.6098-.9955 3.6055 0 2.9867 2.9868 2.9867 7.8297 0 10.8164-2.9867 2.9868-7.8297 2.9868-10.8164 0l-1.8028 1.8028c3.9823 3.9822 10.4396 3.9822 14.4219 0 3.9823-3.9824 3.9823-10.4396 0-14.4219-.9956-.9956-2.3006-1.4922-3.6055-1.4922-1.3048 0-2.6099.4966-3.6054 1.4922-1.9912 1.9912-1.9912 5.2198 0 7.211z' },
+ cloudflare: { tipo: 'logo', nombre: 'Cloudflare', color: '#F38020', fuente: 'simple-icons v16.35.0', monoEnOscuro: false, path: 'M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727' },
+ whatsapp: { tipo: 'imagen', nombre: 'WhatsApp' },
+ gmail: { tipo: 'imagen', nombre: 'Gmail' },
+ outlook: { tipo: 'imagen', nombre: 'Microsoft Outlook' },
+ excel: { tipo: 'imagen', nombre: 'Microsoft Excel' },
+ google: { tipo: 'imagen', nombre: 'Google' },
+ googlecalendar: { tipo: 'imagen', nombre: 'Google Calendar' },
+ googlemaps: { tipo: 'imagen', nombre: 'Google Maps' },
+ claude: { tipo: 'imagen', nombre: 'Claude' },
+ openai: { tipo: 'imagen', nombre: 'OpenAI' },
+ gemini: { tipo: 'imagen', nombre: 'Google Gemini' },
+ deepseek: { tipo: 'imagen', nombre: 'DeepSeek' },
+ wialon: { tipo: 'imagen', nombre: 'Wialon' },
+ samsara: { tipo: 'imagen', nombre: 'Samsara' },
+ geotab: { tipo: 'imagen', nombre: 'Geotab' },
+ navixy: { tipo: 'imagen', nombre: 'Navixy' },
+ omnitracs: { tipo: 'imagen', nombre: 'Omnitracs' },
+ pase: { tipo: 'imagen', nombre: 'PASE' },
+ iave: { tipo: 'imagen', nombre: 'IAVE' },
+ televia: { tipo: 'imagen', nombre: 'TeleVía' },
+ edenred: { tipo: 'imagen', nombre: 'Edenred' },
+ efectivale: { tipo: 'imagen', nombre: 'Efectivale' },
+ sivale: { tipo: 'imagen', nombre: 'Up Sí Vale' },
+ pluxee: { tipo: 'imagen', nombre: 'Pluxee' },
+ powergas: { tipo: 'imagen', nombre: 'PowerGAS' },
+ contpaqi: { tipo: 'imagen', nombre: 'CONTPAQi' },
+ aspel: { tipo: 'imagen', nombre: 'Aspel' },
+ facturapi: { tipo: 'imagen', nombre: 'Facturapi' },
+ calcom: { tipo: 'imagen', nombre: 'Cal.com' },
+ sat: { tipo: 'imagen', nombre: 'SAT' },
+ sw: { tipo: 'imagen', nombre: 'SW Sapien' },
+ stripe: { tipo: 'imagen', nombre: 'Stripe' },
+ sentry: { tipo: 'imagen', nombre: 'Sentry' },
+ oxxo: { tipo: 'imagen', nombre: 'OXXO' },
+ oxxogas: { tipo: 'imagen', nombre: 'OXXO Gas' },
+ walmart: { tipo: 'imagen', nombre: 'Walmart' },
+ costco: { tipo: 'imagen', nombre: 'Costco' },
+ homedepot: { tipo: 'imagen', nombre: 'The Home Depot' },
+ officedepot: { tipo: 'imagen', nombre: 'Office Depot' },
+ g500: { tipo: 'imagen', nombre: 'G500' },
+ petro7: { tipo: 'imagen', nombre: 'Petro Seven' },
+ bp: { tipo: 'imagen', nombre: 'BP' },
+ mobil: { tipo: 'imagen', nombre: 'Mobil' },
+ shell: { tipo: 'imagen', nombre: 'Shell' },
+ hidrosina: { tipo: 'imagen', nombre: 'Hidrosina' },
+ circlek: { tipo: 'imagen', nombre: 'Circle K' },
+ pemex: { tipo: 'imagen', nombre: 'Pemex' },
+ ado: { tipo: 'imagen', nombre: 'ADO' },
+ primeraplus: { tipo: 'imagen', nombre: 'Primera Plus' },
+ autozone: { tipo: 'imagen', nombre: 'AutoZone' },
+ paquetexpress: { tipo: 'imagen', nombre: 'Paquetexpress' },
+ farmaciasgdl: { tipo: 'imagen', nombre: 'Farmacias Guadalajara' },
+ timhortons: { tipo: 'imagen', nombre: 'Tim Hortons' },
+ mcdonalds: { tipo: 'imagen', nombre: 'McDonald’s' },
+ parrot: { tipo: 'imagen', nombre: 'Parrot' },
+ fullgas: { tipo: 'imagen', nombre: 'FullGas' },
+ lagas: { tipo: 'imagen', nombre: 'La Gas' },
+ lbbo: { tipo: 'imagen', nombre: 'Los Bisquets Obregón' },
+ elglobo: { tipo: 'imagen', nombre: 'El Globo' },
+ aleatica: { tipo: 'imagen', nombre: 'Aleatica' },
  csv: { tipo: 'generico', nombre: 'CSV', icono: 'archivo' },
 } as const satisfies Record<string, DefIntegracion>;
 

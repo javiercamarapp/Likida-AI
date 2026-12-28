@@ -55,7 +55,7 @@ const mandatoNoDisponible = (tr: Tr): string => tr('legal.page.elMandatoDeAutofa
  */
 async function sesionDeDueno(sp: { vista?: string; tenant?: string; rol?: string }, tenantId: string) {
   const s = await resolverTenantAtadoOLanza(RUTA, sp, tenantId);
-  if (!puedeVerRuta(s.rol, RUTA) || !puedeAdministrar(s.rol) || s.rol === 'superadmin') return null;
+  if (!puedeVerRuta(s.rol, RUTA) || !puedeAdministrar(s.rol) || (s.rolReal ?? s.rol) === 'superadmin') return null;
   return s;
 }
 
@@ -67,7 +67,7 @@ export default async function PaginaLegal({
   const { t: tr, idioma } = await getT('dinero');
   const { t } = await getT('resto');
   const sp = await searchParams;
-  const { tenantId, rol, userId } = await resolverTenantEfectivo(RUTA, sp);
+  const { tenantId, rol, rolReal, userId } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
 
   async function accionAceptarVigentes(_previo: ResultadoAccion, _fd: FormData): Promise<ResultadoAccion> {
@@ -143,7 +143,8 @@ export default async function PaginaLegal({
   }
   const pendientes = filas ? pendientesDeUsuario(filas, userId) : null;
   const mandato = filas ? mandatoDe(filas) : null;
-  const esDueno = puedeAdministrar(rol) && rol !== 'superadmin';
+  // Por el rol REAL: un superadmin que mira la cuenta como el dueño (`?rol=flota_admin`) no acepta ni otorga nada en su nombre.
+  const esDueno = puedeAdministrar(rol) && (rolReal ?? rol) !== 'superadmin';
   const conPerfil = (await perfilDeTenant(tenantId)) !== null;
 
   return (

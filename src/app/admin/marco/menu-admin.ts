@@ -83,7 +83,7 @@ export function menuAdminProto(contadores: Record<string, number | null | undefi
   return {
     inicio: flota ? flota.inicio : '/admin/flotas',
     grupos: [...(flota ? flota.grupos : []), ...grupos],
-    rail: flota ? flota.rail : propios,
+    rail: flota ? flota.rail : propios.filter((d) => d.href !== '/admin/flotas'), // el logo ya lleva a Flotas
     dock: flota ? flota.dock : propios,
     menuCuenta, preguntale: COPILOTO.href,
     buscables: [...buscablesBackOffice(), ...(flota ? flota.buscables : [])],

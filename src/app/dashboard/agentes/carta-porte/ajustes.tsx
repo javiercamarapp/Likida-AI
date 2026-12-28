@@ -10,6 +10,7 @@ import {
   BotonEnlace, CampoArchivo, CampoSelect, CampoTexto, CampoTextarea, Disclosure, EstadoVacio, Icono, LineaEstado, StatusChip, Tarjeta,
 } from '../piezas';
 import '../../carta-porte/documentos/documentos.css';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 // Lo que vive en los cajones de Carta Porte: subir a mano y los ajustes (por dónde entran los documentos, los formatos que ya lee y la
 // exportación de lo aprobado). Pura props.
@@ -74,7 +75,7 @@ export function Canales({ buzon, acciones, tr = trEs }: { buzon: BuzonVista | nu
         )}
       </Tarjeta>
       <Tarjeta titulo="WhatsApp" info="carta_porte_docs.whatsapp">
-        <p className="rv-doc__nota">{tr('cartaPorte.documentos.vista.quienDespachaEnTu')}</p>
+        <p className="rv-doc__nota"><ConLogo nombre="WhatsApp">{tr('cartaPorte.documentos.vista.quienDespachaEnTu')}</ConLogo></p>
       </Tarjeta>
     </section>
   );

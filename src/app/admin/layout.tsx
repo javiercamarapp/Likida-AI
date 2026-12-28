@@ -77,7 +77,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   );
   // Con una flota elegida, sus grupos (Inicio, Operación, Cuenta) van antes que los del back-office, con el perfil y el «Próximamente» de ESA flota.
   const [perfil, proximos] = flotaActual ? await Promise.all([perfilDeTenant(flotaActual), agentesProximamenteDeTenant(flotaActual)]) : [null, []];
-  const menu = menuAdminProto(contadores, flotaActual ? menuDashboardProto({ rol: 'superadmin', perfil, proximos }) : null);
+  // Se abren como los ve el cliente (`rol=flota_admin`), igual que con «Entrar».
+  const menu = menuAdminProto(contadores, flotaActual ? menuDashboardProto({ rol: 'flota_admin', perfil, proximos, sufijo: `?tenant=${flotaActual}&rol=flota_admin` }) : null);
   const buscables: Buscable[] = [
     ...menu.buscables,
     ...(flotas ?? []).map((f) => ({ href: `/admin/flotas/${f.id}`, nombre: f.nombre, tipo: 'Flota' as const, icono: 'truck' as const, busca: normalizar(f.nombre) })),

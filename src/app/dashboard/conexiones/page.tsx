@@ -41,6 +41,9 @@ import type { Metadata } from 'next';
 import { getT } from '@/lib/i18n/servidor';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
 import { leerONull } from '@/lib/observability/leer_o_null';
+import { marcaDe } from '@/app/ui-proto/logo-marca';
+import { leerLogoFlota } from '@/lib/likida/marca_flota';
+import { estadoPac } from '@/lib/likida/pac';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('resto');
   return { title: t('cfg.conexiones') };
@@ -257,8 +260,8 @@ export default async function PaginaConexiones({
 
   // F19: estado por fuente. Cada fuente se lee por su lado y nunca lanza: lo que no se pudo leer sale como «sin dato».
   const ahora = ahoraMs();
-  const [fuentes, silencio, registro] = await Promise.all([
-    leerFuentesDeFlota(tenantId, ahora), leerSilencioWebhook(ahora, tenantId), leerRegistroWebhook(tenantId, ahora),
+  const [fuentes, silencio, registro, logoFlota] = await Promise.all([
+    leerFuentesDeFlota(tenantId, ahora), leerSilencioWebhook(ahora, tenantId), leerRegistroWebhook(tenantId, ahora), leerLogoFlota(tenantId, ahora),
   ]);
   const { t: tFuentes } = await getT('fuentes');
 
@@ -314,6 +317,10 @@ export default async function PaginaConexiones({
       abierta={IDS_TARJETA.find((x) => x === sp.ver) ?? null} hrefDe={hrefDe}
       avisoSilencio={silencio?.hayAlerta ? tFuentes('conexiones.silencio', { horas: silencio.umbralHoras, viajes: silencio.viajesAbiertos ?? 0 }) : null}
       gps={seccionGps(false)}
+      marcas={{
+        tms: logoFlota, pac: estadoPac().proveedor,
+        gps: (guardadas ?? []).filter((c) => c.activo && marcaDe(c.nombre) !== null && ['wialon', 'samsara', 'geotab', 'navixy'].includes(c.conectorId)).map((c) => c.nombre),
+      }}
     />
   );
 }

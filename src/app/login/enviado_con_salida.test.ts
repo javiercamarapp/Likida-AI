@@ -25,7 +25,7 @@ describe('/login?enviado=1 conserva el formulario (B8)', () => {
     expect(rama![1]).not.toMatch(/<form[\s>]/);
     expect(PAGINA).toMatch(/action=\{\s*entrarConGoogle\s*\}/);
     // Reenviar: la acción propia del formulario sin código y el segundo botón (`accion`) cuando el código está a la vista.
-    expect(PAGINA).toMatch(/action=\{conCodigo \? entrarConCodigo : entrarConEmail\}/);
+    expect(PAGINA).toMatch(/action=\{conCodigo \? entrarConCodigo : conClave \? entrarConClave : entrarConEmail\}/);
     expect(PAGINA).toMatch(/accion=\{\s*entrarConEmail\s*\}/);
     // Y los dos `<form` están antes o después de la rama, nunca dentro de ella.
     const ini = PAGINA.indexOf(rama![0]);

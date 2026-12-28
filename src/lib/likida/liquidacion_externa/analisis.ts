@@ -8,18 +8,19 @@ import { MARCA_RETENIDA_OMITIDA } from './desglose_reglas';
 
 // ── El cuadre: cada bitácora está en UN solo grupo, así que los grupos suman el total ─────────────────────────────────────
 
-/** enviada: ya salió · cola: por salir · negativo / otro: detenida para revisión · fallida: no se pudo entregar · no_enviada: anterior al arranque o descartada. */
-export const GRUPOS = ['enviada', 'cola', 'negativo', 'otro', 'fallida', 'no_enviada'] as const;
+/** enviada: ya salió · cola: por salir · negativo / otro: detenida para revisión · fallida: no se pudo entregar · descartada: una persona decidió no enviarla · no_enviada: anterior al arranque (prueba piloto). */
+export const GRUPOS = ['enviada', 'cola', 'negativo', 'otro', 'fallida', 'descartada', 'no_enviada'] as const;
 export type GrupoCuadre = (typeof GRUPOS)[number];
 /** Cada grupo en palabras (para el chat; las pantallas usan su i18n). */
 export const MOTIVO_GRUPO: Record<GrupoCuadre, string> = {
   enviada: 'Enviada', cola: 'Por salir', negativo: 'Detenida: neto negativo', otro: 'Detenida: por revisar', fallida: 'No se pudo entregar',
-  no_enviada: 'No se envía (anterior al arranque o descartada)',
+  descartada: 'Descartada', no_enviada: 'Prueba piloto (anterior al arranque, no se envía)',
 };
 
 export function grupoDe(f: { estado: string; enviadaEn: string | null; retenidaMotivo: string | null; decisionFinal: string | null; entregas: readonly string[]; neto: number }): GrupoCuadre {
   if (f.enviadaEn !== null || f.estado === 'enviada' || f.estado === 'acusada') return 'enviada';
-  if (f.decisionFinal === 'descartar' || f.retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) return 'no_enviada';
+  if (f.decisionFinal === 'descartar') return 'descartada';
+  if (f.retenidaMotivo?.startsWith(MARCA_RETENIDA_OMITIDA)) return 'no_enviada';
   if (f.retenidaMotivo) return f.neto < 0 ? 'negativo' : 'otro';
   if (f.estado === 'en_cola' || f.entregas.some((e) => e === 'pendiente' || e === 'enviando')) return 'cola';
   return f.estado === 'fallida' || f.entregas.some((e) => e === 'fallida' || e === 'rebotada') ? 'fallida' : 'no_enviada';

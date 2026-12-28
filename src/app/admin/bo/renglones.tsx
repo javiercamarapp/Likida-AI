@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Insignia, Tabla, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 /** Un servicio de Salud o de Conexiones: lo que se mide, su estado en palabras, qué significa y, aparte y plegado, cómo se arregla (ahí sí van
  *  los nombres que usa quien configura). Cada renglón está MEDIDO o dice que no lo está (`neutral`). */
@@ -46,7 +47,7 @@ export function TablaServicios({ renglones, etiqueta, columnas, comoArreglar, si
         clave: r.titulo,
         celdas: [
           <details key="s" className="bo-servicio" open={(abrirPrimero && i === 0) || undefined}>
-            <summary>{r.titulo}</summary>
+            <summary><ConLogo nombre={r.titulo} /></summary>
             <span className="muted sm">{r.detalle}</span>
             {r.arreglo ? <span className="muted sm"><b>{comoArreglar}:</b> {r.arreglo}</span> : null}
           </details>,

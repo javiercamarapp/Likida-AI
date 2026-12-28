@@ -139,13 +139,13 @@ export function BotonEnlace({ href, variante = 's', tam, icono, children, clase,
  * Estado vacío honesto (`.vacio-box`): qué falta y, si aplica, cómo resolverlo. El render sale del ícono (`renderDeIcono`); un error de
  * lectura (`alert`) y lo ya resuelto (`checkc`) llevan placa: no se adorna un problema. `render={null}` lo quita donde no cabe.
  */
-export function Vacio({ titulo, sub, icono = 'box', render, children }: {
-  titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; render?: NombreRender | null; children?: ReactNode;
+export function Vacio({ titulo, sub, icono = 'box', logo, render, children }: {
+  titulo: ReactNode; sub?: ReactNode; icono?: NombreIcono; logo?: ReactNode; render?: NombreRender | null; children?: ReactNode;
 }) {
   const imagen = render === undefined ? renderDeIcono(icono) : render;
   return (
     <div className="vacio-box">
-      {imagen ? <Ilustracion nombre={imagen} lado={96} /> : <PlacaIcono icono={icono} tam="l" />}
+      {logo ?? (imagen ? <Ilustracion nombre={imagen} lado={96} /> : <PlacaIcono icono={icono} tam="l" />)}
       <b>{titulo}</b>
       {sub ? <span>{sub}</span> : null}
       {children}
@@ -169,12 +169,13 @@ export function Lista({ children, etiqueta }: { children: ReactNode; etiqueta?: 
 }
 
 /** Una fila de lista (`.li`): ícono en cuadro, título, línea secundaria y lo que va al final (insignia o chevrón). Con `href` es enlace. */
-export function FilaLista({ href, icono, titulo, sub, fin, chevron = false }: {
-  href?: string | null; icono?: NombreIcono; titulo: ReactNode; sub?: ReactNode; fin?: ReactNode; chevron?: boolean;
+export function FilaLista({ href, icono, logo, titulo, sub, fin, chevron = false }: {
+  /** `logo` = la placa de una marca (`LogoMarca tam="m"`); gana al ícono. */
+  href?: string | null; icono?: NombreIcono; logo?: ReactNode; titulo: ReactNode; sub?: ReactNode; fin?: ReactNode; chevron?: boolean;
 }) {
   const cuerpo = (
     <>
-      {icono ? <span className="ico"><Icono nombre={icono} /></span> : null}
+      {logo ?? (icono ? <span className="ico"><Icono nombre={icono} /></span> : null)}
       <div className="sp">
         <div className="li-t">{titulo}</div>
         {sub ? <div className="li-s">{sub}</div> : null}

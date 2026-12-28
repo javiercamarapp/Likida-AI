@@ -19,6 +19,7 @@ import { ESQUEMAS_CONTRATISTA, estadoCfdiHonorarios, hallazgosContratista, lista
 import { MESES_CAJA_REQUERIDOS, puedeAbrirPuestoFijo, UMBRAL_NETO_MENSUAL_MXN } from '@/lib/backoffice/caja-minima';
 import { accionCrearContratista, accionDesactivarContratista } from './acciones';
 import '../../bo/bo.css';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,7 +116,7 @@ export default async function ContratistasPage() {
             etiqueta={t('proveedores.titulo')}
             columnas={[{ titulo: t('proveedores.col_nombre') }, { titulo: t('proveedores.col_categoria') }, { titulo: t('proveedores.col_cadencia') }, { titulo: t('proveedores.col_rfc') }]}
             vacio={{ titulo: t('proveedores.vacio_titulo'), sub: t('proveedores.vacio_texto'), icono: 'users' }}
-            filas={proveedores.dato.map((p) => ({ clave: p.id, celdas: [<b key="n">{p.nombre}</b>, rotuloCategoria(p.categoria, t), rotuloCadencia(p.cadencia, t), p.rfc ?? t('proveedores.sin_rfc')] }))}
+            filas={proveedores.dato.map((p) => ({ clave: p.id, celdas: [<b key="n"><ConLogo nombre={p.nombre} /></b>, rotuloCategoria(p.categoria, t), rotuloCadencia(p.cadencia, t), p.rfc ?? t('proveedores.sin_rfc')] }))}
           />
         ) : <Vacio titulo={proveedores.estado === 'error' ? tb('comun.no_se_pudo_leer') : t('bo.no_disponible')} icono={proveedores.estado === 'error' ? 'alert' : 'users'} />}
         {sinGasto.length > 0 ? (

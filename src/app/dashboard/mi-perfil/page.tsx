@@ -5,6 +5,7 @@ import {
   estadoMfa, MSG_MFA_SUPERADMIN, MSG_PRIMER_FACTOR_SUPERADMIN, type VeredictoMfaSuperadmin,
 } from '@/lib/auth/mfa';
 import { requireSessionTenant } from '@/lib/auth/guard';
+import { CLAVE_MIN, guardarClave, validarClave } from '@/lib/auth/contrasena';
 import { MSG_FACTOR_RECIENTE } from '@/lib/auth/stepup';
 import { registrarFactorAprobado, altaFactorAutorizada, consumirAltaFactor } from '@/lib/auth/superadmin_factor';
 import { rateLimit } from '@/lib/ratelimit';
@@ -346,7 +347,20 @@ export default async function MiPerfilFlota({
     redirect(volverAMiPerfil(sufijo, 'ok=mfa_fuera'));
   }
 
+  /** La contraseña es de la persona de ESTA sesión: no recibe ningún id. Las reglas (sesión reciente, segundo factor) viven en `contrasena.ts`. */
+  async function guardarContrasena(formData: FormData) {
+    'use server';
+    const { userId } = await requireSessionTenant('/dashboard/mi-perfil');
+    const clave = String(formData.get('clave') ?? '');
+    const invalida = validarClave(clave, String(formData.get('repetida') ?? ''));
+    if (invalida) redirect(volverAMiPerfil(sufijo, `error=${invalida}#contrasena`));
+    if (!(await rateLimit(`clave:guardar:${userId}`, 5, 5 * 60_000))) redirect(volverAMiPerfil(sufijo, 'error=clave_limite#contrasena'));
+    const fallo = await guardarClave(await supabaseServer(), clave, ahoraMs());
+    redirect(volverAMiPerfil(sufijo, fallo ? `error=${fallo}#contrasena` : 'ok=clave#contrasena'));
+  }
+
   const OK: Record<string, string> = {
+    clave: t('cta.pf.clave_ok'),
     avatar: 'Foto de perfil actualizada.',
     nombre: 'Nombre guardado.',
     mfa: t('cfg.segundo_factor_verificado_tu_sesion_queda'),
@@ -354,6 +368,9 @@ export default async function MiPerfilFlota({
     mcp: t('cfg.listo_tus_clientes_mcp_dejaron_de'),
   };
   const ERROR: Record<string, string> = {
+    clave: t('cta.pf.clave_e'), clave_corta: t('cta.pf.clave_e_corta', { n: CLAVE_MIN }), clave_larga: t('cta.pf.clave_e_larga'),
+    clave_distinta: t('cta.pf.clave_e_distinta'), clave_debil: t('cta.pf.clave_e_debil'), clave_igual: t('cta.pf.clave_e_igual'),
+    clave_sesion: t('cta.pf.clave_e_sesion'), clave_factor: t('cta.pf.clave_e_factor'), clave_limite: t('cta.pf.clave_e_limite'),
     avatar: t('cfg.no_se_pudo_subir_la_foto'),
     nombre: t('cfg.el_nombre_no_puede_quedar_vacio'),
     nombre_guardar: t('cfg.no_se_pudo_guardar_el_nombre'),
@@ -407,6 +424,25 @@ export default async function MiPerfilFlota({
               <div className="row">
                 <Boton type="submit" variante="p">{t('cta.pf.guardar')}</Boton>
                 <span className="muted sm">{t('cta.pf.rol', { rol: s.rol in ROL_LABEL ? tr(`rol.${s.rol as RolAppUser}`) : s.rol })}</span>
+              </div>
+            </form>
+          </Tarjeta>
+          <Tarjeta id="contrasena" titulo={t('cta.pf.clave')}>
+            <p className="muted">{t('cta.pf.clave_desc')}</p>
+            <form action={guardarContrasena} className="cta-arriba">
+              <div className="frow">
+                <div className="fld">
+                  <label htmlFor="perfil-clave">{t('cta.pf.clave_nueva')}</label>
+                  <input className="inp" id="perfil-clave" name="clave" type="password" required minLength={CLAVE_MIN} autoComplete="new-password" aria-describedby="perfil-clave-regla" />
+                </div>
+                <div className="fld">
+                  <label htmlFor="perfil-clave-2">{t('cta.pf.clave_repite')}</label>
+                  <input className="inp" id="perfil-clave-2" name="repetida" type="password" required minLength={CLAVE_MIN} autoComplete="new-password" />
+                </div>
+              </div>
+              <div className="row">
+                <Boton type="submit">{t('cta.pf.clave_guardar')}</Boton>
+                <span className="muted sm" id="perfil-clave-regla">{t('cta.pf.clave_regla', { n: CLAVE_MIN })}</span>
               </div>
             </form>
           </Tarjeta>

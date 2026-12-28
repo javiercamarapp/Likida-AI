@@ -126,9 +126,23 @@ async function dentroDelLimiteCodigo(email: string): Promise<boolean> {
   return porIp && global && !agotado;
 }
 
+/**
+ * Intentos de CONTRASEÑA (28-dic-2026): los mismos techos estrechos que el código y por la misma razón, con contadores propios. Pasados, queda
+ * el enlace del correo, que no los usa: lo que otra persona teclee no deja a nadie fuera.
+ */
+async function dentroDelLimiteClave(email: string): Promise<boolean> {
+  const ip = await ipDelCliente();
+  const porIp = await rateLimit(`login:clave-cuenta-ip:${email}:${ip}`, 5, 5 * 60_000, { fallaCerrado: true });
+  const global = await rateLimit(`login:clave-cuenta:${email}`, 15, 5 * 60_000, { fallaCerrado: true });
+  const agotado = await limiteAgotado(llaveFallosClave(email), TOPE_FALLOS_CODIGO_DIA, DIA_MS);
+  if (!(porIp && global) || agotado) void registrarLoginFallido({ motivo: 'limite_clave', email });
+  return porIp && global && !agotado;
+}
+
 const TOPE_FALLOS_CODIGO_DIA = 20;
 const DIA_MS = 24 * 60 * 60_000;
 const llaveFallosCodigo = (email: string) => `login:codigo-fallos-dia:${email}`;
+const llaveFallosClave = (email: string) => `login:clave-fallos-dia:${email}`;
 
 // El anti-oráculo de la auditoría 10 vivía aquí y enumeraba el caso "la cuenta
 // no existe"; AUDITORÍA 18 (M24) invirtió la regla en `respuesta_otp.ts`: solo
@@ -137,7 +151,7 @@ const llaveFallosCodigo = (email: string) => `login:codigo-fallos-dia:${email}`;
 export default async function Login({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; enviado?: string; reenviado?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; enviado?: string; reenviado?: string; error?: string; metodo?: string }>;
 }) {
   const sp = await searchParams;
   const next = destinoDeLogin(sp?.next) ?? '/dashboard';
@@ -256,6 +270,31 @@ export default async function Login({
     redirect(dest);
   }
 
+  /**
+   * Entrar con la contraseña que la persona creó en Mi perfil (opcional; el enlace sigue siendo lo normal). Correo sin cuenta, cuenta sin
+   * contraseña, contraseña mala y límite salen como el MISMO error y tardan lo mismo. El segundo factor lo exige el panel, como con el enlace.
+   */
+  async function entrarConClave(formData: FormData) {
+    'use server';
+    const dest = destinoDeLogin(String(formData.get('next') ?? '/dashboard')) ?? '/dashboard';
+    const volver = (): never => redirect(`/login?next=${encodeURIComponent(dest)}&metodo=contrasena&error=clave`);
+    const email = String(formData.get('email') ?? '').trim().toLowerCase();
+    const clave = String(formData.get('clave') ?? '');
+    if (!email || !clave || clave.length > 200) volver();
+    if (!(await dentroDelLimite('login:clave'))) volver();
+    const reto = await verificarTurnstile({ token: String(formData.get('cf-turnstile-response') ?? ''), superficie: 'login' });
+    if (!reto.ok || !(await dentroDelLimiteClave(email))) volver();
+    const sb = await supabaseServer();
+    const { error } = await conPisoDeTiempo(() => sb.auth.signInWithPassword({ email, password: clave }));
+    if (error) {
+      void registrarLoginFallido({ motivo: 'clave_invalida', email });
+      await rateLimit(llaveFallosClave(email), TOPE_FALLOS_CODIGO_DIA, DIA_MS, { fallaCerrado: true });
+      volver();
+    }
+    await recordarNavegador(email);
+    redirect(dest);
+  }
+
   // TEMA: esta pantalla es SIEMPRE clara (`color-scheme: light` en `login.css`); el script de
   // `layout.tsx` solo aplica el tema guardado bajo /dashboard. La presentación vive en `vista-login.tsx`; aquí
   // solo queda la lógica de arriba, que no se tocó.
@@ -269,6 +308,8 @@ export default async function Login({
       entrarConGoogle,
       entrarConEmail,
       entrarConCodigo,
+      entrarConClave,
+      conClave: sp?.metodo === 'contrasena',
       tr,
     },
   );

@@ -13,6 +13,7 @@ import { PestanasBo } from '../bo/piezas-bo';
 import { TablaServicios, type RenglonSistema } from '../bo/renglones';
 import '../bo/bo.css';
 import { getT } from '@/lib/i18n/servidor';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,7 +101,7 @@ export default async function IntegracionesPage() {
             <Tabla
               etiqueta={t('integraciones.modelos_que_ya_corrieron')}
               columnas={[{ titulo: t('integraciones.modelo') }, { titulo: t('integraciones.llamadas'), num: true }, { titulo: t('integraciones.costo'), num: true }]}
-              filas={modelos.map((m) => ({ clave: m.modelo, celdas: [m.modelo, numero(m.n, idioma), usd(m.costoUsd)] }))}
+              filas={modelos.map((m) => ({ clave: m.modelo, celdas: [<ConLogo key="m" nombre={m.modelo} />, numero(m.n, idioma), usd(m.costoUsd)] }))}
             />
           </Tarjeta>
         </Rejilla>

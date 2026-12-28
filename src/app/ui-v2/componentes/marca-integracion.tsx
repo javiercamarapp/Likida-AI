@@ -5,18 +5,18 @@ import { cx } from './clases';
 // ═══════════════════════════════════════════════════════════════════════════
 // MARCAS DE INTEGRACIÓN (R8, estilo Rovaq `BrandMark`): logo de 16 px de la empresa o software de donde vienen los datos, a color de
 // marca. Pieza PURA (sin estado ni 'use client'): sirve en servidor y en cliente. Los trazados viven en `marca-integracion.data.ts`
-// (simple-icons, CC0); aquí no hay colores de marca. Un logo sin trazado verificable usa un icono genérico de lucide, nunca uno inventado.
+// (simple-icons, CC0) y los originales a color en `public/images/marcas`; aquí no hay colores de marca. Un logo sin trazado verificable usa un icono genérico de lucide, nunca uno inventado.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Id de marca del contrato compartido. `generico` = icono genérico (sin marca). Los ids son los del `.data.ts` más `generico`. */
-export type MarcaId = 'hubspot' | 'zendesk' | 'whatsapp' | 'microsoft' | 'outlook' | 'excel' | 'csv' | 'sap' | 'google' | 'gmail' | 'resend' | 'supabase' | 'sentry' | 'vercel' | 'meta' | 'generico';
+export type MarcaId = IdIntegracion | 'generico';
 /** Ids con marca (o icono genérico propio) en el `.data.ts`; `generico` no está ahí a propósito. */
 export const IDS_INTEGRACION = Object.keys(INTEGRACIONES) as IdIntegracion[];
 /** ¿Hay marca (o icono genérico propio) para este id? */
 export const esIntegracionConocida = (id: string): id is IdIntegracion => Object.prototype.hasOwnProperty.call(INTEGRACIONES, id);
 
 /**
- * Logo de una integración: HubSpot, Zendesk, WhatsApp, Microsoft, Outlook, Excel, CSV, SAP, Google, Gmail, Resend, Sentry, Vercel o Meta (`MarcaId`).
+ * Logo oficial de una integración o de un comercio (`MarcaId`): trazado de la marca o su original a color.
  *
  * - `id`: clave del logo. `'generico'` (o cualquier id sin marca) pinta el icono genérico `Plug`; nunca inventa una marca.
  * - `tam`: lado en px (16 por omisión; viewBox 24).
@@ -34,6 +34,12 @@ export function MarcaIntegracion({ id, tam = 16, className }: { id: MarcaId; tam
       >
         <path fill={def.color} d={def.path} />
       </svg>
+    );
+  }
+  if (def?.tipo === 'imagen') {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- webp local de 128 px y ~2 KB: el optimizador no aporta nada
+      <img src={`/images/marcas/${id}.webp`} width={tam} height={tam} alt="" aria-hidden="true" loading="lazy" decoding="async" className={cx('rv-marcaint', 'rv-marcaint--img', className)} data-marca={id} />
     );
   }
   const Generico = def?.icono === 'archivo' ? FileSpreadsheet : Plug;

@@ -3,6 +3,7 @@
 import { useId, useState } from 'react';
 import MarcaLikida from './marca';
 import { Icono } from '@/app/ui-proto/iconos';
+import { Ilustracion, type NombreRender } from '@/app/ui-proto/visual/ilustracion';
 import { rotuloTool, type PasoTraza } from './respuestas';
 import { useT } from '@/lib/i18n/proveedor';
 import { resto as restoEs } from '@/lib/i18n/es/resto';
@@ -34,7 +35,7 @@ function ListaPasos({ pasos }: { pasos: PasoTraza[] }) {
 }
 
 /** El «pensando» en vivo: la marca que respira, la fase con tiempo y la lista colapsable de pasos REALES del agente (llegan por streaming). */
-export function TrazaViva({ fase, pasos }: { fase: string; pasos: PasoTraza[] }) {
+export function TrazaViva({ fase, pasos, render }: { fase: string; pasos: PasoTraza[]; /** La ilustración de lo que se preguntó. */ render?: NombreRender }) {
   const [abierta, setAbierta] = useState(true);
   const id = useId();
   // Sin role="status": vive DENTRO del role="log" aria-live del hilo, que ya lo anuncia (un status anidado anunciaba dos veces).
@@ -55,6 +56,7 @@ export function TrazaViva({ fase, pasos }: { fase: string; pasos: PasoTraza[] })
           </>
         )}
       </div>
+      {render && <span className="rv-traza__r"><Ilustracion nombre={render} lado={84} /></span>}
     </div>
   );
 }

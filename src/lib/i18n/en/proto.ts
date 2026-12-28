@@ -3,6 +3,8 @@ import type { proto as es } from '../es/proto';
 export const proto: Record<keyof typeof es, string> = {
   'm.saltar': 'Skip to content',
   'm.inicio': 'Likida, go to home',
+  'm.inicio_corto': 'Home',
+  'm.preguntale_likida': 'Ask Likida',
   'm.cuenta_vista': 'Account you are viewing',
   'm.buscar_aria': 'Search (Ctrl K)',
   'm.buscar_ph': 'Search a screen, trip or driver',
@@ -44,8 +46,6 @@ export const proto: Record<keyof typeof es, string> = {
   'm.sub_agentes': 'Your fleet’s agents',
   'ini.equipo': 'team',
   'ini.ver_vivo': 'See live trips',
-  'ini.superadmin': 'Superadmin',
-  'ini.superadmin_ayuda': 'You are viewing this fleet as superadmin',
   'ini.no_se_leyo': 'Could not be read',
   'ini.sin_dato': 'No data',
   'ini.k.ruta': 'Trips on the road',

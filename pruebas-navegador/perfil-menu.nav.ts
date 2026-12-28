@@ -32,7 +32,7 @@ const escaparRegex = (t: string) => t.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 const ROLES = [
   {
     nombre: 'dueño', correo: CORREOS.perfilDueno, ip: '10.77.0.1',
-    menu: ['/dashboard', '/dashboard/agentes', '/dashboard/agentes/liquidacion', '/dashboard/agentes/peajes', '/dashboard/agentes/carta-porte', '/dashboard/viajes',
+    menu: ['/dashboard', '/dashboard/agentes', '/dashboard/agentes/liquidacion', '/dashboard/agentes/peajes', '/dashboard/agentes/carta-porte', '/dashboard/agentes/vigia', '/dashboard/agentes/conductores', '/dashboard/viajes',
       '/dashboard/viajes-en-vivo', '/dashboard/conexiones', '/dashboard/usuarios', '/dashboard/chat', '/dashboard/mi-perfil', '/dashboard/soporte'],
     secciones: ['/dashboard/despacho', '/dashboard/operadores', '/dashboard/unidades', '/dashboard/notificaciones'],
     retiradas: { '/dashboard/carta-porte': '/dashboard/agentes/carta-porte', '/dashboard/mapa': '/dashboard/viajes-en-vivo' },
@@ -40,7 +40,7 @@ const ROLES = [
   },
   {
     nombre: 'encargado', correo: CORREOS.perfilEncargado, ip: '10.77.0.2',
-    menu: ['/dashboard', '/dashboard/agentes', '/dashboard/operadores', '/dashboard/agentes/carta-porte', '/dashboard/viajes', '/dashboard/viajes-en-vivo', '/dashboard/mi-perfil', '/dashboard/soporte'],
+    menu: ['/dashboard', '/dashboard/agentes', '/dashboard/operadores', '/dashboard/agentes/carta-porte', '/dashboard/agentes/vigia', '/dashboard/agentes/conductores', '/dashboard/viajes', '/dashboard/viajes-en-vivo', '/dashboard/mi-perfil', '/dashboard/soporte'],
     secciones: ['/dashboard/despacho', '/dashboard/unidades', '/dashboard/notificaciones'],
     retiradas: { '/dashboard/carta-porte': '/dashboard/agentes/carta-porte' },
     negadas: ['/dashboard/agentes/liquidacion', '/dashboard/agentes/peajes', '/dashboard/conexiones', '/dashboard/usuarios', '/dashboard/chat'],

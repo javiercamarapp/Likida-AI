@@ -8,6 +8,7 @@ import type { EstadoVinculo } from '@/lib/likida/facturacion/vinculo_portal';
 import { ControlesRelogin, type AccionRelogin, type EstadoRelogin } from './relogin-controles';
 import { VincularAsistida } from './vincular-asistida';
 import { type TAgentes, type TrAgentes, TR_ES } from '@/app/dashboard/agentes/i18n-agentes';
+import { ConLogo } from '@/app/ui-proto/logo-marca';
 
 // ════════════════════════════════════════════════════════════════════════════
 // EL ESTADO DEL VÍNCULO, POR PORTAL — la pantalla que faltaba.
@@ -74,7 +75,7 @@ export function SeccionPortales({ filas, vinculos, autorizarRelogin, revocarRelo
       id: 'portal', titulo: tx('facturas.portales.colPortal'), principal: true,
       celda: (f) => (
         <span className="ag-dos">
-          <strong>{f.nombre}</strong>
+          <strong><ConLogo nombre={f.nombre} /></strong>
           {f.motivo && f.estado !== 'vinculado' && <span className="ag-sub">{f.motivo}</span>}
         </span>
       ),

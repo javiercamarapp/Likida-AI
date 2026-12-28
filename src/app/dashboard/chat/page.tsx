@@ -39,7 +39,7 @@ export default async function PaginaChat({
   searchParams: Promise<{ vista?: string; tenant?: string; rol?: string }>;
 }) {
   const sp = await searchParams;
-  const { tenantId, rol, tenantNombre, tenantExiste } = await resolverTenantEfectivo('/dashboard/chat', sp);
+  const { tenantId, rol, tenantExiste } = await resolverTenantEfectivo('/dashboard/chat', sp);
 
   if (!puedeVerArea(rol, 'dinero')) redirect('/dashboard');
 
@@ -69,9 +69,6 @@ export default async function PaginaChat({
         kpis={kpis}
         acred={acred}
         temas={temas}
-        cabecera={tenantNombre ? (
-          <span className="rv-chat__cinta">{t('cta.pr.viendo')} · {tenantNombre}</span>
-        ) : undefined}
       />
     </div>
   );

@@ -16,7 +16,7 @@ import { destinoActivo, filtrarBuscables, nombreCorto, type Buscable, type Campa
 // EL MARCO DEL PANEL, idéntico al prototipo «01 · Base» (`prototipo/core/shell.js` con `nav:'rail top'`):
 //   · barra superior: logo LIKIDA · píldora de grupos con su menú desplegable · etiqueta de la cuenta · buscador Ctrl K · Pregúntale ·
 //     campana con su número real · avatar y nombre con el menú de cuenta;
-//   · riel flotante oscuro a la izquierda: símbolo, buscar, Pregúntale | accesos rápidos del rol;
+//   · riel flotante oscuro a la izquierda: símbolo (el inicio) | Pregúntale | los agentes, cada uno con su ícono;
 //   · bajo 860 px: encabezado con el título de la pantalla, botones redondos y el dock inferior (con «Más» → cajón con todo el menú).
 // Accesibilidad: un solo `nav` principal visible a la vez (la píldora en escritorio, el dock en móvil), `aria-current` en el activo,
 // enlace «Saltar al contenido», teclado (Tab, flechas en el buscador, Esc cierra menús y capas). No decide QUÉ ve cada rol: recibe los
@@ -79,6 +79,9 @@ export default function MarcoProto(p: PropsMarco) {
   const vista = useSearchParams()?.get('vista') ?? null;
   const activo = destinoActivo(pathname, todos, vista);
   const actual = todos.find((d) => d.href === activo) ?? null;
+  // El riel se enciende por su cuenta: la ficha de un agente enciende «Agentes» en la barra de arriba y su propio ícono aquí.
+  const activoRail = destinoActivo(pathname, p.rail, vista);
+  const enCasa = activo === p.inicio && activoRail === null;
 
 
   useEffect(() => {
@@ -161,17 +164,18 @@ export default function MarcoProto(p: PropsMarco) {
       </div>
 
       <aside className="sk-rail" aria-label={t('m.rapidos')}>
-        <Link href={p.inicio} data-tip="Likida" aria-label={t('m.inicio')}>
+        {/* El logo ES el inicio (no hay casita aparte) y la búsqueda vive en la barra de arriba: aquí solo dos zonas, Pregúntale y los agentes. */}
+        <Link href={p.inicio} data-tip={t('m.inicio_corto')} aria-label={t('m.inicio')} className={enCasa ? 'on' : undefined} aria-current={enCasa ? 'page' : undefined}>
           {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca */}
-          <img src="/brand/likida-simbolo-negativo.svg" alt="" />
+          <img src={`/brand/likida-simbolo-${enCasa ? 'positivo' : 'negativo'}.svg`} alt="" />
         </Link>
-        <i />
-        <button type="button" data-tip={t('m.buscar')} aria-label={t('m.buscar')} onClick={abrirPaleta}><Icono nombre="search" /></button>
-        {p.preguntale ? <Link href={p.preguntale} data-tip={t('m.preguntale')} aria-label={t('m.preguntale')} className={activo === p.preguntale ? 'on' : undefined}><Icono nombre="chat" /></Link> : null}
+        {p.preguntale ? <><i /><Link href={p.preguntale} data-tip={t('m.preguntale_likida')} aria-label={t('m.preguntale_likida')} className={activo === p.preguntale ? 'on' : undefined} aria-current={activo === p.preguntale ? 'page' : undefined}><Icono nombre="chat" /></Link></> : null}
         {p.rail.length ? <i /> : null}
-        {p.rail.map((d) => (
-          <Link key={d.href} href={d.href} data-tip={nom(d.nombre)} aria-label={nom(d.nombre)} className={activo === d.href ? 'on' : undefined}
-            aria-current={activo === d.href ? 'page' : undefined}><Icono nombre={d.icono} /></Link>
+        {p.rail.map((d) => d.proximamente ? (
+          <span key={d.href} className="prox" role="img" data-tip={`${nom(d.nombre)} · ${t('m.prox')}`} aria-label={`${nom(d.nombre)} · ${t('m.prox')}`}><Icono nombre={d.icono} /></span>
+        ) : (
+          <Link key={d.href} href={d.href} data-tip={nom(d.nombre)} aria-label={nom(d.nombre)} className={activoRail === d.href ? 'on' : undefined}
+            aria-current={activoRail === d.href ? 'page' : undefined}><Icono nombre={d.icono} /></Link>
         ))}
       </aside>
 

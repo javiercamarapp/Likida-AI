@@ -4,9 +4,9 @@ import { useEffect } from 'react';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { FileSpreadsheet } from 'lucide-react';
+import { MarcaIntegracion } from '@/app/ui-v2/componentes/marca-integracion';
 import { validarArchivoElegido } from '@/lib/http/subidas_formulario';
-import { Boton, CampoArchivo, CampoFecha, CampoTexto, Icono } from '../piezas';
+import { Boton, CampoArchivo, CampoFecha, CampoTexto } from '../piezas';
 import { ZonaSoltar } from '../zona-soltar';
 import './peajes.css';
 import { useT } from '@/lib/i18n/proveedor';
@@ -77,7 +77,7 @@ function BotonImportar() {
   const { t: tx } = useT('agentes', agentesEs);
   const { pending } = useFormStatus();
   return (
-    <Boton type="submit" variante="primary" loading={pending} icono={<Icono icono={FileSpreadsheet} tam={14} />}>
+    <Boton type="submit" variante="primary" loading={pending} icono={<MarcaIntegracion id="excel" tam={16} />}>
       {pending ? 'Cruzando…' : tx('rest.importar_y_cruzar')}
     </Boton>
   );

@@ -2,6 +2,8 @@
 export const proto = {
   'm.saltar': 'Saltar al contenido',
   'm.inicio': 'Likida, ir al inicio',
+  'm.inicio_corto': 'Inicio',
+  'm.preguntale_likida': 'Pregúntale a Likida',
   'm.cuenta_vista': 'Cuenta que estás viendo',
   'm.buscar_aria': 'Buscar (Ctrl K)',
   'm.buscar_ph': 'Buscar pantalla, viaje u operador',
@@ -43,8 +45,6 @@ export const proto = {
   'm.sub_agentes': 'Los agentes de tu flota',
   'ini.equipo': 'equipo',
   'ini.ver_vivo': 'Ver viajes en vivo',
-  'ini.superadmin': 'Superadmin',
-  'ini.superadmin_ayuda': 'Estás viendo esta flota como superadmin',
   'ini.no_se_leyo': 'No se pudo leer',
   'ini.sin_dato': 'Sin dato',
   'ini.k.ruta': 'Viajes en ruta',

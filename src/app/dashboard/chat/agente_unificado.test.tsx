@@ -29,9 +29,9 @@ const superadmin = renderToStaticMarkup(<AgenteConversacion modo="superadmin" />
 
 describe('UN solo <h1> por página: el panel lateral del Copiloto no compite con el título de la pantalla', () => {
   const panel = renderToStaticMarkup(<AgenteConversacion modo="superadmin" variante="panel" marca="simbolo" />);
-  it('la variante panel pinta el título como <h2>', () => {
+  it('la variante panel no pinta título: lo nombra la cabecera del panel lateral', () => {
     expect(panel).not.toContain('<h1');
-    expect(panel).toMatch(/<h2>[^<]+<\/h2>/);
+    expect(panel).toMatch(/<div class="rv-chat__fila"><span/);
   });
   it('la variante página (el chat de /dashboard y la página del Copiloto) conserva su <h1>', () => {
     expect((superadmin.match(/<h1/g) ?? []).length).toBe(1);
@@ -86,14 +86,14 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     expect(cliente).toContain('te dice cuando no tiene el dato');
   });
 
-  it('D10 (auditoría 11-nov): «Decide hoy» va DESPUÉS del recuadro y plegado: nada entre los temas y el recuadro', () => {
+  it('D10 (auditoría 11-nov): «Decide hoy» va al final y plegado: nada entre el recuadro y los temas', () => {
     const iDock = superadmin.indexOf('rv-chat__dock');
     const iTemas = superadmin.indexOf('rv-chat__temas');
     const iBriefing = superadmin.indexOf('rv-chat__briefing');
     expect(iDock).toBeGreaterThan(-1);
     expect(iTemas).toBeGreaterThan(-1);
-    expect(iDock).toBeGreaterThan(iTemas);
-    expect(iBriefing).toBeGreaterThan(iDock);
+    expect(iTemas).toBeGreaterThan(iDock);
+    expect(iBriefing).toBeGreaterThan(iTemas);
     expect(superadmin).toMatch(/<details[^>]*rv-chat__briefing/);
     expect(superadmin).not.toMatch(/<details[^>]*rv-chat__briefing[^>]* open/);
   });
@@ -102,8 +102,8 @@ describe('el cliente y el superadmin comparten estructura y clases', () => {
     const panel = renderToStaticMarkup(<AgenteConversacion modo="superadmin" variante="panel" marca="simbolo" />);
     expect(panel).toContain('data-variante="panel"');
     // El briefing «Decide hoy» es solo de la página: el panel, cerrado, no pide nada a la red.
-    // El panel conserva TODAS las clases de la pantalla; solo suma la hoja del historial (el Drawer del motor de overlays).
-    for (const c of [...clases(superadmin)].filter((x) => !x.startsWith('rv-chat__hist') && !x.startsWith('rv-chat__briefing') && !x.startsWith('rv-tip') && !x.startsWith('rv-pop') && x !== 'rv-chat__nota')) expect(clases(panel).has(c), c).toBe(true);
+    // El título grande es solo de la página (el panel lo lleva en su propia cabecera). El panel conserva TODAS las clases de la pantalla; solo suma la hoja del historial (el Drawer del motor de overlays).
+    for (const c of [...clases(superadmin)].filter((x) => !x.startsWith('rv-chat__hist') && !x.startsWith('rv-chat__briefing') && !x.startsWith('rv-tip') && !x.startsWith('rv-pop') && x !== 'rv-chat__nota' && x !== 'rv-chat__h1')) expect(clases(panel).has(c), c).toBe(true);
   });
 
   it('los perfiles son datos puros: ninguna función en textos ni temas (props serializables)', () => {

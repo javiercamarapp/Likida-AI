@@ -45,7 +45,7 @@ it('si la cookie no se puede firmar se dice con ?error=firma y no se anota una e
   expect(d.anotar).not.toHaveBeenCalled();
 });
 it('un `next` fuera del panel se sustituye por /dashboard', async () => {
-  await expect(entrarComoFlota(fd({ flota: 't-1', next: 'https://evil.com' }))).rejects.toThrow(/^REDIRECT:\/dashboard\?tenant=t-1$/);
+  await expect(entrarComoFlota(fd({ flota: 't-1', next: 'https://evil.com' }))).rejects.toThrow(/^REDIRECT:\/dashboard\?tenant=t-1&rol=flota_admin$/);
 });
 it('las dos acciones vuelven a pedir superadmin', async () => {
   d.sup.mockImplementation(() => { throw new Error('REDIRECT:/dashboard'); });

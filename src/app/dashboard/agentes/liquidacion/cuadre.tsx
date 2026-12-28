@@ -6,7 +6,7 @@ import type { TonoParte } from '@/app/ui-proto/visual/graficas-visual';
 import { trVisual } from './tr-visual';
 
 /** El color de cada grupo en la barra; la palabra siempre va en su renglón de la tabla, que hace de leyenda. */
-const TONO: Record<GrupoCuadre, TonoParte> = { enviada: 'ok', cola: 'medio', negativo: 'critico', otro: 'alerta', fallida: 'tinta', no_enviada: 'claro' };
+const TONO: Record<GrupoCuadre, TonoParte> = { enviada: 'ok', cola: 'medio', negativo: 'critico', otro: 'alerta', fallida: 'tinta', descartada: 'claro', no_enviada: 'claro' };
 
 /**
  * El cuadre: cada bitácora en UN grupo (enviada, por salir, en revisión, sin entregar, no enviada), con cuántas son, qué parte y su monto. La última
