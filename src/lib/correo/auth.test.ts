@@ -235,12 +235,10 @@ describe('los avisos de seguridad — las siete que nadie mira hasta que importa
     expect(correoDeAvisoAuth('identity_unlinked').tono).toBe('atencion');
   });
 
-  it('la de contraseña NO finge que Likida tiene contraseñas', () => {
-    // Likida entra por enlace (decisión 4-ago, no se reabre). Si este correo
-    // llega, significa que alguien le puso una contraseña a la cuenta — y eso
-    // es lo que dice, en vez de traducir el texto de fábrica.
+  it('la de contraseña dice que ahora se puede entrar con ella y qué hacer si no fuiste tú', () => {
+    // Contraseña opcional desde el 28-dic-2026 (decisión del dueño): el aviso ya no la trata como imposible, pero sigue siendo urgente.
     const c = correoDeAvisoAuth('password_changed');
-    expect(c.parrafos.join(' ')).toMatch(/no usa contraseña/);
+    expect(c.parrafos.join(' ')).toMatch(/entrar a tu cuenta con esa contraseña[\s\S]*cierra todas tus sesiones/);
     expect(c.tono).toBe('urgente');
   });
 });

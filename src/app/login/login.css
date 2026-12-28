@@ -9,6 +9,8 @@
 .login-o{margin:14px 0;color:var(--muted)}
 .login-o hr{flex:1;border:0;border-top:1px solid var(--line)}
 .login-google{margin-top:10px}
+.login-correo{position:relative}
+.login-metodo{position:absolute;top:-6px;right:0;display:inline-flex;align-items:center;min-height:28px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .login-pie{margin-top:28px}
 .login-pie a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 

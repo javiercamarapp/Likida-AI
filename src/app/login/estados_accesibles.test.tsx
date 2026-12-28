@@ -48,7 +48,7 @@ describe('login: estados accesibles', () => {
     expect(h).toContain('for="login-codigo"');
   });
 
-  it('no ofrece contraseña ni códigos de recuperación (no existen)', () => {
+  it('tras pedir el enlace no estorba con la contraseña, ni ofrece códigos de recuperación (no existen)', () => {
     const h = html({ enviado: true, entrarConCodigo: noop });
     expect(h).not.toContain('type="password"');
     expect(h.toLowerCase()).not.toContain('recuperación');
