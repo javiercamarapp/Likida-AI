@@ -1,0 +1,20 @@
+/* «Próximamente»: el objeto del agente en grande, sus tres pasos y qué conviene tener a la mano. Texto fijo; solo tokens de proto.css. */
+.prox-esc { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: center; gap: 24px; min-height: 340px; padding: 12px 48px 12px 32px; background: radial-gradient(420px 300px at 82% 50%, var(--panel), transparent 75%), var(--bg2); }
+.prox-t { display: grid; gap: 14px; max-width: 60ch; }
+.prox-t h2 { font-size: 26px; line-height: 1.25; letter-spacing: -.5px; }
+.prox-t p { font-size: 14px; color: var(--muted); }
+.prox-r { width: 100%; height: auto; }
+.prox-h { margin-bottom: 10px; font-size: 18px; }
+.prox-pasos { margin: 0; padding: 0; list-style: none; }
+.prox-pasos > li { display: flex; align-items: flex-start; gap: 14px; padding: 18px; }
+.prox-pasos span { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--panel); font-weight: 700; }
+.prox-pasos p { padding-top: 5px; font-size: 15px; line-height: 1.45; color: var(--ink); }
+.prox-listo { margin: 0; padding: 4px 18px; list-style: none; }
+.prox-listo > li { padding: 12px 0; font-size: 14px; color: var(--ink2); }
+.prox-listo > li + li { border-top: 1px solid var(--line); }
+@media (max-width: 700px) {
+  .prox-esc { grid-template-columns: minmax(0, 1fr); gap: 4px; min-height: 0; padding: 16px 18px 20px; }
+  .prox-r { order: -1; width: 180px; justify-self: center; }
+  .prox-t h2 { font-size: 20px; }
+  .prox-t .btn { min-height: 44px; }
+}

@@ -1,0 +1,10 @@
+/* /demo: el viaje y los comprobantes a la izquierda; la conversación, a la misma altura, a la derecha. En celular los botones van bajo el chat: se
+   toca uno y la respuesta se ve ahí mismo. */
+[data-ui="v2"] .dem{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 20px;margin-top:24px}
+[data-ui="v2"] .dem .rv-demo{grid-area:1/2/span 2;margin-top:0;max-height:none;height:0;min-height:100%}
+[data-ui="v2"] .dem .rv-demo__hilo{flex:1 1 auto}
+[data-ui="v2"] .dem__controles{display:grid;gap:8px}
+[data-ui="v2"] .dem__manda{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
+[data-ui="v2"] .dem__presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+[data-ui="v2"] .dem__controles .rv-btn{width:100%;min-height:44px;height:auto;white-space:normal}
+@media (max-width:860px){[data-ui="v2"] .dem{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:18px} [data-ui="v2"] .dem .rv-demo{grid-area:auto;height:300px;min-height:0}}

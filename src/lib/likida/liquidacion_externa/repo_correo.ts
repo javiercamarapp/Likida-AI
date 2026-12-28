@@ -1314,6 +1314,29 @@ export async function entregasDe(tenantId: string, liquidacionId: string): Promi
   return { ok: true, valor: (l.valor ?? []).map(aEntrega) };
 }
 
+/**
+ * Las entregas de VARIAS liquidaciones de la flota, por id: lo mismo que `entregasDe` (mismo orden) en una consulta por tanda en vez de
+ * una por fila. Cada id pedido está en el mapa (sin entregas ⇒ lista vacía). Completo o LANZA (`traerTodo`), también si falta la tabla:
+ * quien pinta la lista no puede tomar «no se leyó» por «sin entregas».
+ */
+export async function entregasDeVarias(tenantId: string, liquidacionIds: string[]): Promise<Map<string, EntregaCorreo[]>> {
+  const ids = [...new Set(liquidacionIds)];
+  const salida = new Map<string, EntregaCorreo[]>(ids.map((id) => [id, []]));
+  for (let i = 0; i < ids.length; i += 100) {
+    const tanda = ids.slice(i, i + 100);
+    const filas = await traerTodo<Fila>(
+      (a, b) => acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA, a === 0 ? { count: 'exact' } : {})
+        .eq('tenant_id', tenantId).in('liquidacion_externa_id', tanda)
+        .order('generacion').order('rol').order('correo').order('id').range(a, b), 'liqcorreo.entregas_de_varias') as never,
+      'liqcorreo.entregas_de_varias');
+    for (const r of filas) {
+      const e = aEntrega(r);
+      salida.get(e.liquidacionExternaId)?.push(e);
+    }
+  }
+  return salida;
+}
+
 // ── Excepciones ─────────────────────────────────────────────────────────────
 
 const COLS_EXCEPCION = 'id, clave_externa, tipo, detalle, primera_vez, ultima_vez, resuelta_en';

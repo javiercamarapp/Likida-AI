@@ -39,19 +39,26 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const { nombre, userId } = await requireSuperadmin();
   // UNA lectura (caché de 45 s; nunca lanza, lectura caída = «sin dato») alimenta la campana de la cabecera (cuántas cosas esperan a un
   // humano) y los números de las pestañas (hoy Escalaciones): así campana y pestaña no pueden discrepar ni leer la base dos veces.
-  const { bandeja, cola } = await obtenerPanoramaAccion();
+  const panorama = obtenerPanoramaAccion();
   // El número de «Avisos» del pie: la MISMA bandeja que pinta /admin/notificaciones (`resolverBandeja`): no leídos de ESTA persona, sin
   // dato (`null`) si no se pudo leer qué ya leyó. Nunca la suma de conteos de antes (19 en el pie y una lista que no los mostraba).
-  const avisos = await leerONull('admin.layout.sin_avisos', async () => resolverBandeja(clienteAvisos(), { tipo: 'admin' }, userId, await leerAvisosAdmin()));
-  const conteosPestanas = conteosDePestanas(bandeja, cola);
+  const leerAvisos = () => leerONull('admin.layout.sin_avisos', async () => {
+    await panorama; // los avisos salen de esa misma lectura: esperan a que quede en caché en vez de repetirla
+    return resolverBandeja(clienteAvisos(), { tipo: 'admin' }, userId, await leerAvisosAdmin());
+  });
 
   // Flotas para el selector del pie. Fallar cerrado y decirlo: si la lectura cae, el pie dice «Sin dato» (no una lista vacía).
-  let flotas: Array<{ id: string; nombre: string }> | null = null;
-  try {
-    const { data, error } = await supabaseAdmin().from('tenant').select('id, nombre').order('nombre');
-    if (!error && data) flotas = data.map((t) => ({ id: t.id as string, nombre: (t.nombre as string) ?? (t.id as string) }));
-  } catch { flotas = null; }
-  const flotaActual = await leerONull('admin.layout.sin_seleccion_flota', () => leerSeleccionFlota());
+  const leerFlotas = async (): Promise<Array<{ id: string; nombre: string }> | null> => {
+    try {
+      const { data, error } = await supabaseAdmin().from('tenant').select('id, nombre').order('nombre');
+      return !error && data ? data.map((t) => ({ id: t.id as string, nombre: (t.nombre as string) ?? (t.id as string) })) : null;
+    } catch { return null; }
+  };
+  // Lo que no depende entre sí va a la vez, DESPUÉS de la puerta de arriba: el marco se pinta en todas las páginas de la consola.
+  const [{ bandeja, cola }, avisos, flotas, flotaActual] = await Promise.all([
+    panorama, leerAvisos(), leerFlotas(), leerONull('admin.layout.sin_seleccion_flota', () => leerSeleccionFlota()),
+  ]);
+  const conteosPestanas = conteosDePestanas(bandeja, cola);
 
   async function cerrarSesion() {
     'use server';

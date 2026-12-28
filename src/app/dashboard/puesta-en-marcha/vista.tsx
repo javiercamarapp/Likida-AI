@@ -190,6 +190,7 @@ function DetallePaso({ paso, sufijo, soloLectura, declaraciones, onCambiar, resp
         <p className="rv-pem__paso-rotulo">{paso.numero ? tv('pem.paso_n', { n: paso.numero }) : t('op.despues')}</p>
         <h2 className="rv-pem__paso-titulo">{paso.titulo}</h2>
         <p className="rv-pem__paso-resumen">{paso.resumen}</p>
+        {paso.numero !== null && <p className="rv-pem__abre"><b>{tv('pem.abre')}</b> {tv(`pem.abre.${paso.id as PasoCorto}`)}</p>}
         <div className="rv-pem__paso-estado">
           <EstadoChip estado={paso.estado} />
           {paso.faltaDe && <span className="rv-pem__falta"><User width={13} height={13} aria-hidden="true" /> {paso.faltaDe}</span>}

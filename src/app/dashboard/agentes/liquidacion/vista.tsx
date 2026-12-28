@@ -152,7 +152,7 @@ async function BloqueKpis({ kpis: pKpis }: { kpis: Promise<DashboardKpis> }) {
       // FE-17: es el acumulado HISTÓRICO — a escala 50k son miles de millones y `$9,000,000,000.00` no cabe en un cuarto de fila.
       // `mxnCompacto` abrevia SOLO a partir del millón; debajo es `mxn()` exacto.
       { info: 'liquidacion.monto_comprobado', etiqueta: tx('liquidacion.vista.monto_comprobado'), valor: mxnCompacto(kpis.montoComprobado, tr.idioma), nota: tx('liquidacion.vista.historico_2') },
-      { info: 'liquidacion.tasa_cuadre', etiqueta: tx('liquidacion.vista.tasa_de_cuadre'), valor: `${numero(kpis.tasaCuadre)}%`, nota: tx('liquidacion.vista.liquidaciones', { viajesLiquidados: numero(kpis.viajesLiquidados) }) },
+      { info: 'liquidacion.tasa_cuadre', etiqueta: tx('liquidacion.vista.tasa_de_cuadre'), valor: kpis.viajesLiquidados === 0 ? '—' : `${numero(kpis.tasaCuadre)}%`, nota: tx('liquidacion.vista.liquidaciones', { viajesLiquidados: numero(kpis.viajesLiquidados) }) },
       // BLOQ-6: este KPI es el del MOTOR («no pude cuadrarla»), no el de la firma. La cola de abajo cuenta lo que espera FIRMA —que incluye
       // las de diferencias— y sale de su propia consulta: dos números distintos con su rótulo distinto.
       { info: 'liquidacion.por_revisar', etiqueta: tx('liquidacion.vista.por_revisar'), valor: numero(kpis.porRevisar), nota: tx('liquidacion.vista.el_agente_no_pudo_cuadrarlas') },

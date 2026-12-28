@@ -12,7 +12,7 @@ import {
 } from '@/lib/likida/mantenimiento';
 import { fechaHoraMx, numero } from '@/lib/formato';
 import { FormaConAviso, CampoTexto, Disclosure, type ResultadoAccion } from '@/app/dashboard/agentes/piezas';
-import { Tarjeta, Vacio } from '@/app/ui-proto/piezas';
+import { Tarjeta } from '@/app/ui-proto/piezas';
 import './unidades.css';
 import { getT } from '@/lib/i18n/servidor';
 import { type TResto, T_RESTO_ES } from '@/lib/i18n/resto_tr';
@@ -232,10 +232,10 @@ export async function BloqueTaller({
   );
 }
 
-/** Vacío con jerarquía (Rovaq): lo que va hasta el primer punto o coma es el título corto; el resto, la nota centrada en varias líneas. */
+/** Vacío en una línea: lo que va hasta el primer punto o coma en negritas y el resto como nota. Nada pendiente no merece medio pantallazo. */
 function VacioPartido({ texto }: { texto: string }) {
   const corte = texto.search(/[.,] /);
-  const titulo = corte > 0 ? texto.slice(0, corte) : texto;
+  const titulo = (corte > 0 ? texto.slice(0, corte) : texto).replace(/\.$/, '');
   const resto = corte > 0 ? texto.slice(corte + 2).replace(/^./, (c) => c.toUpperCase()) : '';
-  return <Vacio titulo={titulo} sub={resto || undefined} icono="settings" />;
+  return <p className="muted sm"><b className="strong">{titulo}.</b>{resto ? ` ${resto}` : ''}</p>;
 }

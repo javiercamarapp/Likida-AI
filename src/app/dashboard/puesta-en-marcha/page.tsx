@@ -10,6 +10,7 @@ import { getT } from '@/lib/i18n/servidor';
 import { LanzadorRecorrido, VistaPuestaEnMarcha } from './vista';
 import { SeccionListo } from './seccion_listo';
 import { leerLecturasListo } from './listo_lecturas';
+import { Bloque, EsqTabla, vigilar } from '../bloque';
 import type { Metadata } from 'next';
 export const metadata: Metadata = { title: 'Puesta en marcha' };
 
@@ -42,7 +43,9 @@ export default async function PaginaPuestaEnMarcha({
   const sufijo = sufijoTenant(sp);
   if (!perfil) redirect(`/dashboard/conexiones${sufijo}`);
 
-  const [senales, lecturasListo] = await Promise.all([leerSenalesAsistente(s.tenantId), leerLecturasListo(s.tenantId)]);
+  // Las comprobaciones llegan aparte, en su `Bloque`: los pasos no las esperan.
+  const lecturasListo = vigilar(leerLecturasListo(s.tenantId));
+  const senales = await leerSenalesAsistente(s.tenantId);
   // Viendo como otra persona (superadmin con ?tenant/?vista/?rol): se mira, pero no se escribe progreso.
   const soloLectura = Boolean(sp.tenant || sp.vista || sp.rol || s.tenantNombre);
 
@@ -52,6 +55,7 @@ export default async function PaginaPuestaEnMarcha({
       pestanas={pestanasConexiones({ activa: 'puesta', rol: s.rol, perfil, sufijo, t })}
       acciones={<LanzadorRecorrido id="dueno.completo" />}
     >
+      <div className="rv-pem-2">
       <VistaPuestaEnMarcha
         senales={senales}
         ambito={`${s.tenantId}:${s.userId}`}
@@ -61,8 +65,14 @@ export default async function PaginaPuestaEnMarcha({
         pasoInicial={PASOS.find((x) => x === sp.paso)}
       />
       <div className="rv-pem rv-pem--listo">
-        <SeccionListo lecturas={lecturasListo} sufijo={sufijo} t={t} tv={tv} />
+        <Bloque mensaje={t('op.no_se_pudo_leer_no_es')} esqueleto={<EsqTabla filas={8} />}><Listo lecturas={lecturasListo} sufijo={sufijo} t={t} tv={tv} /></Bloque>
+      </div>
       </div>
     </MarcoConexiones>
   );
+}
+
+/** «¿Estoy listo?» cuando llega su lectura. */
+async function Listo({ lecturas, ...resto }: Omit<Parameters<typeof SeccionListo>[0], 'lecturas'> & { lecturas: ReturnType<typeof leerLecturasListo> }) {
+  return <SeccionListo lecturas={await lecturas} {...resto} />;
 }

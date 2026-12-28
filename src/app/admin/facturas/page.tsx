@@ -175,8 +175,8 @@ export default async function FacturasPage({ searchParams }: { searchParams: Pro
         <Tabla
           etiqueta={t('facturas.facturas_de_la_mensualidad')}
           columnas={[
-            { titulo: tb('fac.folio') }, { titulo: t('facturas.flota') }, { titulo: t('facturas.periodo') }, { titulo: t('facturas.total'), num: true },
-            { titulo: t('facturas.estado') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true },
+            { titulo: tb('fac.folio'), movil: 'c' }, { titulo: t('facturas.flota'), movil: 'a' }, { titulo: t('facturas.periodo') }, { titulo: t('facturas.total'), num: true, movil: 'b' },
+            { titulo: t('facturas.estado'), movil: 'd' }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true },
           ]}
           vacio={lectura === null && !alReves ? { titulo: t('facturas.no_se_pudieron_leer'), icono: 'alert' }
             : filtrada ? { titulo: t('facturas.ninguna_factura_con_ese'), sub: t('facturas.quita_el_filtro_o'), icono: 'invoice' }

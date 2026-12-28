@@ -3,6 +3,8 @@ import { BotonEnlace, Chips, FilaKpi, FilaLista, Insignia, Kpi, Lista, SinDato, 
 import { Franja, suman, type ParteFranja } from '@/app/ui-proto/visual/graficas-visual';
 import { Cifra } from '@/app/ui-proto/cifra';
 import type { FichaViaje } from '@/lib/likida/viajes_ficha';
+import type { VehiculoDeViaje } from '@/lib/likida/viaje_vehiculo';
+import { Vehiculo, tipoDeVehiculo } from '@/app/ui-proto/visual/vehiculo';
 import { PillAviso, PillEstatusViaje } from './pills';
 import { ImportarViajes, type AccionImportar } from './importar';
 import { CajonForma, CajonUrl, Paginas } from './capas-url';
@@ -62,8 +64,8 @@ const ESTADO_CP: Record<string, { clave: 'vj.cp.por_revisar' | 'vj.cp.aprobada' 
 };
 
 /** El detalle del viaje: sus datos y «Lo que sale de este viaje» (Carta Porte, liquidación y casetas), con lo que de verdad se leyó. */
-function CajonViaje({ v, ficha, destinos, sufijo, verDinero, hrefCerrar, tr }: {
-  v: FilaRegistroViaje; ficha: FichaViaje | null; destinos: DestinosViaje; sufijo: string; verDinero: boolean; hrefCerrar: string; tr: TrOperacion;
+function CajonViaje({ v, ficha, vehiculo, destinos, sufijo, verDinero, hrefCerrar, tr, vis }: {
+  v: FilaRegistroViaje; ficha: FichaViaje | null; vehiculo: VehiculoDeViaje | null; destinos: DestinosViaje; sufijo: string; verDinero: boolean; hrefCerrar: string; tr: TrOperacion; vis: TrVis;
 }) {
   const { t, tp, idioma } = tr;
   const cp = ficha?.cartaPorte ?? null;
@@ -74,6 +76,7 @@ function CajonViaje({ v, ficha, destinos, sufijo, verDinero, hrefCerrar, tr }: {
     <CajonUrl titulo={t('vj.cajon.titulo', { folio: v.folio })} ancho={540} hrefCerrar={hrefCerrar}
       pie={v.liqId ? <BotonEnlace variante="p" href={`/dashboard/${v.liqId}${sufijo}`}>{t('vj.cajon.abrir_liq')}</BotonEnlace>
         : v.estatus !== 'liquidado' && destinos.despacho ? <BotonEnlace variante="p" href={destinos.despacho}>{t('viajes.vr.despacho')}</BotonEnlace> : undefined}>
+      <Vehiculo tipo={tipoDeVehiculo(vehiculo?.configVehicular)} conCarga={vehiculo?.mercancia === true} prioridad clase="mb" />
       <div className="row mb">
         <b className="vj-ruta">{v.origen || v.destino ? `${v.origen ?? t('vj.sindato')} → ${v.destino ?? t('vj.sindato')}` : t('viajes.sinruta')}</b>
         <PillEstatusViaje estatus={v.estatus} tr={tr} />
@@ -83,6 +86,7 @@ function CajonViaje({ v, ficha, destinos, sufijo, verDinero, hrefCerrar, tr }: {
         <dt>{t('viajes.col.operador')}</dt><dd>{v.operadorNombre ?? t('viajes.sinasignar')}</dd>
         <dt>{t('viajes.col.unidad')}</dt><dd>{v.unidadEco ?? sd}</dd>
         <dt>{t('vj.col.cliente')}</dt><dd>{v.cliente ?? sd}</dd>
+        <dt>{vis.t('det.mercancia')}</dt><dd>{vis.t(vehiculo?.mercancia ? 'det.mercancia.si' : vehiculo?.mercancia === false ? 'det.mercancia.no' : 'det.mercancia.nd')}</dd>
         {v.estatus !== 'liquidado' ? <><dt>{t('viajes.col.aviso')}</dt><dd><PillAviso v={v} tr={tr} /></dd></> : null}
         {verDinero ? (
           <>
@@ -117,7 +121,7 @@ function CajonViaje({ v, ficha, destinos, sufijo, verDinero, hrefCerrar, tr }: {
  */
 export function VistaViajes({ tr = TR_OPERACION_ES, vis = VIS_ES,
   filas, filtro, conteos, porRevisar, sufijo, importar, puedeImportar, puedeCrear = false, verDinero, q, cursor, siguiente, hayMas, porPagina, ver = null,
-  ficha = null, destinos = { cartaPorte: null, peajes: null, despacho: null }, pestanas,
+  ficha = null, vehiculo = null, destinos = { cartaPorte: null, peajes: null, despacho: null }, pestanas,
 }: { tr?: TrOperacion; vis?: TrVis;
   filas: FilaRegistroViaje[];
   filtro: FiltroViajes;
@@ -145,6 +149,8 @@ export function VistaViajes({ tr = TR_OPERACION_ES, vis = VIS_ES,
   /** Id del viaje cuyo cajón está abierto (`?ver=`); `null` = cerrado. */
   ver?: string | null;
   ficha?: FichaViaje | null;
+  /** Qué camión se dibuja en el cajón y si el viaje tiene mercancía capturada. */
+  vehiculo?: VehiculoDeViaje | null;
   destinos?: DestinosViaje;
   pestanas?: ItemPestana[];
 }) {
@@ -205,7 +211,10 @@ export function VistaViajes({ tr = TR_OPERACION_ES, vis = VIS_ES,
 
       <Tarjeta variante="flush" etiqueta={t('viajes.tabla.etiqueta')}>
         <Tabla etiqueta={t('viajes.tabla.etiqueta')}
-          columnas={[{ titulo: t('viajes.col.viaje') }, { titulo: t('vj.col.fecha') }, { titulo: t('vj.col.ruta') }, { titulo: t('viajes.col.operador') }, { titulo: t('vj.col.cliente') }, { titulo: t('vj.col.estado') }]}
+          columnas={[
+            { titulo: t('viajes.col.viaje'), movil: 'a' }, { titulo: t('vj.col.fecha'), movil: 'd' }, { titulo: t('vj.col.ruta') },
+            { titulo: t('viajes.col.operador'), movil: 'c' }, { titulo: t('vj.col.cliente'), movil: 'no' }, { titulo: t('vj.col.estado'), movil: 'b' },
+          ]}
           vacio={{
             icono: 'truck',
             titulo: q || filtro !== 'todos' ? t('viajes.vacio.sincoincidencias') : t('viajes.vacio.sinviajes'),
@@ -234,7 +243,7 @@ export function VistaViajes({ tr = TR_OPERACION_ES, vis = VIS_ES,
         </div>
       ) : null}
 
-      {sel ? <CajonViaje key={sel.id} v={sel} ficha={ficha} destinos={destinos} sufijo={sufijo} verDinero={verDinero} hrefCerrar={hrefRegistro(sufijo, { f: filtro, q, c: cursor })} tr={tr} /> : null}
+      {sel ? <CajonViaje key={sel.id} v={sel} ficha={ficha} vehiculo={vehiculo} destinos={destinos} sufijo={sufijo} verDinero={verDinero} hrefCerrar={hrefRegistro(sufijo, { f: filtro, q, c: cursor })} tr={tr} vis={vis} /> : null}
     </MarcoViajes>
   );
 }

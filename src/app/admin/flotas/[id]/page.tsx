@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getFichaCliente } from '@/lib/admin/ficha-cliente';
@@ -32,6 +33,7 @@ import { AvisoPlanEnPausa } from '../../../dashboard/aviso-plan-en-pausa';
 
 import { getT } from '@/lib/i18n/servidor';
 import '../../bo/bo.css';
+import '../flotas.css';
 export const dynamic = 'force-dynamic';
 
 const ICONO_CIFRA: Record<string, NombreIcono> = { viajes: 'route', monto: 'coins', revisar: 'alert', ia: 'brain' };
@@ -113,21 +115,15 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
     );
   }
 
-  // Sección aparte, resiliente por su lado: sin la 0297 aplicada, o con la
-  // lectura caída, la ficha entera NO debe dejar de mostrarse por esto.
-  const interruptoresPipeline = await leerONull('admin.flota_ficha.sin_interruptores', getInterruptoresPipelineDeTenant(id));
-
-  // `leerAgenteChoferHabilitado` nunca lanza y falla cerrado: «compuerta_ilegible» se dice como tal, no como «apagado».
-  const agenteChofer = await leerAgenteChoferHabilitado(id);
-
-  // Los planes, resiliente por su lado: `null` = no se pudieron leer (se dice), nunca una lista vacía que parezca «no hay planes».
-  const planes = await leerONull('admin.flota_ficha.sin_planes', getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre }))));
-
-  // Los agentes en «Próximamente»: `null` = no se pudo leer, y entonces no se ofrece cambiarlos.
-  const agentesProximamente = await leerONull('admin.flota_ficha.sin_proximamente', leerAgentesProximamente(id));
-
-  // Arranque y equipo, cada lectura por su lado: una que falle deja SU sección en «no se pudo leer» y la ficha sigue.
-  const [resumen, onboarding, telefonos, personasTodas] = await Promise.all([
+  // Cada sección cae por su lado (`null` = no se pudo leer, y se dice) y ninguna depende de otra: van todas a la vez.
+  //  · interruptores: sin la 0297 aplicada la ficha NO debe dejar de mostrarse.
+  //  · `leerAgenteChoferHabilitado` nunca lanza y falla cerrado: «compuerta_ilegible» se dice como tal, no como «apagado».
+  //  · planes: `null`, nunca una lista vacía que parezca «no hay planes». «Próximamente» en `null` no ofrece cambiarlos.
+  const [interruptoresPipeline, agenteChofer, planes, agentesProximamente, resumen, onboarding, telefonos, personasTodas] = await Promise.all([
+    leerONull('admin.flota_ficha.sin_interruptores', getInterruptoresPipelineDeTenant(id)),
+    leerAgenteChoferHabilitado(id),
+    leerONull('admin.flota_ficha.sin_planes', getPlanes().then((l) => l.map((p) => ({ clave: p.clave, nombre: p.nombre })))),
+    leerONull('admin.flota_ficha.sin_proximamente', leerAgentesProximamente(id)),
     leerONull('admin.flota_ficha.sin_resumen', getResumenNegocio()),
     leerONull('admin.flota_ficha.sin_onboarding', getOnboardingFlotas()),
     leerONull('admin.flota_ficha.sin_telefonos', telefonosJefe([id])),
@@ -149,7 +145,21 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
   const enc = encabezadoFicha(ficha, t);
   return (
     <PantallaFicha {...enc}>
-    <AvisoPlanEnPausa tenantId={id} />
+    <div className="fl-ficha">
+    {/* Las demás flotas al lado (la misma lectura del arranque): se cambia de empresa sin volver a la lista. Sin lectura, no se pinta. */}
+    {resumen && resumen.flotas.length > 1 ? (
+      <nav className="card flush fl-lista fl-otras" aria-label={tv('ficha.otras')}>
+        <ul>
+          {resumen.flotas.map((x) => (
+            <li key={x.id} className={x.id === id ? 'fl-fila on' : 'fl-fila'}>
+              <Link href={`/admin/flotas/${x.id}`} aria-current={x.id === id ? 'page' : undefined}><b>{x.nombre}</b></Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ) : null}
+    <div className="fl-ficha__c">
+    <div className="fl-aviso"><AvisoPlanEnPausa tenantId={id} /></div>
     <FilaKpi>
       {cifrasFicha(ficha, t).map((c, i) => (
         <Kpi key={c.clave} icono={ICONO_CIFRA[c.clave]} tono={i === 0 ? 'dark' : undefined} etiqueta={c.etiqueta} valor={<CifraBo valor={c.valor} formato={c.formato} sinDato={t('flotas_ficha.sin_dato').toLowerCase()} />} sub={c.sub} />
@@ -166,6 +176,8 @@ export default async function PaginaFicha({ params, searchParams }: { params: Pr
       agentesProximamente={agentesProximamente} accionAgenteProximamente={accionAgenteProximamente}
       gestionPlan={<GestionPlan tenantId={id} planes={planes} accion={accionGestionarPlan} />}
     />
+    </div>
+    </div>
     </PantallaFicha>
   );
 }

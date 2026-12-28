@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PestanaConciliacion } from './conciliacion';
-import { tiposDeDiferencia } from './cobros-modelo';
+import { tiposDeDiferencia, type FilaCobro } from './cobros-modelo';
 import { TR_ES } from '../i18n-agentes';
 import type { FilaCandidato } from '@/lib/likida/peajes/candidatos_tabla';
 import { SUPERFICIE_PEAJES_COMPLETA, SUPERFICIE_PEAJES_RESTRINGIDA } from '@/lib/likida/peajes/superficie_perfil';
@@ -67,6 +67,26 @@ describe('honestidad de la pestaña', () => {
   it('anular solo aparece para quien administra', () => {
     expect(pintar()).not.toMatch(/>Anular/);
     expect(pintar({ anular: true })).toMatch(/Anular/);
+  });
+});
+
+describe('el cobro elegido y el reparto', () => {
+  const cobro = (id: string, caseta: string, o: Partial<FilaCobro> = {}): FilaCobro => ({
+    id, fecha: '19-dic', hora: '14:20', caseta, unidad: 'T-101', cobrado: '$537.00', esperado: '$451.00', notaEsperado: 'clase 5, tarifa confirmada', diferencia: '$86.00',
+    tono: 'alerta', estado: 'No cuadra', nota: null, tag: 'TAG-1', clase: '5', viaje: 'F-1001', contraGasto: null, candidatos: [], ...o,
+  });
+  it('al lado de la tabla va el primero de la lista: caseta, unidad, hora y con qué se comparó; lo que no se midió dice «sin dato»', () => {
+    const html = pintar({ pagina: { filas: [cobro('a', 'Caseta Uno'), cobro('b', 'Caseta Dos')], total: 2, pagina: 1, paginas: 1 } });
+    const lado = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+    for (const x of ['Caseta Uno', 'T-101', '19-dic · 14:20', 'Con qué se comparó', 'F-1001', '$451.00', 'Diferencia $86.00', 'sin dato']) expect(lado).toContain(x);
+    expect(lado).not.toContain('Caseta Dos');
+    expect(lado).not.toContain('Bitácora');
+  });
+  it('con cero conciliados no se dibuja la barra: se dicen las dos cuentas', () => {
+    const html = pintar({ sel: { cuadra: 0, noCuadra: 2, sinContraparte: 8, pctCuadra: 0 } });
+    expect(html).not.toContain('vz-franja');
+    expect(html).toContain('Ningún cobro de este archivo concilia todavía');
+    expect(pintar()).toContain('vz-franja');
   });
 });
 

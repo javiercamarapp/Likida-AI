@@ -6,7 +6,7 @@ import { TR_ES, rico, type TrAgentes } from '../i18n-agentes';
 
 const TONO: Record<ColorAntiguedad, TonoInsignia> = { verde: 'gris', ambar: 'alerta', rojo: 'critico' };
 /** La tarjeta lateral enseña los que más llevan; el reporte trae todos. */
-const VISIBLES = 8;
+const VISIBLES = 4;
 
 /** T-A3-66: viajes que ya salieron y siguen sin Carta Porte, del que más lleva al que menos. SOLO LECTURA: no envía mensajes ni cierra viajes. */
 export function ViajesSinCcp({ listado, tr = TR_ES }: { listado: ListadoSinCcp | 'no_leido'; tr?: TrAgentes }) {

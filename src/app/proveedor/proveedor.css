@@ -1,0 +1,7 @@
+/* Panel del proveedor: lo que falta y dónde subirlo, lado a lado; las facturas debajo. */
+.acceso-tarjeta:has(.prv-dos),.acceso:has(.prv-dos) .acceso-cab{max-width:960px}
+.prv-dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px 32px;padding-top:20px;border-top:1px solid var(--line)}
+.acceso-tarjeta .prv-dos section{align-content:start;padding-top:0;border-top:0}
+.prv-falta{list-style:none;display:grid;gap:8px;margin:0;padding:0}
+.prv-falta li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--radius-s);background:var(--warn-bg);color:var(--warn);font-size:13.5px;overflow-wrap:anywhere} .prv-falta li span{min-width:0} .prv-falta .ic{flex:none;margin-top:2px}
+@media (max-width:640px){.tbl-m .acceso-motivo{max-width:none;min-width:0}}

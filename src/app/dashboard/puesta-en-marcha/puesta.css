@@ -2,6 +2,10 @@
    lleva borde de tinta; el color queda para los estados. */
 .rv-pem { display: flex; flex-direction: column; gap: 12px; max-width: 780px; color: var(--ink); }
 .rv-pem--listo { margin-top: var(--gap); }
+/* Los pasos a la izquierda y lo que falta comprobar al lado; en pantallas angostas, uno debajo del otro. */
+@media (min-width: 1181px) { .rv-pem-2 { display: grid; grid-template-columns: minmax(0, 780px) minmax(320px, 1fr); align-items: start; gap: var(--gap); } .rv-pem-2 > .rv-pem--listo { margin-top: 0; } }
+.rv-pem__abre { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.rv-pem__abre b { color: var(--ink); }
 .rv-pem__cuerpo { display: flex; flex-direction: column; gap: 12px; }
 .rv-pem__avance { display: grid; gap: 18px; padding: 18px; }
 .rv-pem__portada { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); align-items: center; gap: 20px; }
@@ -62,3 +66,4 @@
   .rv-pem__listo-fila { grid-template-columns: 92px minmax(0, 1fr); }
   .rv-pem__listo-enlace { grid-column: 2; justify-self: start; }
 }
+@media (min-width: 701px) { .rv-pem .vz-rec li { flex-basis: 96px; } }

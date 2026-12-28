@@ -27,10 +27,12 @@ function Enlace({ link }: { link: NonNullable<RenglonSistema['link']> }) {
 }
 
 /** La tabla de servicios del prototipo: lo que falla va primero. `extra` pinta la columna de disponibilidad. */
-export function TablaServicios({ renglones, etiqueta, columnas, comoArreglar, sinDato }: {
+export function TablaServicios({ renglones, etiqueta, columnas, comoArreglar, sinDato, abrirPrimero = false }: {
   renglones: readonly RenglonSistema[]; etiqueta: string;
   columnas: { servicio: ReactNode; estado: ReactNode; disponibilidad?: ReactNode; enlace: ReactNode };
   comoArreglar: string; sinDato: ReactNode;
+  /** El primer renglón (el más grave) sale ya abierto: qué pasa y cómo se arregla sin tocar nada. */
+  abrirPrimero?: boolean;
 }) {
   return (
     <Tabla
@@ -40,10 +42,10 @@ export function TablaServicios({ renglones, etiqueta, columnas, comoArreglar, si
         ...(columnas.disponibilidad ? [{ titulo: columnas.disponibilidad, num: true }] : []),
         { titulo: <span className="sr">{columnas.enlace}</span>, num: true },
       ]}
-      filas={[...renglones].sort((a, b) => ORDEN[a.tono] - ORDEN[b.tono]).map((r) => ({
+      filas={[...renglones].sort((a, b) => ORDEN[a.tono] - ORDEN[b.tono]).map((r, i) => ({
         clave: r.titulo,
         celdas: [
-          <details key="s" className="bo-servicio">
+          <details key="s" className="bo-servicio" open={(abrirPrimero && i === 0) || undefined}>
             <summary>{r.titulo}</summary>
             <span className="muted sm">{r.detalle}</span>
             {r.arreglo ? <span className="muted sm"><b>{comoArreglar}:</b> {r.arreglo}</span> : null}

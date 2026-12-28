@@ -151,8 +151,8 @@ export default async function GastosPage({ searchParams }: { searchParams?: Prom
         <Tabla
           etiqueta={t('gastos.lista_titulo', { mes: etiquetaMes })}
           columnas={[
-            { titulo: t('gastos.f_fecha') }, { titulo: t('gastos.f_proveedor') }, { titulo: tb('gas.cuenta') }, { titulo: t('gastos.col_monto'), num: true },
-            { titulo: t('gastos.col_comprobante') }, { titulo: t('gastos.col_conciliacion') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true },
+            { titulo: t('gastos.f_fecha'), movil: 'c' }, { titulo: t('gastos.f_proveedor'), movil: 'a' }, { titulo: tb('gas.cuenta'), movil: 'no' }, { titulo: t('gastos.col_monto'), num: true, movil: 'b' },
+            { titulo: t('gastos.col_comprobante'), movil: 'd' }, { titulo: t('gastos.col_conciliacion') }, { titulo: <span className="sr">{tb('fac.acciones')}</span>, num: true },
           ]}
           vacio={gastos.estado !== 'ok' ? { titulo: sinLeer, sub: gastos.estado === 'error' ? undefined : t('gastos.g_sin_dato_detalle'), icono: gastos.estado === 'error' ? 'alert' : 'wallet' }
             : delMes.length > 0 ? { titulo: tb('gas.sin_resultados'), icono: 'search' }

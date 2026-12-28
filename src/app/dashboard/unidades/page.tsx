@@ -69,24 +69,15 @@ const RUTA = '/dashboard/unidades';
 export default async function PaginaUnidades({
   searchParams,
 }: {
-  /** FE-12: `?q=` busca, `?p=` pagina y `?editar=<id>` abre UNA forma. Los
-   *  sanea `paginarRegistro`; un link viejo se lee como primera página. */
-  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; q?: string; p?: string; editar?: string }>;
+  /** FE-12: `?q=` busca, `?p=` pagina y `?editar=<id>` abre UNA forma. `?unidad=<id>`
+   *  elige la del escenario. Todo se sanea; un link viejo se lee como primera página. */
+  searchParams: Promise<{ vista?: string; tenant?: string; rol?: string; q?: string; p?: string; editar?: string; unidad?: string }>;
 }) {
   const sp = await searchParams;
   const { tenantId, rol, userId } = await resolverTenantEfectivo(RUTA, sp);
   if (!puedeVerRuta(rol, RUTA)) redirect('/dashboard');
   const sufijo = sufijoTenant(sp);
 
-  // ── EL ALCANCE (W2). `null` = no edita (rol sin el permiso, o un jefe cuyo
-  // patio no se pudo leer: «no sé de qué patio es» no es «de toda la flota»).
-  const alcance = await alcanceDePatio(tenantId, userId, rol);
-  const puedeEditar = alcance !== null;
-  let patios: Awaited<ReturnType<typeof getTerminales>> = [];
-  try { patios = await getTerminales(tenantId); } catch { /* el selector no se pinta; el servidor sigue exigiendo el alcance */ }
-  const patioDelJefe = alcance?.tipo === 'patio'
-    ? (patios.find((p) => p.id === alcance.terminalId)?.nombre ?? 'tu patio')
-    : null;
   // Un `<form method="get">` reemplaza el query string ENTERO, así que el
   // sufijo del superadmin tiene que viajar como campo oculto o la búsqueda lo
   // sacaría de la flota que estaba viendo.
@@ -107,21 +98,25 @@ export default async function PaginaUnidades({
   const pCruda = Number(sp.p);
   const paginaPedida = Number.isInteger(pCruda) && pCruda >= 1 ? pCruda : 1;
 
-  const registro = await getUnidadesRegistro(tenantId, hoy, {
-    q, pagina: paginaPedida, porPagina: UNIDADES_POR_PAGINA, activo: true,
-  });
-
-  // Las bajas van en su propia sección y en su propia lectura, ACOTADA: un
-  // parque con cientos de bajas no puede arrastrarlas todas a la pantalla solo
-  // para llenar un plegable. Se pide una página y se dice cuántas hay.
-  const bajas = await getUnidadesRegistro(tenantId, hoy, {
-    q: '', pagina: 1, porPagina: UNIDADES_POR_PAGINA, activo: false,
-  });
-
-  // El semáforo cuenta la FLOTA ENTERA, no la página: calculado sobre 25 de
-  // 800 diría que no hay nada vencido porque los vencidos cayeron en la página
-  // 3. `null` = no se pudo contar, y entonces se pinta «—», no un 0.
-  const conteos = await getUnidadesConteos(tenantId, hoy, DIAS_AVISO);
+  // Ninguna de estas lecturas depende de otra: van juntas. Registro, bajas y alcance siguen SIN catch (si fallan, la pantalla se cae y lo dice).
+  const [alcance, patios, registro, bajas, conteos, perfil, tr, vis] = await Promise.all([
+    // EL ALCANCE (W2). `null` = no edita (rol sin el permiso, o un jefe cuyo patio no se pudo leer: «no sé de qué patio es» no es «toda la flota»).
+    alcanceDePatio(tenantId, userId, rol),
+    // Sin patios el selector no se pinta; el servidor sigue exigiendo el alcance.
+    getTerminales(tenantId).catch((): Awaited<ReturnType<typeof getTerminales>> => []),
+    getUnidadesRegistro(tenantId, hoy, { q, pagina: paginaPedida, porPagina: UNIDADES_POR_PAGINA, activo: true }),
+    // Las bajas, en su propia lectura ACOTADA: se pide una página y se dice cuántas hay.
+    getUnidadesRegistro(tenantId, hoy, { q: '', pagina: 1, porPagina: UNIDADES_POR_PAGINA, activo: false }),
+    // El semáforo cuenta la FLOTA ENTERA, no la página. `null` = no se pudo contar, y entonces se dice, no un 0.
+    getUnidadesConteos(tenantId, hoy, DIAS_AVISO),
+    perfilDeTenant(tenantId),
+    getT('operacion'),
+    getT('vis_operacion'),
+  ]);
+  const puedeEditar = alcance !== null;
+  const patioDelJefe = alcance?.tipo === 'patio'
+    ? (patios.find((p) => p.id === alcance.terminalId)?.nombre ?? 'tu patio')
+    : null;
 
   const pag: PaginaRegistroUI<FilaRegistroUnidad> = {
     filas: registro.filas,
@@ -138,6 +133,10 @@ export default async function PaginaUnidades({
       return e && registro.filas.some((u) => u.id === e) ? e : null;
     })(),
   };
+
+  // La unidad del escenario: la que se edita, la que pide `?unidad=` (saneada igual que `editar`) o la primera del orden de trabajo.
+  const pedida = (sp.unidad ?? '').trim().slice(0, 64);
+  const elegida = pag.editando ?? registro.filas.find((u) => u.id === pedida)?.id ?? registro.filas[0]?.id ?? null;
 
   // El patio de CADA unidad de la página y de las bajas, en UN `in(...)`. Si no se
   // pudo leer, no se inventa: un jefe con patio no edita lo que no sabe de quién es.
@@ -299,16 +298,17 @@ export default async function PaginaUnidades({
     return r;
   }
 
-  const tr = await getT('operacion');
   return (
     <VistaUnidades
       tr={tr}
-      vis={await getT('vis_operacion')}
-      pestanas={pestanasViajes({ activa: 'unidades', rol, perfil: await perfilDeTenant(tenantId), sufijo, tr })}
+      vis={vis}
+      pestanas={pestanasViajes({ activa: 'unidades', rol, perfil, sufijo, tr })}
         // Fase 9 (0209): el taller — órdenes de mantenimiento y rutinas preventivas de las mismas unidades. Va DENTRO del marco de la
         // pantalla (como hijo del esqueleto): fuera de él, el min-height del marco lo empujaba al fondo y dejaba un hueco de lienzo vacío.
         taller={<BloqueTaller sp={sp} />}
         pag={pag}
+        elegida={elegida}
+        hoy={hoy}
         bajas={bajas.filas}
         totalBajas={bajas.total}
         conteos={conteos}

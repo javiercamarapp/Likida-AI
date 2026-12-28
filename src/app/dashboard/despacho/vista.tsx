@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { TableroOperacion, ViajeSinAsignar, CargaOperador } from '@/lib/likida/operacion';
 import type { Pagina, ViajeEnCursoRow } from '@/lib/likida/repo_paginado';
 import { numero, fechaMx } from '@/lib/formato';
-import { FilaKpi, FilaLista, Insignia, Kpi, Lista, Rejilla, SinDato, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
+import { FilaKpi, FilaLista, Insignia, Kpi, Lista, SinDato, Tabla, Tarjeta, Vacio, type ItemPestana } from '@/app/ui-proto/piezas';
 import { Recorrido } from '@/app/ui-proto/visual/graficas-visual';
 import { Cifra } from '@/app/ui-proto/cifra';
 import { FormaViaje, type AccionCrearViaje } from '../forma-viaje';
@@ -144,53 +144,29 @@ export function VistaDespacho({ tr = TR_OPERACION_ES, vis = VIS_ES,
         </Tarjeta>
       ) : null}
 
-      <div className="mt">
-        <Rejilla cols="g21">
-          {/* ── La cola que reparte el día ── */}
-          <Tarjeta titulo={t('dsp.porasignar')} accion={sinAsignar.length > 0 ? <Insignia tono="alerta">{numero(totalSinAsignar ?? sinAsignar.length, idioma)}</Insignia> : null}>
-            {sinAsignar.length === 0 ? (
-              <Vacio titulo={t('dsp.nadasin')} sub={t('dsp.nadasin.nota')} icono="check" />
-            ) : (
-              <div className="vj-cola">
-                {sinAsignar.slice(0, MAX_FILAS).map((v) => (
-                  <div key={v.id} className="vj-item">
-                    <div className="row">
-                      <b>{v.folio ?? t('dsp.sinfolio')}</b>
-                      <span>{v.origen ?? t('vj.sindato')} → {v.destino ?? t('vj.sindato')}</span>
-                      <span className="sp" />
-                      <span className="muted sm">{fechaMx(v.fechaInicio, idioma)}</span>
-                    </div>
-                    {totalOperadores === 0 ? <p className="vj-nota">{t('dsp.sinoperadores')}</p> : (
-                      <AsignarFila viajeId={v.id} buscarCatalogo={buscarCatalogo} totalOperadores={totalOperadores} asignarYAvisar={asignarYAvisar} />
-                    )}
-                  </div>
-                ))}
-                {(totalSinAsignar ?? sinAsignar.length) > MAX_FILAS ? (
-                  <p className="vj-nota">{t('dsp.semuestran', { max: MAX_FILAS, n: numero((totalSinAsignar ?? sinAsignar.length) - MAX_FILAS, idioma) })}</p>
-                ) : null}
-              </div>
-            )}
-          </Tarjeta>
-
-          {/* ── Quién trae cuánto ── */}
-          <Tarjeta titulo={t('dsp.carga')}>
-            {carga === null ? <Vacio titulo={t('dsp.carga.error')} sub={t('dsp.reintenta')} icono="users" />
-              : carga.length === 0 ? <Vacio titulo={t('dsp.carga.vacio')} sub={t('dsp.carga.vacio.nota')} icono="users" />
-                : (
-                  <>
-                    <Lista etiqueta={t('dsp.carga')}>
-                      {carga.slice(0, 8).map((c) => (
-                        <FilaLista key={c.operadorId} icono="user" titulo={c.nombre}
-                          sub={`${t('dsp.carga.fila', { n: numero(c.enCurso, idioma) })}${c.sinPod > 0 ? t('dsp.carga.sinpod', { n: numero(c.sinPod, idioma) }) : ''}`}
-                          fin={c.activo ? null : <Insignia>{t('dsp.inactivo')}</Insignia>} />
-                      ))}
-                    </Lista>
-                    {carga.length > 8 ? <p className="vj-nota">{t('dsp.carga.mas', { n: numero(carga.length - 8, idioma) })}</p> : null}
-                  </>
+      {/* ── La cola que reparte el día: solo cuando hay algo que repartir (sin pendientes lo dice el primer paso, arriba) ── */}
+      {sinAsignar.length > 0 ? (
+        <Tarjeta clase="mt" titulo={t('dsp.porasignar')} accion={<Insignia tono="alerta">{numero(totalSinAsignar ?? sinAsignar.length, idioma)}</Insignia>}>
+          <div className="vj-cola">
+            {sinAsignar.slice(0, MAX_FILAS).map((v) => (
+              <div key={v.id} className="vj-item">
+                <div className="row">
+                  <b>{v.folio ?? t('dsp.sinfolio')}</b>
+                  <span>{v.origen ?? t('vj.sindato')} → {v.destino ?? t('vj.sindato')}</span>
+                  <span className="sp" />
+                  <span className="muted sm">{fechaMx(v.fechaInicio, idioma)}</span>
+                </div>
+                {totalOperadores === 0 ? <p className="vj-nota">{t('dsp.sinoperadores')}</p> : (
+                  <AsignarFila viajeId={v.id} buscarCatalogo={buscarCatalogo} totalOperadores={totalOperadores} asignarYAvisar={asignarYAvisar} />
                 )}
-          </Tarjeta>
-        </Rejilla>
-      </div>
+              </div>
+            ))}
+            {(totalSinAsignar ?? sinAsignar.length) > MAX_FILAS ? (
+              <p className="vj-nota">{t('dsp.semuestran', { max: MAX_FILAS, n: numero((totalSinAsignar ?? sinAsignar.length) - MAX_FILAS, idioma) })}</p>
+            ) : null}
+          </div>
+        </Tarjeta>
+      ) : null}
 
       {/* FE-2: buscador por folio — GET plano, con el sufijo de previsualización como campo oculto para no perderlo al buscar. */}
       <div className="toolbar mt">
@@ -223,7 +199,9 @@ export function VistaDespacho({ tr = TR_OPERACION_ES, vis = VIS_ES,
               filas={activos.filas.map((v) => ({
                 clave: v.id,
                 celdas: [
-                  <b key="f" className="nowrap">{v.folio}</b>,
+                  <span key="f"><b className="nowrap">{v.folio}</b>
+                    {/* En el celular la columna «Unidad» queda fuera de la vista: el pendiente se dice junto al folio. */}
+                    {v.unidadId === null ? <span className="rv-dsp__falta"><Insignia tono="alerta">{t('dsp.cifra.sinunidad')}</Insignia></span> : null}</span>,
                   v.origen || v.destino ? `${v.origen ?? t('vj.sindato')} → ${v.destino ?? t('vj.sindato')}` : <SinDato texto={t('vj.sindato')} />,
                   v.operadorNombre ?? <span className="muted">{t('dsp.sinasignar')}</span>,
                   // «Asignar unidad después» vive aquí. Sin catálogo no se pinta un control hueco: se enseña lo que hay.
@@ -257,6 +235,24 @@ export function VistaDespacho({ tr = TR_OPERACION_ES, vis = VIS_ES,
             ) : null}
           </>
         )}
+      </Tarjeta>
+
+      {/* ── Quién trae cuánto ── */}
+      <Tarjeta clase="mt rv-dsp__carga" titulo={t('dsp.carga')}>
+        {carga === null ? <Vacio titulo={t('dsp.carga.error')} sub={t('dsp.reintenta')} icono="users" />
+          : carga.length === 0 ? <Vacio titulo={t('dsp.carga.vacio')} sub={t('dsp.carga.vacio.nota')} icono="users" />
+            : (
+              <>
+                <Lista etiqueta={t('dsp.carga')}>
+                  {carga.slice(0, 8).map((c) => (
+                    <FilaLista key={c.operadorId} icono="user" titulo={c.nombre}
+                      sub={`${t('dsp.carga.fila', { n: numero(c.enCurso, idioma) })}${c.sinPod > 0 ? t('dsp.carga.sinpod', { n: numero(c.sinPod, idioma) }) : ''}`}
+                      fin={c.activo ? null : <Insignia>{t('dsp.inactivo')}</Insignia>} />
+                  ))}
+                </Lista>
+                {carga.length > 8 ? <p className="vj-nota">{t('dsp.carga.mas', { n: numero(carga.length - 8, idioma) })}</p> : null}
+              </>
+            )}
       </Tarjeta>
     </MarcoViajes>
   );

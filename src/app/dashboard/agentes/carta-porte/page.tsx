@@ -16,7 +16,7 @@ import { datosParaProveedor, getT } from '@/lib/i18n/servidor';
 import { leerONull } from '@/lib/observability/leer_o_null';
 import { BotonEnlace, Pila } from '@/app/ui-proto/piezas';
 import { querystringCompleto, sufijoTenant } from '../../sufijo';
-import { Bloque, EsqTabla } from '../../bloque';
+import { Bloque, EsqTabla, vigilar } from '../../bloque';
 import { MisCasos } from '../../carta-porte/documentos/mis_casos';
 import { BotonCajon, CajonVistaRapida, EstadoError, StatusChip } from '../piezas';
 import { SeccionNotificaciones } from '../seccion-notificaciones';
@@ -24,7 +24,9 @@ import { FichaCorridas } from '../ficha-corridas';
 import { accionesDeDocumentos } from './acciones-documentos';
 import { accionesDeViajes } from './acciones-viajes';
 import { Canales, Exportacion, Perfiles, SubirDocumento } from './ajustes';
+import type { TrAgentes } from '../i18n-agentes';
 import { AvisoCatalogosSat } from './aviso-catalogos';
+import { escenaDeViaje } from './escena';
 import { DetalleViaje, pillDe } from './detalle-viaje';
 import { FILTROS_ENVIO, PESTANAS_CP, filaDeDocumento, filaDeViaje, filtrarFilas, pasaFiltroEnvio, pestanaDeViaje, type FiltroEnvio, type PestanaCp } from './filas';
 import { leerAjustesCp, leerDocumentosCp, leerMisCasos, leerSinCcp } from './lecturas';
@@ -71,13 +73,15 @@ export default async function PaginaCartaPorte({ searchParams }: { searchParams:
   const sufijo = sufijoTenant(sp);
   const base = Object.fromEntries(new URLSearchParams(sufijo));
 
-  const [docs, viajes, ajustes, sinCcp, catalogos] = await Promise.all([
+  // Lo que no hace falta para pintar la lista llega después, cada uno en su `Bloque`: los ajustes (viven en un cajón) y los viajes sin Carta Porte.
+  const ajustes = vigilar(veDocs ? leerAjustesCp(tenantId) : Promise.resolve(null));
+  const sinCcp = vigilar(leerSinCcp(tenantId));
+  const [docs, viajes, catalogos, idioma] = await Promise.all([
     veDocs ? leerDocumentosCp(tenantId, tab) : Promise.resolve(null),
     // null = no se pudo leer, y la vista lo dice: jamás una pestaña vacía que se lea como «todo en regla».
     veViajes ? leerViajes(tenantId) : Promise.resolve(null),
-    veDocs ? leerAjustesCp(tenantId) : Promise.resolve(null),
-    leerSinCcp(tenantId),
     repoDocs.contarCatalogosSat(CATALOGOS_SAT_VALIDACION.map((c) => c.catalogo)),
+    datosParaProveedor(['shell', 'agentes', 'dinero', 'vis_cuenta']),
   ]);
 
   const viajesDe = (p: PestanaCp) => (viajes?.viajes ?? []).filter((v) => pestanaDeViaje(v) === p);
@@ -110,7 +114,14 @@ export default async function PaginaCartaPorte({ searchParams }: { searchParams:
   const sel = viajes?.viajes.find((v) => v.viajeId === spc.viaje) ?? null;
   const filtrosUrl = { ...base, tab, ...(cliente ? { cliente: cliente.id } : {}), ...(q ? { q } : {}), ...(pagina > 1 ? { pag: String(pagina) } : {}) };
   const casos = mios && docs && asignacion && userId ? await leerMisCasos(tenantId, docs.filas, asignacion.asignados, userId) : null;
-  const idioma = await datosParaProveedor(['shell', 'agentes', 'dinero']);
+  const enPagina = todas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+  // El viaje de cada renglón visible: el suyo, o el que ya tiene ligado el documento. Sale de lo que esta página ya leyó.
+  const viajeDeDoc = new Map((docs?.filas ?? []).map((d) => [d.id, d.viajeId]));
+  const escenas = Object.fromEntries(enPagina.flatMap((f) => {
+    const id = f.tipo === 'viaje' ? f.id : viajeDeDoc.get(f.id);
+    const v = id ? viajes?.viajes.find((x) => x.viajeId === id) : undefined;
+    return v ? [[f.clave, escenaDeViaje(v, { hrefViaje: `${RUTA}?${new URLSearchParams({ ...filtrosUrl, viaje: v.viajeId }).toString()}`, hrefBorrador: `${RUTA_VIAJES}/borrador/${v.viajeId}${sufijo}` })]] : [];
+  }));
 
   return (
     <IdiomaProvider idioma={idioma.idioma} diccionarios={idioma.diccionarios}>
@@ -118,7 +129,7 @@ export default async function PaginaCartaPorte({ searchParams }: { searchParams:
         tr={tr} tab={tab} base={base} conteos={conteos}
         cifras={{ llegaronHoy: docs?.llegaronHoy ?? null, porRevisar: conteos['por-revisar'], enviados: docs?.enviados ?? null, fallidas: conteos.fallidas }}
         filtros={{ cliente: cliente?.id ?? '', q, envio, clientes: docs?.clientes ?? [], mios, opcionesEnvio: FILTROS_ENVIO.map((f) => ({ valor: f, rotulo: f === 'en_curso' && docs?.sinConexion ? tx('cpp.envio.por_conectar') : tx(`cpp.envio.${f}`) })) }}
-        filas={todas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)} totalFiltrado={todas.length} pagina={pagina}
+        filas={enPagina} escenas={escenas} totalFiltrado={todas.length} pagina={pagina}
         sinTraer={(docs ? Math.max(0, docs.total - docs.filas.length) : 0) + (tab !== 'fallidas' && viajes ? Math.max(0, viajes.total - viajes.viajes.length) : 0)}
         fuentesCaidas={[...(veDocs && docs === null ? ['documentos' as const] : []), ...(veViajes && viajes === null && tab !== 'fallidas' ? ['viajes' as const] : [])]}
         vacioInicial={completo && PESTANAS_CP.every((p) => conteos[p] === 0)}
@@ -138,13 +149,9 @@ export default async function PaginaCartaPorte({ searchParams }: { searchParams:
               <BotonCajon id="ajustes" tamano="md" titulo={tx('cpp.ajustes')} disparador={tx('cpp.ajustes')}>
                 <Pila>
                   {puedeVerRuta(rol, `${RUTA}/configuracion`) && <div><BotonEnlace href={`${RUTA}/configuracion${sufijo}`}>{tx('cpp.salida')}</BotonEnlace></div>}
-                  {ajustes === null ? <EstadoError reintentar>{tx('cpp.no_leido.ajustes')}</EstadoError> : (
-                    <>
-                      <Canales tr={trD} buzon={ajustes.buzon} acciones={accDocs} />
-                      <Perfiles tr={trD} perfiles={ajustes.perfiles} acciones={accDocs} />
-                      <Exportacion tr={trD} configs={ajustes.configs} acciones={accDocs} apiSufijo={sufijo ? `&${sufijo.slice(1)}` : ''} aprobados={docs?.aprobados ?? null} />
-                    </>
-                  )}
+                  <Bloque mensaje={tx('cpp.no_leido.ajustes')} esqueleto={<EsqTabla filas={4} />}>
+                    <Ajustes lectura={ajustes} tr={trD} acciones={accDocs} apiSufijo={sufijo ? `&${sufijo.slice(1)}` : ''} aprobados={docs?.aprobados ?? null} mensaje={tx('cpp.no_leido.ajustes')} />
+                  </Bloque>
                   <Bloque mensaje={tx('rest.no_se_pudo_leer_la_configuracion_2')} esqueleto={<EsqTabla filas={4} />}>
                     <SeccionNotificaciones tenantId={tenantId} sp={sp} agenteId="carta_porte" />
                   </Bloque>
@@ -161,7 +168,7 @@ export default async function PaginaCartaPorte({ searchParams }: { searchParams:
           </>
         )}
         misCasos={casos && <div className="mb"><MisCasos tr={trD} sufijo={sufijo} clientes={docs?.clientes ?? []} casos={casos.casos} medicion={casos.medicion} parcial={casos.parcial} /></div>}
-        lateral={<ViajesSinCcp tr={tr} listado={sinCcp} />}
+        lateral={<Bloque mensaje={tx('cartaporte.vista.no_se_pudo_leer_la')} esqueleto={<EsqTabla filas={4} />}><SinCcp lectura={sinCcp} tr={tr} /></Bloque>}
         cajonViaje={sel && (
           <CajonVistaRapida
             titulo={sel.folio ?? sel.viajeId.slice(0, 8)}
@@ -198,4 +205,25 @@ async function leerViajes(tenantId: string): Promise<EstadoCartaPorte | null> {
 /** null = no se pudo leer, y la ficha lo dice. */
 async function Corridas({ tenantId }: { tenantId: string }) {
   return <FichaCorridas corridas={await leerONull('dashboard.carta_porte.sin_corridas', () => ultimasCorridas(tenantId, 'carta_porte'))} />;
+}
+
+/** Los viajes que salieron sin Carta Porte, cuando llega su lectura. */
+async function SinCcp({ lectura, tr }: { lectura: ReturnType<typeof leerSinCcp>; tr: TrAgentes }) {
+  return <ViajesSinCcp tr={tr} listado={await lectura} />;
+}
+
+type AccionesDocs = Parameters<typeof Canales>[0]['acciones'] & Parameters<typeof Perfiles>[0]['acciones'] & Parameters<typeof Exportacion>[0]['acciones'];
+/** Los canales, perfiles y formatos de salida del cajón de ajustes. null = no se pudo leer, y se dice. */
+async function Ajustes({ lectura, tr, acciones, apiSufijo, aprobados, mensaje }: {
+  lectura: ReturnType<typeof leerAjustesCp>; tr: Parameters<typeof Canales>[0]['tr']; acciones: AccionesDocs; apiSufijo: string; aprobados: Parameters<typeof Exportacion>[0]['aprobados']; mensaje: string;
+}) {
+  const a = await lectura;
+  if (a === null) return <EstadoError reintentar>{mensaje}</EstadoError>;
+  return (
+    <Pila>
+      <Canales tr={tr} buzon={a.buzon} acciones={acciones} />
+      <Perfiles tr={tr} perfiles={a.perfiles} acciones={acciones} />
+      <Exportacion tr={tr} configs={a.configs} acciones={acciones} apiSufijo={apiSufijo} aprobados={aprobados} />
+    </Pila>
+  );
 }

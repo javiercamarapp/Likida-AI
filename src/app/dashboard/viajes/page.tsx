@@ -8,6 +8,7 @@ import { getLiquidacionesDeViajes } from '@/lib/likida/analytics';
 import { getViajesRegistro, getConteosViajes } from '@/lib/likida/viajes_registro';
 import { interpretarFilasViajes, importarViajes, archivoTraeCitas } from '@/lib/likida/importar_viajes';
 import { contarHuerfanosPendientes, getZonaHorariaTenant } from '@/lib/likida/repo';
+import { getVehiculoDeViaje } from '@/lib/likida/viaje_vehiculo';
 import { flotaConTms, getClientesDeViajes, getFichaViaje } from '@/lib/likida/viajes_ficha';
 import { zonaOCdmx } from '@/lib/likida/conductor/config';
 import { logger } from '@/lib/logger';
@@ -84,10 +85,11 @@ export default async function PaginaViajes({
   const ids = viajes.map((v) => v.id);
   // El cajón (`?ver=`) solo se arma para un viaje de ESTA página (ya leída por tenant): un id ajeno o inventado no consulta nada.
   const ver = (sp.ver ?? '').trim().slice(0, 64) || null;
-  const [liquidaciones, clientes, ficha] = await Promise.all([
+  const [liquidaciones, clientes, ficha, vehiculo] = await Promise.all([
     getLiquidacionesDeViajes(tenantId, ids),
     getClientesDeViajes(tenantId, ids),
     ver && ids.includes(ver) ? getFichaViaje(tenantId, ver) : Promise.resolve(null),
+    ver && ids.includes(ver) ? getVehiculoDeViaje(tenantId, ver) : Promise.resolve(null),
   ]);
   const liqPorViaje = new Map(liquidaciones.map((l) => [l.viajeId, l]));
 
@@ -194,6 +196,7 @@ export default async function PaginaViajes({
       hayMas={hayMas}
       porPagina={POR_PAGINA}
       ver={ver}
+      vehiculo={vehiculo}
       ficha={ficha}
       destinos={{ cartaPorte: destino('/dashboard/agentes/carta-porte'), peajes: destino('/dashboard/agentes/peajes'), despacho: destino('/dashboard/despacho') }}
       pestanas={pestanasViajes({ activa: 'viajes', rol, perfil, sufijo, tr })}

@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { numero } from '@/lib/formato';
 import { BotonEnlace, EncabezadoPagina, FilaKpi, Kpi, Pestanas, Chips, SinDato } from '@/app/ui-proto/piezas';
-import { Aviso, EstadoError, Tarjeta } from '../piezas';
-import { Anillo } from '@/app/ui-proto/visual/graficas-visual';
-import { trVisCuenta } from '../vis-cuenta-tr';
+import { Aviso, EstadoError } from '../piezas';
 import type { AccionDoc } from '../../carta-porte/documentos/forma_accion';
 import { PESTANAS_CP, type FilaCp, type PestanaCp } from './filas';
 import { FiltrosCartaPorte, TablaCartaPorte } from './tabla';
+import type { EscenaViaje } from './escena';
+import { EleccionCp, ProtagonistaCp } from './protagonista';
 import { TR_ES, type TrAgentes } from '../i18n-agentes';
 import './carta-porte.css';
 
@@ -23,7 +23,7 @@ export interface CifrasCp {
  * Carta Porte: encabezado, cuatro cifras, tres pestañas y la tabla con su tarjeta al lado. Likida prepara, valida y sube al sistema del cliente;
  * no timbra. Lo que se abre en cajones (subir, ajustes, el viaje) llega ya armado por la página. Pura props.
  */
-export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtros, filas, totalFiltrado, pagina, sinTraer, fuentesCaidas, vacioInicial, procesar, avisos, acciones, misCasos, lateral, cajonViaje }: {
+export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtros, filas, totalFiltrado, pagina, sinTraer, fuentesCaidas, vacioInicial, procesar, avisos, acciones, misCasos, lateral, cajonViaje, escenas = {} }: {
   tr?: TrAgentes; tab: PestanaCp; cifras: CifrasCp; conteos: Record<PestanaCp, number | null>;
   /** `?tenant=&rol=&vista=`: viaja en cada enlace. */
   base: Record<string, string>;
@@ -36,6 +36,8 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
   /** No hay nada en ninguna pestaña: el vacío dice cómo empezar. */
   vacioInicial: boolean;
   procesar: AccionDoc | null; avisos?: ReactNode; acciones?: ReactNode; misCasos?: ReactNode; lateral?: ReactNode; cajonViaje?: ReactNode;
+  /** El viaje de cada renglón que se leyó, por su clave: lo que enseña el protagonista. */
+  escenas?: Readonly<Record<string, EscenaViaje>>;
 }) {
   const { t: tx } = tr;
   const dato = (v: number | null) => (v === null ? <SinDato /> : numero(v, tr.idioma));
@@ -45,11 +47,6 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
   const sinFiltro = Object.fromEntries(Object.entries(params).filter(([k]) => k !== 'mios'));
   const qsBase = new URLSearchParams(base).toString();
   const sufijo = qsBase ? `?${qsBase}` : '';
-  const tv = trVisCuenta(tr.idioma);
-  // Las tres pestañas son excluyentes: su suma es el total. Con una sin leer no hay proporción que enseñar.
-  const cuentas = PESTANAS_CP.map((p) => conteos[p]);
-  const totalCp = cuentas.some((c) => c === null) ? 0 : cuentas.reduce<number>((a, c) => a + (c ?? 0), 0);
-  const listas = conteos.listas ?? 0;
   return (
     <div className="cpp">
       <EncabezadoPagina titulo={tx('cpp.titulo')} sub={tx('cpp.sub')} acciones={acciones} />
@@ -72,6 +69,7 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
         ]} /></div>
       )}
       {misCasos}
+      <EleccionCp inicial={filas[0]?.clave ?? null}>
       <div className={lateral ? 'grid g21' : undefined}>
         <section className="card flush cpp-tabla" aria-label={tx(`cpp.tab.${tab}`)}>
           {fuentesCaidas.map((f) => <div key={f} className="cpp-aviso"><EstadoError reintentar>{tx(`cpp.no_leido.${f}`)}</EstadoError></div>)}
@@ -90,16 +88,13 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
           )}
         </section>
         {lateral ? (
-          <div className="stack">
-            {totalCp > 0 && (
-              <Tarjeta titulo={tv('cp.anillo.titulo')}>
-                <Anillo hecho={listas} total={totalCp} aria={tv('cp.anillo.titulo')} lado={112} sub={<p className="muted sm">{tv('cp.anillo.sub', { n: numero(listas, tr.idioma), total: numero(totalCp, tr.idioma) })}</p>} />
-              </Tarjeta>
-            )}
+          <div className="stack cpp-lado">
+            {filas.length > 0 && <ProtagonistaCp filas={filas} escenas={escenas} sufijo={sufijo} />}
             {lateral}
           </div>
         ) : null}
       </div>
+      </EleccionCp>
       {cajonViaje}
     </div>
   );

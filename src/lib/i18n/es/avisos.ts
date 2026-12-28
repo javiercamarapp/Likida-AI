@@ -1,6 +1,9 @@
 // Namespace «avisos»: franjas informativas del panel que no son de un módulo concreto. Fuente de verdad en español;
 // `en/avisos.ts` lo espeja y el compilador exige las mismas claves.
 export const avisos = {
+  'planPausa.titulo.pausada': 'Plan en pausa: los agentes no envían nada',
+  'planPausa.titulo.cancelada': 'Plan cancelado: los agentes no envían nada',
+  'planPausa.titulo.ilegible': 'No se pudo leer el plan de la flota: por seguridad los agentes no envían nada hasta poder confirmarlo',
   'planPausa.ilegible': 'Los datos y los comprobantes siguen entrando; las salidas se reanudan al confirmar el plan.',
   'planPausa.frena': 'Los datos y los comprobantes siguen entrando; no sale ningún mensaje ni correo automático hasta reactivar el plan.',
   'notif.titulo': 'Avisos',

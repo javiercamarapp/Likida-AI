@@ -5,3 +5,10 @@
 .rv-dsp__alta > .fld { flex: 1 1 180px; min-width: 0; }
 .rv-dsp__alta > .btn { margin-bottom: 12px; }
 .rv-dsp__der { text-align: right; }
+/* La unidad ya asignada se lee como texto; el campo aparece al cambiarla. */
+.rv-dsp__puesta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.rv-dsp__carga .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: 24px; }
+.rv-dsp__fila-accion .btn { min-height: 36px; }
+td .rv-dsp__fila-accion { padding: 4px 0; }
+.rv-dsp__falta { display: none; }
+@media (max-width: 700px) { .rv-dsp__falta { display: block; margin: 2px 0 4px; } }

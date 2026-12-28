@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { Send, UserPlus, RefreshCw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -82,6 +82,16 @@ export function AsignarUnidadFila({ viajeId, unidadId, unidadEco, buscarCatalogo
 }) {
   const { t } = useT('operacion', operacionEs);
   const [estado, accion] = useActionState(asignarUnidadViaje, null);
+  // Con unidad puesta se lee la unidad; el campo sale al pedir el cambio. Se recuerda PARA QUÉ unidad se abrió: al cambiarla, se cierra solo.
+  const [abiertoPara, abrirPara] = useState<string | null>(null);
+  if (unidadId && abiertoPara !== unidadId) {
+    return (
+      <div className="rv-dsp__puesta">
+        <b className="nowrap">{unidadEco ?? t('vj.sindato')}</b>
+        <Boton tamano="sm" variante="ghost" onClick={() => abrirPara(unidadId)} aria-label={t('dsp.unidad.aria', { texto: t('dsp.cambiar') })}>{t('dsp.cambiar')}</Boton>
+      </div>
+    );
+  }
   return (
     <div>
       <form action={accion} className="rv-dsp__fila-accion">

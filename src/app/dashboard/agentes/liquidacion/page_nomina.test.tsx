@@ -25,6 +25,7 @@ const m = vi.hoisted(() => {
     leerConfigCorreo: vi.fn(async () => ({ ok: true, valor: { canal: 'correo' } })),
     listarDesgloses: vi.fn(async () => ({ ok: true, valor: { items: [], siguiente: null } })),
     entregasDe: vi.fn(async () => ({ ok: true, valor: [] })),
+    entregasDeVarias: vi.fn(async () => new Map()),
     contarParaInsights: vi.fn(async () => ({ ok: true, valor: { desgloses: 0, entregasPorEstado: {}, excepcionesAbiertas: 0 } })),
     listarExcepciones: vi.fn(async () => ({ ok: true, valor: [] })),
     contarDesglosesEnviadosRhDesde: vi.fn(async () => 0), contarExcepcionesAbiertasPorTipo: vi.fn(async () => ({})),
@@ -71,7 +72,7 @@ vi.mock('@/lib/likida/liquidacion_externa/importar_archivo', () => ({ importarLi
 vi.mock('@/lib/likida/liquidacion_externa/repo_correo', async (orig) => ({
   ...await orig<typeof import('@/lib/likida/liquidacion_externa/repo_correo')>(),
   leerEnviosDesde: async () => [],
-  leerConfigCorreo: m.leerConfigCorreo, listarDesgloses: m.listarDesgloses, entregasDe: m.entregasDe,
+  leerConfigCorreo: m.leerConfigCorreo, listarDesgloses: m.listarDesgloses, entregasDe: m.entregasDe, entregasDeVarias: m.entregasDeVarias,
   contarParaInsights: m.contarParaInsights, listarExcepciones: m.listarExcepciones,
   contarDesglosesEnviadosRhDesde: m.contarDesglosesEnviadosRhDesde, contarExcepcionesAbiertasPorTipo: m.contarExcepcionesAbiertasPorTipo,
   totalNetoDeLaFlota: m.totalNetoDeLaFlota,
@@ -106,7 +107,7 @@ const LECTORES = [
   'getKpis', 'getLiquidaciones', 'contarViajes', 'getLiquidacionesPorDia', 'getHechosSolos', 'getDineroObservadoPorTipo', 'getStatsPorOperador',
   'getValorAhorro', 'getConfig', 'traerResumenCostoIaTenant', 'ultimasCorridas', 'colaRevision', 'listarTerminales', 'buscarCatalogo',
   'contarPorEstado', 'contarNoCoincide', 'listarLiquidacionesExternas', 'leerFormatoFlota', 'leerTelefonosFlota', 'leerPorId',
-  'avisosDiscrepanciaDe', 'leerConfigCorreo', 'listarDesgloses', 'entregasDe', 'contarParaInsights', 'listarExcepciones', 'contarDesglosesEnviadosRhDesde', 'contarExcepcionesAbiertasPorTipo', 'leerFlash', 'canal',
+  'avisosDiscrepanciaDe', 'leerConfigCorreo', 'listarDesgloses', 'entregasDe', 'entregasDeVarias', 'contarParaInsights', 'listarExcepciones', 'contarDesglosesEnviadosRhDesde', 'contarExcepcionesAbiertasPorTipo', 'leerFlash', 'canal',
 ] as const;
 
 beforeEach(() => {

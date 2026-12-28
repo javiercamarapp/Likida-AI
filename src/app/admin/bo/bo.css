@@ -34,7 +34,7 @@
 .bo-doc h4 { margin: 18px 0 6px; font-size: 15px; font-weight: 650; }
 .bo-doc p { margin: 0; }
 .bo-doc ul { margin: 0; padding-left: 18px; list-style: disc; }
-.tbl td:has(> .bo-dos), .tbl td:has(> .bo-servicio) { padding-block: 10px; }
+.tbl td:has(> .bo-dos), .tbl td:has(> a > .bo-dos), .tbl td:has(> .bo-servicio) { padding-block: 10px; }
 .bo-servicio { min-width: 220px; }
 .bo-servicio > span { display: block; margin-top: 4px; }
 .card.soft .card-b > .badge { height: auto; min-height: 22px; max-width: 100%; padding-block: 3px; white-space: normal; }
@@ -63,3 +63,17 @@
 .bo-avisos > summary::-webkit-details-marker { display: none; }
 .bo-avisos > summary > .muted { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
 .bo-avisos > .bo-lista { margin: 0; padding: 4px 16px 14px; }
+/* Lo primero que pide atención, en grande: su estado, qué es, por qué y el botón que lo resuelve. */
+.bo-prota { display: grid; gap: 10px; justify-items: start; }
+.bo-prota h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.4px; overflow-wrap: anywhere; }
+.bo-prota p { max-width: 68ch; overflow-wrap: anywhere; }
+.bo-arriba .li > .sp { min-width: 0; }
+.bo-arriba .li-s { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+@media (max-width: 640px) { .bo-prota .btn { min-height: 44px; } }
+/* En el celular la fila es una ficha (`movil` en las columnas): sin anchos mínimos ni renglones que solo dicen «—». */
+@media (max-width: 640px) {
+  .tbl.tbl-m .bo-dos { min-width: 0; }
+  .tbl.tbl-m td:is(:has(> .bo-dos), :has(> a > .bo-dos)) { padding-block: 0; }
+  .tbl-m .bo-guion { display: none; }
+  .tbl-m .bo-acciones { justify-content: flex-start; flex-wrap: wrap; }
+}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import '../../agentes/liquidacion/proto.css';
+import './ficha.css';
 import { fechaCorta, fechaHoraMx, fechaMx, numero } from '@/lib/formato';
 import { importe } from '@/lib/likida/liquidacion_externa/presentacion';
 import { telefonoVisible } from '@/lib/likida/operador_sin_telefono';
@@ -63,7 +64,7 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
   return (
     <div className="liqp anim">
       <EncabezadoPagina
-        titulo={<span className="liqp-persona"><span className="av liqp-av" aria-hidden="true">{iniciales(o.nombre)}</span>{o.nombre || t('opf.titulo')}</span>}
+        titulo={<span className="liqp-persona op-persona"><span className="av" aria-hidden="true">{iniciales(o.nombre)}</span>{o.nombre || t('opf.titulo')}</span>}
         sub={t('opf.apoyo')}
         acciones={<>{volver}{puedeEditar ? <BotonEnlace href={hrefEditar} variante="p">{t('opf.editar')}</BotonEnlace> : null}</>}
       />
@@ -78,24 +79,33 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
           <Kpi etiqueta={t('opf.p.extraordinarias')} icono="bolt" valor={n(perfil.extraordinarias)} />
         </FilaKpi>
       ) : null}
-      <div className="grid g2 mt">
+      <div className="op-dos mt">
         <Tarjeta titulo={t('opf.datos')} accion={<Insignia tono={o.activo ? 'ok' : 'gris'}>{o.activo ? t('op.activo') : t('op.inactivo')}</Insignia>}>
-          <dl className="liqp-datos">
-            <div><dt>{t('opf.numero')}</dt><dd>{o.numeroEmpleado ?? '—'}</dd></div>
-            <div><dt>{t('opf.tipo')}</dt><dd>{lectura.tipoOperador ?? '—'}</dd></div>
-            <div><dt>{t('opf.correo')}</dt><dd>{o.correo ?? t('opf.sin_dato')}</dd></div>
-            <div><dt>{t('opf.telefono')}</dt><dd>{telefono ?? t('opf.sin_dato')}</dd></div>
-            <div><dt>{t('opf.alta')}</dt><dd>{o.altaEn ? fechaMx(o.altaEn.slice(0, 10)) : '—'}</dd></div>
+          <dl className="kv op-kv">
+            <dt>{t('opf.numero')}</dt><dd>{o.numeroEmpleado ?? '—'}</dd>
+            <dt>{t('opf.tipo')}</dt><dd>{lectura.tipoOperador ?? '—'}</dd>
+            <dt>{t('opf.telefono')}</dt><dd>{telefono ?? t('opf.sin_dato')}</dd>
+            <dt>{t('opf.correo')}</dt><dd>{o.correo ?? t('opf.sin_dato')}</dd>
+            <dt>{t('opf.alta')}</dt><dd>{o.altaEn ? fechaMx(o.altaEn.slice(0, 10)) : '—'}</dd>
           </dl>
         </Tarjeta>
         <Tarjeta titulo={t('opf.perfil')}>
           {perfil === null ? <AvisoCompacto tono="warn" resumen={t('opf.perfil.error')} /> : perfil.bitacoras === 0 ? <p className="muted">{t('opf.perfil.vacio')}</p> : (
-            <dl className="liqp-datos">
-              <div><dt>{t('opf.p.primera')}</dt><dd>{perfil.primera ? fechaHoraMx(perfil.primera) : '—'}</dd></div>
-              <div><dt>{t('opf.p.unidades')}</dt><dd>{perfil.unidades.length > 0 ? perfil.unidades.join(', ') : '—'}</dd></div>
-              <div><dt>{t('opf.p.por_mes')}</dt><dd>{perfil.porMes.map((m) => <span key={m.mes} className="liqp-ayuda">{m.mes} <span className="muted">{t('opf.p.n_bitacoras', { n: n(m.n) })}</span></span>)}</dd></div>
-              <div className="liqp-ancho"><dt>{t('opf.p.conceptos')}</dt><dd>{perfil.conceptos.length === 0 ? '—' : perfil.conceptos.map((c) => <span key={c.concepto} className="liqp-ayuda">{c.concepto} <span className="muted">{t('opf.p.en_n', { n: n(c.veces), total: n(perfil.bitacoras) })}</span></span>)}</dd></div>
-            </dl>
+            <div className="op-act">
+              <section>
+                <h4>{t('opf.p.por_mes')}</h4>
+                <Barras filas={perfil.porMes.map((m) => ({ nombre: m.mes, valor: m.n, texto: t('opf.p.n_bitacoras', { n: n(m.n) }) }))} tope={Math.max(1, ...perfil.porMes.map((m) => m.n))} />
+                <dl className="kv op-kv op-mas">
+                  <dt>{t('opf.p.primera')}</dt><dd>{perfil.primera ? fechaHoraMx(perfil.primera) : '—'}</dd>
+                  <dt>{t('opf.p.unidades')}</dt><dd>{perfil.unidades.length > 0 ? perfil.unidades.join(', ') : '—'}</dd>
+                </dl>
+              </section>
+              <section>
+                <h4>{t('opf.p.conceptos')}</h4>
+                {perfil.conceptos.length === 0 ? <p>—</p>
+                  : <Barras filas={perfil.conceptos.map((c) => ({ nombre: c.concepto, valor: c.veces, texto: t('opf.p.en_n', { n: n(c.veces), total: n(perfil.bitacoras) }) }))} tope={perfil.bitacoras} />}
+              </section>
+            </div>
           )}
         </Tarjeta>
       </div>
@@ -105,8 +115,8 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
           <>
             <Tabla etiqueta={t('opf.historial')}
               columnas={[
-                { titulo: t('opf.col.bitacora') }, { titulo: t('opf.col.fecha') }, { titulo: t('opf.col.periodo') },
-                ...(conDinero ? [{ titulo: t('opf.col.neto'), num: true }] : []), { titulo: t('opf.col.estado') },
+                { titulo: t('opf.col.bitacora'), movil: 'a' }, { titulo: t('opf.col.fecha'), movil: 'c' }, { titulo: t('opf.col.periodo') },
+                ...(conDinero ? [{ titulo: t('opf.col.neto'), num: true, movil: 'b' as const }] : []), { titulo: t('opf.col.estado'), movil: 'd' },
                 ...(conDinero ? [{ titulo: t('opf.col.excel') }] : []),
               ]}
               filas={filas.map((f) => ({
@@ -132,5 +142,19 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
         )}
       </Tarjeta>
     </div>
+  );
+}
+
+/** Una barra por renglón con su conteo escrito: la barra compara, el texto dice cuánto. */
+function Barras({ filas, tope }: { filas: Array<{ nombre: string; valor: number; texto: string }>; tope: number }) {
+  return (
+    <ul className="op-barras">
+      {filas.map((f) => (
+        <li key={f.nombre}>
+          <b>{f.nombre}</b><span className="muted">{f.texto}</span>
+          <svg className="op-barra" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width={Math.min(100, (f.valor / tope) * 100)} height={6} /></svg>
+        </li>
+      ))}
+    </ul>
   );
 }

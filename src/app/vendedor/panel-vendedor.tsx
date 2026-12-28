@@ -12,7 +12,7 @@ import {
 import { mensajeParaPantalla } from '@/lib/likida/errores';
 import { anotarAccionVendedor, type AccionRegistrada } from '@/lib/likida/vendedores_registro';
 import { numero, porcentaje } from '@/lib/formato';
-import { EncabezadoPagina, FilaKpi, Kpi, Pila, Rejilla, Tarjeta, Vacio } from '../ui-proto/piezas';
+import { EncabezadoPagina, FilaKpi, Kpi, Pila, Tarjeta, Vacio } from '../ui-proto/piezas';
 import { Embudo } from '../ui-proto/graficas';
 import { estadoProspectoTr } from '@/lib/i18n/rotulos_tr';
 import { CifraBo } from '../admin/bo/cifra-bo';
@@ -173,6 +173,9 @@ export async function PanelVendedor({
           notas: p.notas,
           estado: normalizarEstadoProspecto(p.estado) ?? p.estado,
           vendedorId: p.vendedorId,
+          contacto: p.contactoNombre,
+          telefono: p.telefono,
+          correo: p.correo,
           citaPorConfirmar: p.citaPorConfirmar ? { inicio: p.citaPorConfirmar.inicio } : null,
           // En SU panel el dueño de cada tarjeta es él (la línea de vendedor
           // ni se pinta — `conVendedor` abajo); al superadmin sí le sirve.
@@ -191,6 +194,19 @@ export async function PanelVendedor({
   const sinDato = tu('vend.sin_dato');
   const cifra = (valor: number, ayuda: string) => <CifraBo valor={prospectos === null ? null : valor} ayuda={ayuda} sinDato={sinDato} />;
 
+  const pie = (
+    <>
+      {etapas.length > 1 ? <Tarjeta titulo={esVendedor ? tVis('vend.embudo') : tVis('vend.embudo_todos')}><Embudo filas={etapas} /></Tarjeta> : null}
+      <Tarjeta titulo={tu('vend.tu_comision')}>
+        <p className="vnd-regla">
+          <span>{tu('vend.regla_primer', { pct: porcentaje(COMISION_PRIMER_MES * 100, 0, idioma) })}</span>
+          <span>{tu('vend.regla_recurrente', { pct: porcentaje(COMISION_RECURRENTE * 100, 0, idioma) })}</span>
+        </p>
+        <p className="muted sm mt">{tu('vend.falta_calculo')}</p>
+      </Tarjeta>
+    </>
+  );
+
   return (
     <>
       <EncabezadoPagina titulo={esVendedor ? tu('vend.mis_prospectos') : tu('vend.prospectos_soporte')} sub={esVendedor ? tu('vend.sub') : tu('vend.sub_soporte')} />
@@ -200,34 +216,22 @@ export async function PanelVendedor({
           <Kpi icono="doc" etiqueta={tu('vend.propuesta')} valor={cifra(totales.proposal + totales.pilot, tv('e26b.vend_propuesta_nota'))} sub={tv('e26b.vend_propuesta_nota')} />
           <Kpi icono="award" etiqueta={esVendedor ? tu('vend.ganados') : tu('vend.ganados_todos')} valor={cifra(totales.won, tv('e26b.vend_ganados_nota'))} sub={tv('e26b.vend_ganados_nota')} />
         </FilaKpi>
-        <Rejilla cols="g21">
-          <div>
-            {columnas === null ? (
-              // Un fallo de lectura no es una cartera vacía: se dice cuál de las dos es.
-              <Tarjeta><div role="alert"><Vacio icono="alert" titulo={tu('vend.no_cargo_t')} sub={tu('vend.no_cargo')} /></div></Tarjeta>
-            ) : (
-              <TableroProspectos
-                columnas={columnas}
-                orden={ESTADOS_PROSPECTO.map((e) => e.valor)}
-                transiciones={TRANSICIONES_PROSPECTO}
-                rotulos={Object.fromEntries(ESTADOS_PROSPECTO.map((e) => [e.valor, e.rotulo]))}
-                mover={accionMover}
-                guardarNota={accionNota}
-                conVendedor={!esVendedor}
-              />
-            )}
-          </div>
-          <Pila>
-          {etapas.length > 1 ? <Tarjeta titulo={esVendedor ? tVis('vend.embudo') : tVis('vend.embudo_todos')}><Embudo filas={etapas} /></Tarjeta> : null}
-          <Tarjeta titulo={tu('vend.tu_comision')}>
-            <p className="vnd-regla">
-              <span>{tu('vend.regla_primer', { pct: porcentaje(COMISION_PRIMER_MES * 100, 0, idioma) })}</span>
-              <span>{tu('vend.regla_recurrente', { pct: porcentaje(COMISION_RECURRENTE * 100, 0, idioma) })}</span>
-            </p>
-            <p className="muted sm mt">{tu('vend.falta_calculo')}</p>
-          </Tarjeta>
-          </Pila>
-        </Rejilla>
+        {columnas === null ? (
+          // Un fallo de lectura no es una cartera vacía: se dice cuál de las dos es.
+          <Pila><Tarjeta><div role="alert"><Vacio icono="alert" titulo={tu('vend.no_cargo_t')} sub={tu('vend.no_cargo')} /></div></Tarjeta>{pie}</Pila>
+        ) : (
+          <TableroProspectos
+            columnas={columnas}
+            orden={ESTADOS_PROSPECTO.map((e) => e.valor)}
+            camino={ESTADOS_PROSPECTO.filter((e) => e.valor !== 'rescheduled' && !FUERA_DEL_EMBUDO.has(e.valor)).map((e) => e.valor)}
+            transiciones={TRANSICIONES_PROSPECTO}
+            rotulos={Object.fromEntries(ESTADOS_PROSPECTO.map((e) => [e.valor, e.rotulo]))}
+            mover={accionMover}
+            guardarNota={accionNota}
+            conVendedor={!esVendedor}
+            pie={pie}
+          />
+        )}
       </Pila>
     </>
   );

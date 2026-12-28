@@ -87,18 +87,33 @@ export default async function PaginaOperadores({
 
   // ── EL ALCANCE (W2). `null` = no edita (rol sin el permiso, o un jefe cuyo
   // patio no se pudo leer: «no sé de qué patio es» no es «de toda la flota»).
-  const alcance = await alcanceDePatio(tenantId, userId, rol);
+  // Va junto con las otras lecturas que no dependen de él (abajo); cada una conserva su propia salida cuando falla.
+  // El día del CHOFER (México), no el UTC del servidor — a las 6pm de CDMX
+  // una licencia que vence "hoy" ya se marcaba vencida con el día UTC.
+  const hoy = hoyMx(new Date(ahoraMs()));
+  const q = sanearQ(sp.q);
+  const pCruda = Number(sp.p);
+  const paginaPedida = Number.isInteger(pCruda) && pCruda >= 1 ? pCruda : 1;
+  const [alcance, patios, lecturas] = await Promise.all([
+    alcanceDePatio(tenantId, userId, rol),
+    // Sin patios el selector no se pinta; el servidor sigue exigiendo el alcance.
+    (async (): Promise<Awaited<ReturnType<typeof getTerminales>>> => { try { return await getTerminales(tenantId); } catch { return []; } })(),
+    // Los KPIs son de la FLOTA ENTERA, no de la página: un semáforo calculado sobre 25 de 800 diría que no hay licencias vencidas porque
+    // cayeron en la página 12. `null` = no se pudo contar, y la vista pinta «—».
+    (async () => {
+      try {
+        return await Promise.all([
+          getOperadoresRegistro(tenantId, { q, pagina: paginaPedida, porPagina: OPERADORES_POR_PAGINA }),
+          getOperadoresConteos(tenantId, hoy, DIAS_AVISO),
+        ]);
+      } catch { return null; }
+    })(),
+  ]);
   const puedeEditar = alcance !== null;
-  let patios: Awaited<ReturnType<typeof getTerminales>> = [];
-  try { patios = await getTerminales(tenantId); } catch { /* el selector no se pinta; el servidor sigue exigiendo el alcance */ }
   const patioDelJefe = alcance?.tipo === 'patio'
     ? (patios.find((p) => p.id === alcance.terminalId)?.nombre ?? ta('pat.tuPatio'))
     : null;
   const camposOcultos = camposDeSufijo(sp);
-
-  // El día del CHOFER (México), no el UTC del servidor — a las 6pm de CDMX
-  // una licencia que vence "hoy" ya se marcaba vencida con el día UTC.
-  const hoy = hoyMx(new Date(ahoraMs()));
 
   // ── LA PÁGINA LA CORTA LA BASE, NO LA PANTALLA (auditoría 24, ADM-2) ─────
   //
@@ -112,9 +127,6 @@ export default async function PaginaOperadores({
   // TOTAL y devuelve el `total` en la MISMA respuesta, y
   // `operadores_conteos_tenant` cuenta los KPIs sobre la FLOTA ENTERA. El
   // «25 de N» del pie vuelve a ser verdad sin traerse las N filas.
-  const q = sanearQ(sp.q);
-  const pCruda = Number(sp.p);
-  const paginaPedida = Number.isInteger(pCruda) && pCruda >= 1 ? pCruda : 1;
 
   // ── UNA LECTURA CAÍDA NO TUMBA LA PANTALLA (auditoría de frontend, FE-3) ─
   // Estas lecturas LANZAN cuando no pueden demostrar lo que devuelven. Sin
@@ -123,38 +135,32 @@ export default async function PaginaOperadores({
   // depende de esa lectura. Con él, la vista pinta la sección caída
   // DICIÉNDOLO, que no es lo mismo que una lista vacía ("aún no hay
   // operadores dados de alta" sería mentira, y la peor).
-  let registro: Awaited<ReturnType<typeof getOperadoresRegistro>> | null;
-  let conteos: Awaited<ReturnType<typeof getOperadoresConteos>> = null;
-  try {
-    registro = await getOperadoresRegistro(tenantId, { q, pagina: paginaPedida, porPagina: OPERADORES_POR_PAGINA });
-    // Los KPIs son de la FLOTA ENTERA, no de la página: un semáforo calculado
-    // sobre 25 de 800 diría que no hay licencias vencidas porque cayeron en la
-    // página 12. `null` = no se pudo contar, y la vista pinta «—».
-    conteos = await getOperadoresConteos(tenantId, hoy, DIAS_AVISO);
-  } catch {
-    registro = null;
-  }
+  const registro = lecturas?.[0] ?? null;
+  const conteos = lecturas?.[1] ?? null;
 
   // El patio y la invitación de CADA fila de la página, en un `in(...)` cada uno
   // (no una consulta por fila). Si no se pueden leer, no se inventa: sin patio
   // conocido, un jefe con patio no edita la fila; sin invitación conocida, no se
   // pinta el estado.
   const idsPagina = (registro?.filas ?? []).map((o) => o.operadorId);
-  let patioPorId: Map<string, string | null> | null = null;
-  let invitacionPorId: Map<string, InvitacionDeOperador> | null = null;
-  try { patioPorId = await terminalesDeRegistros('operador', tenantId, idsPagina); } catch { /* ver arriba */ }
-  try { invitacionPorId = await estadoInvitaciones(tenantId, idsPagina); } catch { /* ver arriba */ }
-  let contactoPorId: Map<string, ContactoEnRegistro> | null = null;
-  try { contactoPorId = await contactosDeOperadores(tenantId, idsPagina); } catch { /* la celda dice que no se pudo leer, no «sin correo» */ }
+  const [patioPorId, invitacionPorId, contactoPorId, invitaciones, sinWhatsApp, tr] = await Promise.all([
+    (async (): Promise<Map<string, string | null> | null> => { try { return await terminalesDeRegistros('operador', tenantId, idsPagina); } catch { return null; } })(),
+    (async (): Promise<Map<string, InvitacionDeOperador> | null> => { try { return await estadoInvitaciones(tenantId, idsPagina); } catch { return null; } })(),
+    // Sin esta lectura la celda dice que no se pudo leer, no «sin correo».
+    (async (): Promise<Map<string, ContactoEnRegistro> | null> => { try { return await contactosDeOperadores(tenantId, idsPagina); } catch { return null; } })(),
+    // Si no se pudieron contar, la tarjeta no se pinta: contar mal sería afirmar «0 pendientes».
+    (async (): Promise<{ pendientes: number; conFallo: number } | null> => {
+      if (!alcance) return null;
+      try {
+        const [pendientes, conFallo] = await Promise.all([contarPendientes(tenantId, alcance), contarConFallo(tenantId, alcance)]);
+        return { pendientes, conFallo };
+      } catch { return null; }
+    })(),
+    // Flota con el desglose por correo (0932): el alta admite operadores sin WhatsApp (nº de empleado + correo).
+    puedeEditar ? permiteAltaSinTelefono(tenantId) : Promise.resolve(false),
+    getT('operacion'),
+  ]);
   const nombreDePatio = new Map(patios.map((p) => [p.id, p.nombre] as const));
-
-  let invitaciones: { pendientes: number; conFallo: number } | null = null;
-  if (puedeEditar) {
-    try {
-      const a = alcance ?? { tipo: 'flota' as const };
-      invitaciones = { pendientes: await contarPendientes(tenantId, a), conFallo: await contarConFallo(tenantId, a) };
-    } catch { /* la tarjeta no se pinta: contar mal sería afirmar «0 pendientes» */ }
-  }
 
   const filas: FilaOperador[] = (registro?.filas ?? []).map((o) => ({
     terminalId: patioPorId?.get(o.operadorId) ?? null,
@@ -350,10 +356,6 @@ export default async function PaginaOperadores({
     }
   }
 
-  // Flota con el desglose por correo (0932): el alta admite operadores sin WhatsApp (nº de empleado + correo).
-  const sinWhatsApp = puedeEditar ? await permiteAltaSinTelefono(tenantId) : false;
-
-  const tr = await getT('operacion');
   return (
     <MarcoLiquidaciones
       activa="operadores" rol={rol} tenantId={tenantId} sufijo={sufijo} sub={fraseOperadores(conteos, tr)}

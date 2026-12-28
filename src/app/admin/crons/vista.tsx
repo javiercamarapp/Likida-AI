@@ -8,6 +8,7 @@ import type { TrDe } from '@/lib/i18n/tr_tipos';
 import { Puntos } from '@/app/ui-proto/visual/graficas-visual';
 import { CifraBo } from '../bo/cifra-bo';
 import { PestanasBo, type TBo } from '../bo/piezas-bo';
+import { Plegado } from '../bo/por-mes';
 import {
   nombreReloj, oficioReloj, cadaCuanto, desdeHace, guiaDeArreglo, porQueNoCorrio, resumenDetalle, resumenRelojes,
 } from './estado-relojes';
@@ -57,9 +58,39 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, tv = TV_ES
   const malos = new Set([...sinLatir, ...conFallo]);
   const guias = lista.map((x) => guiaDeArreglo(x.cron, x.l, t)).filter((g) => g !== null);
   const nombres = nombreReloj(t);
-  // Lo que no late o falló va primero; dentro de cada grupo se conserva el orden del catálogo.
-  const orden = [...lista].sort((a, b) => Number(malos.has(b.cron)) - Number(malos.has(a.cron)));
+  // Por gravedad: falló o dejó de latir, nunca latió, quedó a medias. Dentro de cada grupo se conserva el orden del catálogo.
+  const deParciales = new Set(parciales);
+  const gravedad = ({ cron, l }: Fila) => (l.ultimoEstado === 'fallo' || l.estado === 'vencido' ? 0 : malos.has(cron) ? 1 : deParciales.has(cron) ? 2 : 3);
+  const porRevisar = lista.filter((x) => gravedad(x) < 3).sort((a, b) => gravedad(a) - gravedad(b));
+  const alDia = lista.filter((x) => gravedad(x) === 3);
   const sinDato = tb('comun.sin_dato');
+  const tabla = (filas: readonly Fila[]) => (
+    <Tabla
+      etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')}
+      columnas={[
+        { titulo: t('crons_vista.reloj'), movil: 'a' }, { titulo: t('crons_vista.cadencia'), movil: 'c' }, { titulo: t('crons_vista.pulso'), movil: 'b' },
+        { titulo: t('crons_vista.ultimo_latido') }, { titulo: t('crons_vista.como_le_fue'), movil: 'd' }, { titulo: t('crons_vista.por_que') },
+      ]}
+      filas={filas.map(({ cron, l }) => {
+        const pulso = chipSalud(t)[l.estado];
+        const ultimo = l.ultimoEstado === null ? null : chipUltimo(t)[l.ultimoEstado] ?? { tono: 'gris' as const, etiqueta: l.ultimoEstado };
+        const porQue = porQueNoCorrio(l, t);
+        return {
+          clave: cron,
+          celdas: [
+            <span key="r" className="bo-dos"><b>{nombres[cron]}</b><span className="muted sm">{oficioReloj(t)[cron]}</span></span>,
+            cadaCuanto(l.cadenciaMs, t),
+            <Insignia key="p" tono={pulso.tono}>{pulso.etiqueta}</Insignia>,
+            // El «hace» se lee de un golpe; la fecha exacta es la que se pega en un reporte.
+            l.ultimoLatido === null ? <span key="u" className="bo-guion">{desdeHace(l.haceMin, t)}</span>
+              : <span key="u" className="bo-dos">{fechaHoraMx(l.ultimoLatido, idioma)}<span className="muted sm">{desdeHace(l.haceMin, t)}</span></span>,
+            ultimo ? <Insignia key="f" tono={ultimo.tono}>{ultimo.etiqueta}</Insignia> : <span key="gf" className="bo-guion">—</span>,
+            porQue.causa === 'ninguna' ? <span key="gq" className="bo-guion">—</span> : <span key="q" className="bo-dos sm">{porQue.texto}</span>,
+          ],
+        };
+      })}
+    />
+  );
 
   return (
     <>
@@ -112,30 +143,9 @@ export function VistaCrons({ latidos, t = T_SISTEMA_ES, tb = T_BO_ES, tv = TV_ES
                 { etiqueta: tv('crons.al_dia'), valor: lista.length - malos.size - parciales.length, tono: 'claro' },
               ]} />
             </div> : null}
-            <Tabla
-              etiqueta={t('crons_vista.relojes_del_sistema_uno_por_uno')}
-              columnas={[
-                { titulo: t('crons_vista.reloj') }, { titulo: t('crons_vista.cadencia') }, { titulo: t('crons_vista.pulso') },
-                { titulo: t('crons_vista.ultimo_latido') }, { titulo: t('crons_vista.como_le_fue') }, { titulo: t('crons_vista.por_que') },
-              ]}
-              filas={orden.map(({ cron, l }) => {
-                const pulso = chipSalud(t)[l.estado];
-                const ultimo = l.ultimoEstado === null ? null : chipUltimo(t)[l.ultimoEstado] ?? { tono: 'gris' as const, etiqueta: l.ultimoEstado };
-                const porQue = porQueNoCorrio(l, t);
-                return {
-                  clave: cron,
-                  celdas: [
-                    <span key="r" className="bo-dos"><b>{nombres[cron]}</b><span className="muted sm">{oficioReloj(t)[cron]}</span></span>,
-                    cadaCuanto(l.cadenciaMs, t),
-                    <Insignia key="p" tono={pulso.tono}>{pulso.etiqueta}</Insignia>,
-                    // El «hace» se lee de un golpe; la fecha exacta es la que se pega en un reporte.
-                    <span key="u" className="bo-dos">{l.ultimoLatido === null ? '—' : fechaHoraMx(l.ultimoLatido, idioma)}<span className="muted sm">{desdeHace(l.haceMin, t)}</span></span>,
-                    ultimo ? <Insignia key="f" tono={ultimo.tono}>{ultimo.etiqueta}</Insignia> : '—',
-                    porQue.causa === 'ninguna' ? '—' : <span key="q" className="bo-dos sm">{porQue.texto}</span>,
-                  ],
-                };
-              })}
-            />
+            {porRevisar.length > 0 ? tabla(porRevisar) : null}
+            {/* Con algo por revisar, lo que va al día queda plegado; si todo va al día, es la lista. */}
+            {alDia.length === 0 ? null : porRevisar.length === 0 ? tabla(alDia) : <Plegado clase="" titulo={tb('sal.tareas_bien', { n: alDia.length })}>{tabla(alDia)}</Plegado>}
           </Tarjeta>
         </>
       )}

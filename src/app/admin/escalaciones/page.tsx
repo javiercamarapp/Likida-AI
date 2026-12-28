@@ -92,8 +92,8 @@ export default async function EscalacionesPage({ searchParams }: { searchParams?
         <Tabla
           etiqueta={t('escalaciones.cola_de_escalaciones')}
           columnas={[
-            { titulo: t('escalaciones.que_espera') }, { titulo: t('escalaciones.fuente') }, { titulo: t('escalaciones.flota') }, { titulo: t('escalaciones.desde') },
-            { titulo: t('escalaciones.vence') }, { titulo: <span className="sr">{t('escalaciones.se_resuelve_en')}</span>, num: true },
+            { titulo: t('escalaciones.que_espera'), movil: 'a' }, { titulo: t('escalaciones.fuente'), movil: 'd' }, { titulo: t('escalaciones.flota'), movil: 'c' }, { titulo: t('escalaciones.desde') },
+            { titulo: t('escalaciones.vence'), movil: 'b' }, { titulo: <span className="sr">{t('escalaciones.se_resuelve_en')}</span>, num: true },
           ]}
           vacio={ilegibles.length === 0
             ? { titulo: tb('esc.nada'), sub: tb('esc.nada_sub'), icono: 'checkc' }
@@ -103,7 +103,7 @@ export default async function EscalacionesPage({ searchParams }: { searchParams?
             celdas: [
               <span key="q"><b>{it.titulo}</b>{it.detalle ? <span className="muted sm"><br />{it.detalle}</span> : null}</span>,
               nombreFuenteTr(it.fuente, tSis), it.tenantNombre, `${fechaHoraMx(it.desde)} · ${edadDe(it.desde, ahora, td)}`,
-              it.vence ? <Insignia key="v" tono={new Date(it.vence).getTime() < ahora ? 'critico' : 'gris'}>{fechaMx(it.vence)}</Insignia> : '—',
+              it.vence ? <Insignia key="v" tono={new Date(it.vence).getTime() < ahora ? 'critico' : 'gris'}>{fechaMx(it.vence)}</Insignia> : <span key="gv" className="bo-guion">—</span>,
               // Sin pantalla a la cual llevar, se dice: un enlace que rebota es peor que ninguno.
               <span key="r" className="row">
                 <BotonEnlace href={urlCasoExamen(it)} variante="g" tam="sm">{tMon('caso.boton')}</BotonEnlace>

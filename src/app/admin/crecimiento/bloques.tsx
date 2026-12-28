@@ -32,6 +32,11 @@ const campanasAdmin = cache(() => leerONull('admin.crecimiento.sin_campanas', ()
 // La mitad de PRODUCTO del funnel (0251): altas → activadas → de pago. null = no se pudo leer, y se dice.
 const embudoActivacionAdmin = cache(() => leerONull('admin.crecimiento.sin_embudo_activacion', () => getEmbudoActivacion()));
 
+/** Arranca de una vez todas las lecturas de la página. `cache()` las comparte con cada bloque y ninguna rechaza (`leerONull`), así que no se repiten. */
+export function iniciarLecturas(): void {
+  void resumenNegocio(); void prospectosPorEstado(); void adquisicionAdmin(); void campanasAdmin(); void embudoActivacionAdmin();
+}
+
 export async function BloqueEmbudoAdquisicion() {
   const { t: ta } = await getT('admin_dinero');
   const { t: tf } = await getT('admin_flotas');
@@ -82,7 +87,7 @@ export async function BloqueCostoLead() {
     <Tarjeta titulo={ta('crecimiento_bloques.costo_por_lead_por')} variante="flush">
       <Tabla
         etiqueta={ta('crecimiento_bloques.costo_por_lead_por')}
-        columnas={[{ titulo: ta('crecimiento_bloques.fuente') }, { titulo: ta('crecimiento_bloques.leads'), num: true }, { titulo: ta('crecimiento_bloques.ultimo') }, { titulo: ta('crecimiento_bloques.costo_por_lead') }]}
+        columnas={[{ titulo: ta('crecimiento_bloques.fuente'), movil: 'a' }, { titulo: ta('crecimiento_bloques.leads'), num: true, movil: 'b' }, { titulo: ta('crecimiento_bloques.ultimo'), movil: 'c' }, { titulo: ta('crecimiento_bloques.costo_por_lead') }]}
         vacio={{ titulo: ta('crecimiento_bloques.sin_leads_capturados'), sub: ta('crecimiento_bloques.aparece_en_cuanto_entra'), icono: 'users' }}
         filas={adquisicion.porFuente.map((f) => ({
           clave: f.fuente,

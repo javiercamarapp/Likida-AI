@@ -13,6 +13,8 @@ import type { AccionDeForma } from '@/app/ui-proto/logica/resultado';
 import { CampoTexto, FormaConAviso } from '../../bo/formas-compat';
 import { SeccionInterruptores } from '../../observabilidad/interruptores-ui';
 import { BotonCapa } from '../../bo/capas-bo';
+import { VacioCorto } from '../../bo/por-mes';
+import { pillTicket } from '../../../dashboard/soporte/estatus';
 import { SeccionesFicha } from './secciones';
 import { AgentesProximamente } from './agentes-proximamente';
 
@@ -92,7 +94,7 @@ export function Ficha360({
             <Lista>
               {f.tickets.slice(0, 5).map((x) => (
                 <FilaLista key={x.id} titulo={x.asunto}
-                  fin={<Insignia tono={x.estado === 'resuelto' ? 'ok' : x.horasRestantes !== null && x.horasRestantes < 0 ? 'critico' : 'gris'}>{x.estado}</Insignia>} />
+                  fin={<Insignia tono={x.estado === 'resuelto' ? 'ok' : x.horasRestantes !== null && x.horasRestantes < 0 ? 'critico' : 'gris'}>{pillTicket(x.estado).etiqueta}</Insignia>} />
               ))}
             </Lista>
           )}
@@ -103,7 +105,7 @@ export function Ficha360({
           {f.corridas === null ? error(t('flotas_ficha.no_se_pudieron_leer_2')) : (
             <Tabla
               etiqueta={t('flotas_ficha.corridas_de_agentes_de')} vacio={{ titulo: t('flotas_ficha.sin_corridas_de_agentes'), icono: 'agent' }}
-              columnas={[{ titulo: t('flotas_ficha.agente') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.cuando') }]}
+              columnas={[{ titulo: t('flotas_ficha.agente'), movil: 'a' }, { titulo: t('flotas_ficha.estado'), movil: 'b' }, { titulo: t('flotas_ficha.cuando') }]}
               filas={f.corridas.map((c, i) => ({ clave: `${c.agente}-${c.fin}-${i}`, celdas: [<b key="a">{c.agente}</b>, <Insignia key="e" tono={TONO_CORRIDA[c.estado] ?? 'gris'}>{c.estado}</Insignia>, `${c.disparo} · ${fechaCorta(c.fin)}`] }))}
             />
           )}
@@ -124,7 +126,7 @@ export function Ficha360({
           <Tabla
             etiqueta={t('flotas_ficha.personas_de_la_flota')}
             vacio={{ titulo: t('flotas_ficha.nadie_puede_entrar_todavia'), sub: t('flotas_ficha.da_de_alta_a'), icono: 'users' }}
-            columnas={[{ titulo: t('flotas_ficha.persona') }, { titulo: t('flotas_ficha.rol') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.ultimo_acceso') }]}
+            columnas={[{ titulo: t('flotas_ficha.persona'), movil: 'a' }, { titulo: t('flotas_ficha.rol'), movil: 'c' }, { titulo: t('flotas_ficha.estado'), movil: 'b' }, { titulo: t('flotas_ficha.ultimo_acceso'), movil: 'd' }]}
             filas={personas.map((p) => ({
               clave: p.id,
               celdas: [
@@ -155,9 +157,9 @@ export function Ficha360({
         ) : <p>{t('flotas_ficha.sin_suscripcion_todavia_no')} {f.tenant.plan}.</p>}
       </Tarjeta>
       <Tarjeta titulo={t('flotas_ficha.facturas_saas')} accion={<BotonEnlace href="/admin/facturas" variante="g" tam="sm">{t('px.ver_facturas')}</BotonEnlace>}>
-        {f.facturasSaas === null ? error(t('flotas_ficha.no_se_pudieron_leer_3')) : (
+        {f.facturasSaas === null ? error(t('flotas_ficha.no_se_pudieron_leer_3')) : f.facturasSaas.length === 0 ? <VacioCorto titulo={t('flotas_ficha.sin_facturas_emitidas')} icono="invoice" /> : (
           <Tabla
-            etiqueta={t('flotas_ficha.facturas_saas_de_la')} vacio={{ titulo: t('flotas_ficha.sin_facturas_emitidas'), icono: 'invoice' }}
+            etiqueta={t('flotas_ficha.facturas_saas_de_la')}
             columnas={[{ titulo: t('flotas_ficha.periodo') }, { titulo: t('flotas_ficha.monto'), num: true }, { titulo: t('flotas_ficha.estado') }]}
             filas={f.facturasSaas.map((x) => ({ clave: x.id, celdas: [`${fechaCorta(x.periodoInicio)} – ${fechaCorta(x.periodoFin)}`, mxn(x.monto), x.estado] }))}
           />
@@ -186,7 +188,7 @@ export function Ficha360({
         ) : null}
         <Tabla
           etiqueta={t('flotas_ficha.casillas_de_arranque')}
-          columnas={[{ titulo: t('flotas_ficha.casilla') }, { titulo: t('flotas_ficha.estado') }, { titulo: t('flotas_ficha.resolver'), num: true }]}
+          columnas={[{ titulo: t('flotas_ficha.casilla'), movil: 'a' }, { titulo: t('flotas_ficha.estado'), movil: 'b' }, { titulo: t('flotas_ficha.resolver'), num: true }]}
           filas={casillas.map((c) => ({
             clave: c.clave,
             celdas: [

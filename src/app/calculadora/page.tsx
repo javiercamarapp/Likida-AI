@@ -25,8 +25,8 @@ export default async function PaginaCalculadora() {
       rotulo={t('cal.rotulo')}
       titulo={t('cal.titulo')}
       apoyo={t('cal.apoyo')}
+      ancho="ancho"
     >
-      <div className="rv-flujo" aria-hidden="true" />
       <PulsoSitio pagina="calculadora" />
       <div className="rv-pub__prosa">
         <Calculadora />

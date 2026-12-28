@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Icono } from '@/app/ui-proto/iconos';
-import { Insignia, RenglonElegible, SinDato, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
+import { Insignia, RenglonElegible, SinDato, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import { MapaSeguimiento, type CamionEnMapa, type TextosMapa } from '@/app/ui-v2/mapa/mapa-seguimiento';
 import type { IdiomaFormato } from '@/lib/formato';
 
@@ -13,16 +13,16 @@ export interface FilaEnVivo {
   senal: string | null;
   insignia: { tono: TonoInsignia; texto: string } | null;
   masVieja: boolean;
-  /** El detalle del viaje (último hito, excepciones): se pinta bajo la lista al elegirlo. */
+  /** El detalle del viaje (último hito, excepciones): se pinta en la ficha al elegirlo. */
   detalle: ReactNode;
 }
 
 export interface TextosEnVivo {
-  lista: string; masVieja: string; sinPosicion: { titulo: string; sub: string }; leyenda: { con: string; sin: string }; nota: string; etiquetaMapa: string; mapa: TextosMapa;
+  lista: string; ficha: string; masVieja: string; sinPosicion: { titulo: string; sub: string }; leyenda: { con: string; sin: string }; nota: string; etiquetaMapa: string; mapa: TextosMapa;
 }
 
 /**
- * La pantalla partida del prototipo: a la izquierda la lista de viajes y el detalle del elegido; a la derecha el mapa a toda la altura. Elegir en
+ * Lista de viajes a la izquierda, mapa al centro y la ficha del elegido a la derecha. Elegir en
  * la lista acerca el mapa a ese camión, y pulsar un camión elige su fila.
  */
 export function EnVivo({ filas, camiones, textos, idioma, inicial, cabeza }: {
@@ -41,20 +41,19 @@ export function EnVivo({ filas, camiones, textos, idioma, inicial, cabeza }: {
           {filas.map((f) => (
             <RenglonElegible key={f.id} elegido={f.id === sel?.id} data-mas-vieja={f.masVieja || undefined} onClick={() => setElegido(f.id)}>
               <span className="n"><Icono nombre="truck" /></span>
+              {/* Tres renglones de alto fijo: la lista no se mueve al cargar la letra y caben más unidades. La ruta completa está en la ficha. */}
               <span className="sp">
-                <span className="vv-t"><b>{f.folio}</b> · {f.ruta}</span>
-                <span className="muted sm vv-t">{f.quien}</span>
-              </span>
-              <span className="vv-fin">
-                {f.senal ? <b>{f.senal}</b> : <SinDato />}
-                {f.insignia ? <span><Insignia tono={f.insignia.tono}>{f.insignia.texto}</Insignia></span> : null}
+                <span className="vv-l"><b>{f.folio}</b>{f.senal ? <b>{f.senal}</b> : <SinDato />}</span>
+                <span className="vv-t" title={f.ruta}>{f.ruta}</span>
+                <span className="vv-l"><span className="muted sm vv-t">{f.quien}</span>{f.insignia ? <Insignia tono={f.insignia.tono}>{f.insignia.texto}</Insignia> : null}</span>
                 {f.masVieja ? <span className="sm vv-vieja">{textos.masVieja}</span> : null}
               </span>
             </RenglonElegible>
           ))}
         </div>
-        {sel ? <div className="vv-det" key={sel.id}>{sel.detalle}</div> : null}
       </div>
+      {/* Va después de la lista y antes del mapa: en celular la ficha queda junto a lo que se eligió; en escritorio la hoja de estilos la pone a la derecha. */}
+      {sel ? <Tarjeta clase="vv-det" etiqueta={textos.ficha}><div aria-live="polite"><div key={sel.id} className="vv-det-c">{sel.detalle}</div></div></Tarjeta> : null}
       <div className="mapa-w vv-mapa">
         {camiones.length === 0 ? <div className="vv-sin"><Vacio titulo={textos.sinPosicion.titulo} sub={textos.sinPosicion.sub} icono="live" /></div> : (
           <>

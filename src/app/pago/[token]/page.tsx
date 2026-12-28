@@ -9,6 +9,7 @@ import {
 } from '@/lib/likida/portal_pago_lectura';
 import { FormaDePago } from './forma';
 import { MarcoAcceso } from '../../marco-acceso';
+import './pago.css';
 import { getT } from '@/lib/i18n/servidor';
 import type { TrPublico } from '@/lib/i18n/publico_tr';
 
@@ -162,12 +163,14 @@ function Contenido({ v, token, tr }: { v: VistaPortal; token: string; tr: TrPubl
     >
       {/* ── EL SALDO ─────────────────────────────────────────────────────── */}
       <section>
-        <p><span className="muted sm">{t('pg.r.saldo')}</span><b className="kpi-v">{f.saldo === null ? t('pg.sin_dato') : mxn(f.saldo, idioma)}</b></p>
+        <div className="pg-saldo">
+          <p><span className="muted sm">{t('pg.r.saldo')}</span><b>{f.saldo === null ? t('pg.sin_dato') : mxn(f.saldo, idioma)}</b></p>
+          <p><span className="muted sm">{t('pg.r.vence')}</span><strong>{f.venceEn ? fecha(f.venceEn) : t('pg.sin_plazo')}</strong></p>
+        </div>
         <dl className="kv">
           <dt>{t('pg.r.total')}</dt><dd>{mxn(f.total, idioma)}</dd>
           <dt>{t('pg.r.pagado')}</dt><dd>{f.pagado === null ? t('pg.sin_dato') : mxn(f.pagado, idioma)}</dd>
           <dt>{t('pg.r.fecha')}</dt><dd>{fecha(f.fecha)}</dd>
-          <dt>{t('pg.r.vence')}</dt><dd>{f.venceEn ? fecha(f.venceEn) : t('pg.sin_plazo')}</dd>
           {f.cfdiUuid && <><dt>{t('pg.r.uuid')}</dt><dd>{f.cfdiUuid}</dd></>}
         </dl>
         {f.saldo === null && <p className="acceso-nota sm">{t('pg.saldo.no_calculable')}</p>}
@@ -177,12 +180,11 @@ function Contenido({ v, token, tr }: { v: VistaPortal; token: string; tr: TrPubl
       {v.propuestas.length > 0 && (
         <section>
           <h2>{t('pg.reg.titulo')}</h2>
-          <ul className="acceso-lista">
+          <ul className="pg-pagos">
             {v.propuestas.map((p, i) => (
               <li key={i}>
                 <span>{t('pg.reg.linea', { monto: mxn(p.monto, idioma), fecha: fecha(p.fecha), referencia: p.referencia })}</span>
-                {' — '}
-                <span>{t(`pg.estado.${p.estado}`)}</span>
+                <span className={`pg-estado ${p.estado}`}>{t(`pg.estado.${p.estado}`)}</span>
               </li>
             ))}
           </ul>

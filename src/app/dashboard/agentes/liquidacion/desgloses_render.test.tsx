@@ -1,11 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-// El cajón es cliente (portal + router): aquí se prueba lo que lleva dentro, así que se pinta su contenido con el mismo título, pie y enlace de cierre.
-vi.mock('./cajon-url', () => ({
-  CajonUrl: ({ titulo, hrefCerrar, pie, children }: { titulo: string; hrefCerrar: string; pie?: React.ReactNode; children: React.ReactNode }) => (
-    <section aria-label={titulo}><h2>{titulo}</h2><a href={hrefCerrar}>Cerrar</a>{children}<footer>{pie}</footer></section>
-  ),
-}));
 import { TarjetaNetoPorDia,
   SeccionDesgloses, CifrasDesgloses, porcentajeEntregado, type CifrasLiquidaciones, destinosDe, cumpleFiltro, leerFiltroDesglose, leerDia, rotuloDestino, ayudaDestino,
   type FilaDesglose, type FichasDesgloses, type LecturaDesgloses, type DesglosesProps,
@@ -584,6 +578,21 @@ describe('la lista enlaza a su detalle y el texto no habla del otro canal', () =
     expect(html).toContain(`des_det=${LIQ_ID}`);
     expect(html).toContain('des_estado=entregado');
     expect(html).toContain('#detalle-desglose');
+  });
+
+  it('sin elección el recibo es el del primero de la lista; con `des_det`, el elegido; y el renglón queda señalado', async () => {
+    const filas = [fila({ liquidacionId: 'l-1', bitacora: 'BIT-1' }), fila({ liquidacionId: 'l-2', bitacora: 'BIT-2' })];
+    const reciboDe = (id: string) => <i>recibo de {id}</i>;
+    const solo = await pintar(ok(filas), { reciboDe });
+    expect(solo).toContain('recibo de l-1');
+    expect(solo).toMatch(/aria-current="true">BIT-1</);
+    const elegido = await pintar(ok(filas), { reciboDe, elegido: 'l-2', recibo: <i>recibo elegido</i> });
+    expect(elegido).toContain('recibo elegido');
+    expect(elegido).not.toContain('recibo de');
+    expect(elegido).toMatch(/aria-current="true">BIT-2</);
+    // Sin filas no hay recibo que enseñar, y elegir en la segunda página no regresa a la primera.
+    expect(await pintar(ok([]), { reciboDe })).not.toContain('recibo de');
+    expect(await pintar(ok(filas), { cursor: 'CURSOR' })).toContain('des_cursor=CURSOR&amp;des_det=l-1');
   });
 
   it('ni el panel ni las excepciones mencionan WhatsApp, plantillas ni botones del otro canal', async () => {

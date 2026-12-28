@@ -16,7 +16,7 @@ export async function AvisoPlanEnPausa({ tenantId }: { tenantId: string | null |
   return (
     <div role="status" data-aviso="plan-frena-salidas" className="sk-aviso">
       <Icono nombre="alert" />
-      <span><b>{v.mensaje}.</b> {v.estado === 'ilegible' ? t('planPausa.ilegible') : t('planPausa.frena')}</span>
+      <span><b>{t(`planPausa.titulo.${v.estado}`)}.</b> {v.estado === 'ilegible' ? t('planPausa.ilegible') : t('planPausa.frena')}</span>
     </div>
   );
 }
