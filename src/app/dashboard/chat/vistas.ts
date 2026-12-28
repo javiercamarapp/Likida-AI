@@ -38,13 +38,15 @@ export function vistaDe(pregunta: string): VistaPregunta {
   return r ? { render: r[1], forma: r[2] } : GENERAL;
 }
 
+const monto = (v: string) => Number(v.replace(/[$,\s]/g, ''));
+
 /**
  * El largo (0 a 100) de la barra de cada renglón de una tabla, o `null` si no se pueden comparar: solo entre PESOS (dos conteos pueden ser
  * cosas distintas: viajes contra litros), con tres renglones o más. El renglón «Total» no lleva barra: aplastaría a los demás.
  */
 export function barrasDe(filas: ReadonlyArray<readonly [string, string]>): Array<number | null> | null {
   const datos = filas.map(([k, v]) => {
-    return { total: /^total/i.test(k.trim()), n: /^\$\d[\d,]*(\.\d+)?$/.test(v.trim()) ? Number(v.replace(/[$,\s]/g, '')) : null };
+    return { total: /^total/i.test(k.trim()), n: /^\$\d[\d,.]*$/.test(v.trim()) && Number.isFinite(monto(v)) ? monto(v) : null };
   });
   const comparables = datos.filter((d) => !d.total);
   if (comparables.length < 3 || comparables.some((d) => d.n === null)) return null;
