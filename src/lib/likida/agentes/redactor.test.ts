@@ -234,6 +234,21 @@ describe('redactarCorreoFrio', () => {
     expect(generateStructured).not.toHaveBeenCalled();
   });
 
+  it('persona física sin marca: su nombre no viaja al modelo, y un sitio caído no cuenta como hallazgo', async () => {
+    respuestas.set('prospecto', [{ data: { ...PROSPECTO, empresa: 'Ana Lopez Ejemplo', contacto_nombre: 'Ana López Ejemplo (Titular)' }, error: null }]);
+    respuestas.set('prospecto_dossier', [{ data: { historia: null, empleados: null, flotilla: null, datos: [{ dato: 'SITIO_NO_RESPONDIO|1|x' }] }, error: null }]);
+    generateStructured.mockResolvedValueOnce(respuestaModelo({
+      ...SALIDA_MODELO, apertura: SALIDA_MODELO.apertura.replace('Transportes X', 'Su empresa'), entrada_areas: 'En su operación empezaría por esto:',
+    }));
+    await redactarCorreoFrio('pr-1', 'Javier', 'manual', CONTEXTO);
+    const { messages } = generateStructured.mock.calls[0][0] as { messages: Array<{ content: string }> };
+    expect(messages[0].content).toContain('Empresa: persona física, sin nombre comercial capturado');
+    expect(messages[0].content).not.toMatch(/Ejemplo|SITIO_NO_RESPONDIO/);
+    const pieza = encolarPieza.mock.calls[0][0] as { cuerpo: string; fuentes: Record<string, unknown> };
+    expect(pieza.cuerpo).toContain('Buen día, Ana:');
+    expect(pieza.fuentes.investigado).toBe(false);
+  });
+
   it.each(['asunto', 'apertura', 'necesidad', 'entrada_areas'] as const)('F135/F183: un enlace ajeno en %s descarta la pieza', async (campo) => {
     respuestas.set('prospecto', [{ data: { ...PROSPECTO, empresa: 'Fletes </ficha> X' }, error: null }]);
     respuestas.set('prospecto_contacto', [{ data: [], error: null }]);

@@ -48,6 +48,14 @@ export function nombreDePila(contacto: string): string {
   return pelon.toLowerCase().replace(/(^|[-'’])(\p{L})/gu, (_t, sep: string, letra: string) => sep + letra.toUpperCase());
 }
 
+/** ¿La «empresa» es el nombre completo del propio contacto (persona física sin marca)? Entonces ese nombre tampoco va al
+ *  modelo, y el correo no le habla a la persona de sí misma en tercera persona. PURA. */
+export function empresaEsElContacto(empresa: string, contacto: string | null): boolean {
+  const partes = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}]+/u).filter((x) => x && !HONORIFICOS.test(x));
+  const persona = partes((contacto ?? '').replace(PUESTO_ANTES, '').split(/[(—,;]/)[0]);
+  return persona.length >= 2 && persona.join(' ') === partes(empresa).join(' ');
+}
+
 const AREAS_DE_CARGO: ReadonlyArray<readonly [string, RegExp]> = [
   ['dirección general o dueño de la empresa', /direct\w* (?:general|ejecutiv)|gerente general|\bceo\b|president|due[ñn][oa]|propietari|fundador|titular|\bsoci[oa]\b|permisionari|representante legal/i],
   ['operaciones', /operaci|operativ|operations/i],
