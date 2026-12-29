@@ -42,8 +42,10 @@ el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
   `tenant.config.politica`, vía `getConfig()`.
 - `wa_mensaje_procesado` NO tiene `tenant_id`: no se puede atribuir a una flota.
 - `viaje.estatus` solo admite `abierto | en_cuadre | liquidado` (constraint
-  `viaje_estatus_dominio`). `app_user.rol`: superadmin, flota_admin, contador,
-  encargado, vendedor (`operador` se retiró en la 0086; `vendedor` entró en la 0105).
+  `viaje_estatus_dominio`). `app_user.rol` admite 11 (constraint
+  `app_user_rol_dominio`, 1037): superadmin, flota_admin, contador, encargado,
+  vendedor, y uno por agente que solo ve el suyo: nomina, finanzas, captura_cp,
+  servicio_cliente, monitoreo, comprobantes (`operador` se retiró en la 0086).
 - `cliente`, `unidad`, `tarifa`, `factura_emitida`, `pago_recibido`, `posicion` y
   `geocerca` SÍ EXISTEN (migs. 0047-0050), y `viaje` tiene `km_recorridos` e
   `ingreso_flete`. **Están vacías, pero YA NO por falta de escritor** — la
