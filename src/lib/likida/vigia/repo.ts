@@ -205,7 +205,7 @@ export function crearEstatusViajeReal(d: DepsEstatusReal): ServicioEstatusViaje 
       let hay = (f1?.length ?? 0) > 0;
       if (!hay) {
         const ligas = exigir('estatus_factura_viaje', await acotada(db.from('factura_viaje')
-          .select('factura_id').eq('viaje_id', viajeId).order('factura_id').limit(20), 'vigia.estatus_factura_viaje')) as Fila[] | null;
+          .select('factura_id').eq('tenant_id', tenantId).eq('viaje_id', viajeId).order('factura_id').limit(20), 'vigia.estatus_factura_viaje')) as Fila[] | null;
         const ids = (ligas ?? []).map((l) => String(l.factura_id));
         if (ids.length > 0) {
           const f2 = exigir('estatus_factura_2', await acotada(db.from('factura_emitida')

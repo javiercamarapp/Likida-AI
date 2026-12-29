@@ -512,11 +512,10 @@ export async function guardarCoordinador(
   const correo = normalizarCorreo(c.correo, 'correo');
   if (!correo) throw new DatoInvalido('correo: el coordinador necesita un correo');
   const nombre = c.nombre?.trim() || null;
-  const q = supabaseAdmin().from('liquidacion_coordinador');
   const res = c.id
-    ? await acotada(q.update({ nombre, correo, activo: c.activo ?? true }).eq('tenant_id', tenantId).eq('id', c.id)
+    ? await acotada(supabaseAdmin().from('liquidacion_coordinador').update({ nombre, correo, activo: c.activo ?? true }).eq('tenant_id', tenantId).eq('id', c.id)
       .select('id, nombre, correo, activo').maybeSingle(), 'liqcorreo.coordinador_editar')
-    : await acotada(q.insert({ tenant_id: tenantId, nombre, correo, activo: c.activo ?? true })
+    : await acotada(supabaseAdmin().from('liquidacion_coordinador').insert({ tenant_id: tenantId, nombre, correo, activo: c.activo ?? true })
       .select('id, nombre, correo, activo').maybeSingle(), 'liqcorreo.coordinador_crear');
   const r = res as unknown as { data: Fila | null; error: ErrorPg };
   if (esDuplicado(r.error)) throw new DatoInvalido('Ese correo ya está registrado como coordinador en la flota');
