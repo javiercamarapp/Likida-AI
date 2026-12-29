@@ -38,7 +38,7 @@ import { secretoMaestro, claveDeFlota, reintentarArchivoPeaje } from '@/lib/liki
 import { cofreConfigurado } from '@/lib/likida/conectores/cofre';
 import { direccionPj } from '@/lib/likida/peajes/correo_entrante';
 import { dominioBuzon } from '@/lib/correo/buzon';
-import { parsearImporteMx } from '@/lib/formato';
+import { parsearImporteMx, parsearCoordenadaMx } from '@/lib/formato';
 import { superficiePeajesDeTenant, MOTIVO_STAND_BY_PERFIL } from '@/lib/likida/peajes/superficie_perfil';
 import { guardarCorreoAvisosDeFormulario, enviarPruebaDeFormulario } from './acciones-correo-avisos';
 import { correoConfigurado } from '@/lib/correo/enviar';
@@ -318,9 +318,10 @@ export async function PestanaCatalogo({ sp: spPagina, extras }: { sp: { vista?: 
     const no = await puertaStandBy(sp, tenantId, 'gps');
     if (no) return volverConfig(sufijo, `error:${no}`);
     const num = (k: string) => parsearImporteMx(String(fd.get(k) ?? ''));
+    const coord = (k: string) => parsearCoordenadaMx(String(fd.get(k) ?? ''));
     const r = await guardarGeocerca(tenantId, {
       nombre: String(fd.get('nombre') ?? ''), tipo: String(fd.get('tipo') ?? ''),
-      lat: num('lat'), lng: num('lng'), radioM: num('radio_m'),
+      lat: coord('lat'), lng: coord('lng'), radioM: num('radio_m'),
     });
     return volverConfig(sufijo, r.ok ? 'Geocerca guardada.' : `error:${r.motivo}`);
   }

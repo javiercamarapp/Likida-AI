@@ -375,6 +375,15 @@ export function esperaCorta(minutos: number, idioma: IdiomaFormato = 'es'): stri
 }
 
 /**
+ * Dinero SIN el signo de pesos, con dos decimales (`1,000.25`, `0.00`), para tablas donde la moneda se declara una sola vez. El cero
+ * se normaliza como en `mxn`: una deducción de 0 dibujada con signo salía «-0.00» en el renglón y «$0.00» en el total del mismo papel.
+ */
+export function cifraSinMoneda(n: number, idioma: IdiomaFormato = 'es'): string {
+  const x = Math.abs(n) < 0.005 ? 0 : n;
+  return x.toLocaleString(LOCALE_FORMATO[idioma], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
  * Un porcentaje YA CALCULADO, como lo lee una persona: `42.9%`, `50%`.
  *
  * Recibe el número EN PUNTOS PORCENTUALES (42.9 → `"42.9%"`), no la fracción:
@@ -649,4 +658,15 @@ export function parsearImporteMx(texto: string): number {
   if (normal === '') return NaN;
   const n = Number(normal);
   return Number.isFinite(n) ? n : NaN;
+}
+
+/**
+ * Una COORDENADA tecleada: el rigor de un importe, pero con signo. Toda longitud de México es negativa y `parsearImporteMx` rechaza
+ * el `-` a propósito, así que con él ninguna geocerca del país se podía guardar. NaN si no es un número claro.
+ */
+export function parsearCoordenadaMx(texto: string): number {
+  const t = String(texto).trim();
+  const negativa = t.startsWith('-');
+  const magnitud = parsearImporteMx(negativa ? t.slice(1) : t);
+  return negativa ? -magnitud : magnitud;
 }
