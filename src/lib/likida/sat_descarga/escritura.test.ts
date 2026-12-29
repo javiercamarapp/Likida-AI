@@ -318,4 +318,16 @@ describe('pedirRangoManual', () => {
     const upd = llamadas.find((x) => x.tabla === 'sat_descarga_solicitud' && x.op === 'update');
     expect(upd?.fila).toMatchObject({ proveedor_mensaje: 'rango ya bajado', estado: 'error' });
   });
+
+  it('el SAT abrió el trámite pero su folio no se pudo guardar: lo dice, y no promete revisarla sola', async () => {
+    respuestas.set('sat_descarga_config#select', { data: { rfc: 'AAA010101AB1', activa: true }, error: null });
+    respuestas.set('sat_descarga_solicitud#insert', { data: { id: 'sol-1' }, error: null });
+    respuestas.set('sat_descarga_solicitud#update', { data: null, error: { message: 'base caída' } });
+    const r = await pedirRangoManual(TENANT, rango);
+    expect(r.ok).toBe(false);
+    expect(r.mensaje).toContain('req-1');
+    expect(r.mensaje).toMatch(/no la va a revisar sola/);
+    // Se intentó dos veces: perder el folio obliga a pedir otra vez el mismo rango.
+    expect(llamadas.filter((x) => x.tabla === 'sat_descarga_solicitud' && x.op === 'update')).toHaveLength(2);
+  });
 });

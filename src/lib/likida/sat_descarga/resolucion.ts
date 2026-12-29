@@ -325,12 +325,17 @@ export async function ligarComprobante(
   // pasa las guardas, o la migración 0858 aún no está aplicada, se usa la liga
   // de siempre (`sat_cfdi_ligar_tx`, 0263): el gasto queda ligado pero con los
   // campos fiscales en NULL, y se le dice al contralor.
-  const { data: xmlFila } = await acotada(supabaseAdmin()
+  const { data: xmlFila, error: errXml } = await acotada(supabaseAdmin()
     .from('cfdi_xml')
     .select('xml, origen')
     .eq('tenant_id', tenantId)
     .eq('cfdi_uuid', cfdi.cfdiUuid)
     .maybeSingle(), 'sat_descarga.leer_xml_a_ligar');
+  // «No se pudo leer» no es «no hay XML»: sin él no se sabe si es una nota de crédito o un consolidado, y la compuerta de abajo se saltaba.
+  if (errXml) {
+    logger.error('sat_descarga.xml_a_ligar_ilegible', { tenantId, cfdi: cfdiId, err: errXml.message });
+    return { ok: false, motivo: 'error_bd', mensaje: 'No se pudo leer el XML de ese comprobante, así que no se ligó nada. Inténtalo de nuevo en unos minutos.' };
+  }
   const xmlCrudo = typeof (xmlFila as { xml?: unknown } | null)?.xml === 'string'
     ? ((xmlFila as { xml: string }).xml) : null;
   const leidos = camposFiscalesDeXml(xmlCrudo, cfdi.cfdiUuid);

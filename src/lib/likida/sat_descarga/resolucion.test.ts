@@ -451,6 +451,14 @@ describe('ligar a mano — copia de los campos fiscales del XML (0858)', () => {
     respuestas.cfdi_xml = [{ data: xml === null ? null : { xml, origen }, error: null }];
   }
 
+  it('si el XML no se pudo LEER no se liga: sin él no se sabe si es una nota de crédito', async () => {
+    prepara(null);
+    respuestas.cfdi_xml = [{ data: null, error: { message: 'sin respuesta' } }];
+    const r = await ligarComprobante(TENANT, 'cfdi-1', 'g-1', ACTOR);
+    expect(r).toMatchObject({ ok: false, motivo: 'error_bd' });
+    expect(llamadasRpc).toEqual([]);
+  });
+
   it('con XML válido y la migración aplicada usa sat_cfdi_ligar_campos_tx con los campos', async () => {
     prepara(XML);
     respuestasRpc = [{ data: { gasto_id: 'g-1', cfdi_uuid: UUID, campos_copiados: true, motivo_campos: null }, error: null }];
