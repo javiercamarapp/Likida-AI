@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { hoyMx, mxn } from '@/lib/formato';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { getT } from '@/lib/i18n/servidor';
 import { EncabezadoPagina, FilaKpi, Insignia, Kpi, SinDato, Tabla, Tarjeta, Vacio, type TonoInsignia } from '@/app/ui-proto/piezas';
 import {
@@ -40,7 +41,7 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
     leerClientesCerrados(),
     leerReglasVigentes(),
     listarMovimientos(),
-    movimientosUsados().catch(() => new Set<string>() as ReadonlySet<string>),
+    leerONull('admin.comisiones.movimientos_usados', movimientosUsados),
   ]);
 
   const completo = vendedores.estado === 'ok' && movs.estado === 'ok' && pagos.estado === 'ok';
@@ -50,7 +51,8 @@ export default async function ComisionesPage({ searchParams }: { searchParams?: 
   const emailDe = new Map(vendedores.estado === 'ok' ? vendedores.dato.map((v) => [v.id, v.email]) : []);
   const suma = (f: (x: FilaVendedor) => number) => filas.reduce((s, x) => s + f(x), 0);
   const dinero = (cent: number) => mxn(cent / 100);
-  const opcionesMov = movsTes.estado === 'ok'
+  // Sin saber cuáles ya respaldan otro pago no se ofrece ninguno: enlazar uno usado dos veces cuadraría de mentira.
+  const opcionesMov = movsTes.estado === 'ok' && usados !== null
     ? movimientosConciliables(movsTes.dato, usados, 'egreso').slice(0, 30).map((m) => ({ id: m.id, etiqueta: `${m.fecha} · ${m.cuentaNombre ?? '—'} · ${dinero(-m.montoCent)}` }))
     : [];
 
