@@ -16,6 +16,7 @@ import { esUuidValido } from './intake/cfdi';
 import { acotada } from './presupuesto';
 import { getPerfilCrudo } from './repo';
 import { hazmatDeclarado, transporteDedicadoDeclarado } from './perfil/preguntas';
+import { avisoRmf } from './normas/consulta';
 import {
   necesitaCartaPorte, checklistCcp, armarBorrador,
   type DecisionCcp, type ChecklistCcp, type DatosChecklist,
@@ -136,6 +137,8 @@ export function filaAViajeCcp(f: unknown, materiaExcluida: boolean): ViajeCcp {
     radioFederalKm: declarado.radioKm,
     materiaExcluida: materiaExcluida || hayPeligrosoEnRenglon,
   });
+  // A85-FIS-07: la RMF es anual. Un viaje que sale en 2027 no puede leer «no necesita» con la regla de 2026 al lado, como si rigiera.
+  decision.fundamento += avisoRmf('2.7.7', (txt(v.fecha_inicio) ?? hoyMx()).slice(0, 4));
 
   const datosCliente: DatosClienteCcp = {
     origenCp: txt(v.ccp_origen_cp), destinoCp: txt(v.ccp_destino_cp),

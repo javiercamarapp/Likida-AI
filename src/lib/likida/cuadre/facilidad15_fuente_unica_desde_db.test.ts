@@ -87,3 +87,27 @@ describe('FIS-A3 · desde_db.ts (el motor/PDF) refleja la corrección del supera
     expect(cuadrarViaje.mock.calls[0][0]).toMatchObject({ facilidad15: true });
   });
 });
+
+describe('un viaje que cruza el año juzga cada caseta con el tope de ingresos de SU ley', () => {
+  it('ingresos de $270M: la caseta del 30-dic-2026 procede (tope $300M) y la del 2-ene-2027 no (tope $250M)', async () => {
+    getPerfilCrudo.mockResolvedValue({
+      ingresosAnualesMxn: { valor: 270_000_000, procedencia: 'declarado' }, parteRelacionada: { valor: false, procedencia: 'declarado' },
+    });
+    getViaje.mockResolvedValue({ id: U(9), anticipo: 9000, operadorId: U(5), fechaInicio: '2026-12-30' });
+    const caseta = (id: string, fecha: string) => ({
+      id, concepto: 'caseta', monto: 1160, subTotal: 1000, ivaTraslado: 160, folio: id, fecha, ocrConfianza: 0.95,
+      cfdiUuid: `u-${id}`, xmlVerificado: true, rfcReceptor: 'REC010101AA1', tipoComprobante: 'I', formaPago: '03',
+    });
+    getGastos.mockResolvedValue([caseta('c1', '2026-12-30'), caseta('c2', '2027-01-02')]);
+
+    await cuadrarDesdeDB('t1', U(9));
+
+    const { cuadrarViaje: motor } = await vi.importActual<typeof import('./engine')>('./engine');
+    const entrada = cuadrarViaje.mock.calls[0][0] as Parameters<typeof motor>[0];
+    const r = motor({
+      ...entrada, hoy: '2027-01-05', fechaMin: '2026-12-27', fechaMax: '2027-01-05',
+      estimulos: { peajeFactor: 0.5, viaticosTopeFiscalDiarioMxn: 750, efectivoTopeMxn: 2000, clavesDieselIeps: [] },
+    });
+    expect(r.peajeAcreditable).toBe(500);
+  });
+});

@@ -21,7 +21,7 @@
 
 import type { ConceptoGasto } from '@/types/likida';
 import { NORMAS, IDS_NORMA, esVinculante } from './indice';
-import { exigibleVencida } from './consulta';
+import { exigibleVencida, finDeVigencia } from './consulta';
 import { hoyMx } from '@/lib/formato';
 
 /** Marca de una cita que parece normativa pero no está en el índice. */
@@ -525,9 +525,9 @@ export function guardiaFundamento(reply: string, permitidas: string[], historial
   // W43: lo que se quita por vencida se AVISA (vigencia por confirmar); sin sucesora verificada no se inventa otra vigencia.
   const finesDeVigencia = new Set<string>();
   for (const id of citadas) {
-    if (ok.has(id) && exigibleVencida(NORMAS[id]?.exigibleHasta, dia) && citaVencidaEnPresente(id, reply)) {
+    if (ok.has(id) && exigibleVencida(finDeVigencia(id), dia) && citaVencidaEnPresente(id, reply)) {
       ok.delete(id);
-      finesDeVigencia.add(NORMAS[id]?.exigibleHasta ?? '');
+      finesDeVigencia.add(finDeVigencia(id) ?? '');
     }
   }
   const sobran = citadas.filter((id) => !ok.has(id));

@@ -10,7 +10,7 @@ export const AVISOS_POR_CORREO = 10;
 export function detalleDeCorreo(avisos: Aviso[], fecha: string): Record<string, unknown> {
   const detalle: Record<string, unknown> = {
     codigo: 'vigilancia_hallazgos',
-    resumen: `${avisos.length} publicación(es)/cambio(s) por leer; barrido hasta ${fecha}. Esta rutina NO tocó ninguna ficha: la lectura es humana.`,
+    resumen: `${avisos.length} aviso(s) por leer; barrido hasta ${fecha}. Esta rutina NO tocó ninguna ficha: la lectura es humana.`,
   };
   avisos.slice(0, AVISOS_POR_CORREO).forEach((a, i) => { detalle[`aviso_${String(i + 1).padStart(2, '0')}`] = a.linea; });
   if (avisos.length > AVISOS_POR_CORREO) detalle.y_mas = `${avisos.length - AVISOS_POR_CORREO} más saldrán en el siguiente correo`;
@@ -29,14 +29,14 @@ export const MENSAJES = {
 
 /** El correo de hallazgos NO es una falla: asunto y texto propios (sin «Falló» ni «Urgente»). */
 export function textoDeCorreo(cantidad: number): TextoInformativo {
-  const n = `${cantidad} publicación${cantidad === 1 ? '' : 'es'} del DOF o del SAT por revisar`;
+  const n = `${cantidad} aviso${cantidad === 1 ? '' : 's'} de normas por revisar`;
   return {
     asunto: `[Likida] Vigilancia normativa: ${n}`,
     titulo: n.charAt(0).toUpperCase() + n.slice(1),
-    avance: 'No es una falla: la vigilancia encontró publicaciones que tocan fichas de normas; la lectura es humana.',
+    avance: 'No es una falla: la vigilancia encontró publicaciones que tocan fichas de normas, o fichas por vencer; la lectura es humana.',
     parrafos: [
-      'La vigilancia normativa diaria encontró publicaciones o cambios que tocan fichas de `normas/`. Este correo no indica ninguna falla del sistema.',
-      'La rutina no modificó ninguna ficha: cada línea trae la liga a la fuente y las fichas relacionadas para que alguien las lea y decida si hay que actualizarlas.',
+      'La vigilancia normativa diaria encontró publicaciones o cambios que tocan fichas de `normas/`, o fichas que vencen sin que exista la del ejercicio siguiente. Este correo no indica ninguna falla del sistema.',
+      'La rutina no modificó ninguna ficha: cada línea trae la fuente o las fichas relacionadas para que alguien las lea y decida si hay que actualizarlas.',
     ],
   };
 }

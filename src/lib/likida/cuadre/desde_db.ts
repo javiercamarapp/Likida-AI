@@ -9,6 +9,7 @@ import { getConfig } from '../config';
 import { reglaTarjetaRigeParaCierre } from './vigencia_tarjeta';
 import { hallazgosFirmados } from './vigencia_cfdi';
 import { calificaEstimuloPeaje, facilidad15Vigente, tarjetasDeLaEmpresa } from '../perfil/preguntas';
+import { hoyMx } from '@/lib/formato';
 import { logger } from '@/lib/logger';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
@@ -126,10 +127,13 @@ export async function cuadrarDesdeDB(
   // diésel en efectivo NO deducible contra un tope de $0 (año equivocado).
   // El ancla es la fecha del viaje; los gastos sin fecha no pueden anclar.
   const anioEjercicio = String(
-    (viaje.fechaInicio ?? gastos.find((g) => g.fecha)?.fecha ?? new Date().toISOString()).slice(0, 4),
+    (viaje.fechaInicio ?? gastos.find((g) => g.fecha)?.fecha ?? hoyMx()).slice(0, 4),
   );
   // El tope de ingresos del estímulo de peaje es el de la LIF de ESE ejercicio.
-  const elegiblePeaje = calificaEstimuloPeaje(perfilCrudo, Number(anioEjercicio)).elegible ?? undefined;
+  const elegiblePeajeEn = (anio: string) => calificaEstimuloPeaje(perfilCrudo, Number(anio)).elegible ?? undefined;
+  const elegiblePeaje = elegiblePeajeEn(anioEjercicio);
+  // Un viaje que cruza el 31 de diciembre trae casetas de dos leyes: cada una se juzga con el tope de su año.
+  const otrosAnios = [...new Set(gastos.flatMap((g) => (g.fecha && g.fecha.slice(0, 4) !== anioEjercicio ? [g.fecha.slice(0, 4)] : [])))];
   const clavesCombustible = config.hidrocarburos?.claves ?? [];
   // AUDITORÍA 14, MEDIO: se REUSA getAcumuladoCombustible (el mismo que usa la
   // tool de periodo) con las claves del SAT — una sola barrida del ejercicio,
@@ -231,6 +235,7 @@ export async function cuadrarDesdeDB(
     oposicionTitular,
     facilidad15,
     elegiblePeaje,
+    ...(otrosAnios.length > 0 ? { elegiblePeajePorAnio: Object.fromEntries(otrosAnios.map((a) => [a, elegiblePeajeEn(a)])) } : {}),
     // P0-6 (no retroactivo, A2: ver vigencia_tarjeta.ts): sin declaración positiva de que las tarjetas son de la empresa, el
     // diésel pagado con tarjeta no acredita litros (el motor lo explica).
     tarjetasEmpresa: reglaTarjetaRigeParaCierre(opciones.cerradaEn) ? tarjetasDeLaEmpresa(perfilCrudo) : true,

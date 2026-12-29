@@ -52,3 +52,11 @@ describe('A37-S30-08 — el semáforo prioriza los viajes próximos a salir', ()
     expect(consultas[1].orden).toEqual(['fecha_inicio:desc', 'id:asc']);
   });
 });
+
+describe('A85-FIS-07 — la decisión cita la RMF de su año', () => {
+  const con = (fecha: string) => filaAViajeCcp({ ...viaje([]), fecha_inicio: fecha }, false).decision.fundamento;
+  it('un viaje de 2026 cita la regla limpia; uno de 2027 dice que esa resolución ya venció', () => {
+    expect(con('2026-12-30')).not.toMatch(/VENCIDA/);
+    expect(con('2027-01-04')).toMatch(/2\.7\.7 está VENCIDA el 2026-12-31 y ya no rige el ejercicio 2027/);
+  });
+});
