@@ -12,7 +12,7 @@ import './carta-porte.css';
 
 export const RUTA_CP = '/dashboard/agentes/carta-porte';
 /** Renglones por página de la tabla (como el prototipo). */
-export const POR_PAGINA = 60;
+export const POR_PAGINA = 25;
 
 export interface CifrasCp {
   /** `null` en cualquiera = no hay lectura: se pinta «sin dato», nunca 0. */
@@ -51,6 +51,9 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
     <div className="cpp">
       <EncabezadoPagina titulo={tx('cpp.titulo')} sub={tx('cpp.sub')} acciones={acciones} />
       {avisos && <div className="cpp-avisos">{avisos}</div>}
+      <div className="mb">
+        <Pestanas etiqueta={tx('cpp.titulo')} items={PESTANAS_CP.map((p) => ({ href: liga({ ...base, tab: p }), nombre: tx(`cpp.tab.${p}`), n: conteos[p], activo: p === tab }))} />
+      </div>
       <FilaKpi>
         <Kpi icono="mail" tono="dark" etiqueta={tx('cpp.k.hoy')} valor={dato(cifras.llegaronHoy)} sub={tx('cpp.k.hoy_sub')} />
         <Kpi icono="eye" etiqueta={tx('cpp.k.por_revisar')} valor={dato(cifras.porRevisar)} sub={tx('cpp.k.por_revisar_sub')} />
@@ -58,8 +61,6 @@ export function VistaCartaPorte({ tr = TR_ES, tab, cifras, conteos, base, filtro
         <Kpi icono="alert" etiqueta={tx('cpp.k.fallidas')} valor={dato(cifras.fallidas)} sub={tx('cpp.k.fallidas_sub')} />
       </FilaKpi>
       <div className="toolbar mt">
-        <Pestanas etiqueta={tx('cpp.titulo')} items={PESTANAS_CP.map((p) => ({ href: liga({ ...base, tab: p }), nombre: tx(`cpp.tab.${p}`), n: conteos[p], activo: p === tab }))} />
-        <span className="sp" />
         <FiltrosCartaPorte ocultos={[...Object.entries(base), ['tab', tab], ...(filtros.mios ? [['mios', '1'] as [string, string]] : [])]}
           clientes={filtros.clientes} cliente={filtros.cliente} q={filtros.q} envio={tab === 'listas' ? { valor: filtros.envio, opciones: filtros.opcionesEnvio } : undefined} />
       </div>

@@ -169,7 +169,7 @@ export default async function PaginaLegal({
               {responsable === null ? (
                 <AvisoResultado estado={{ ok: false, error: tr('legal.page.noPudeLeerLos') }} />
               ) : esDueno ? (
-                <FormaCuenta accion={accionGuardarDatos} boton={t('cta.so.guardar_responsable')} variante="p">
+                <FormaCuenta accion={accionGuardarDatos} boton={t('cta.so.guardar_responsable')} variante={pendientes?.length ? 's' : 'p'}>
                   <div className="fld"><label htmlFor="razonSocial">{tr('legal.page.razonSocialComoEn')}</label>
                     <input className="inp" id="razonSocial" name="razonSocial" defaultValue={responsable.razonSocial ?? ''} /></div>
                   <div className="fld"><label htmlFor="contactoPrivacidad">{tr('legal.page.contactoDePrivacidadCorreo')}</label>
@@ -197,7 +197,7 @@ export default async function PaginaLegal({
             ) : conPerfil ? (
               <p className="muted">{mandatoNoDisponible(tr)}</p>
             ) : esDueno ? (
-              <FormaCuenta accion={accionOtorgarMandato} boton={tr('legal.page.otorgoElMandatoEn')} variante="p">{null}</FormaCuenta>
+              <FormaCuenta accion={accionOtorgarMandato} boton={tr('legal.page.otorgoElMandatoEn')}>{null}</FormaCuenta>
             ) : <p className="muted">{tr('legal.page.aunNoEstaOtorgado', { SOLO_DUENO: soloDueno(tr) })}</p>}
           </Tarjeta>
         </Rejilla>

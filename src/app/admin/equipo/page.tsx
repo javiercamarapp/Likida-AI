@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 type Params = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 const FILTROS = ['todas', 'likida', 'activa', 'baja', 'sin_acceso'] as const;
-const POR_PAGINA = 50;
+const POR_PAGINA = 25;
 
 /** Búsqueda por nombre, correo, rol o flota (sin acentos ni mayúsculas). */
 function coincide(p: Persona, q: string): boolean {

@@ -119,7 +119,7 @@ it('más de una página: pide los factores solo de las personas a la vista y `?a
   const ids = Array.from({ length: 60 }, (_, i) => `p${String(i).padStart(2, '0')}`);
   d.personas.mockResolvedValue({ personas: armarPersonas(ids.map((i) => fila(i)), AUTH(ids)), accesoLegible: true });
   const html = await render();
-  expect(html).toContain('Página 1 de 2');
-  expect(d.acceso.mock.calls[0][0]).toHaveLength(50);
-  expect(await render({ abrir: 'p55' })).toContain('Página 2 de 2');
+  expect(html).toContain('Página 1 de 3');
+  expect(d.acceso.mock.calls[0][0]).toHaveLength(25);
+  expect(await render({ abrir: 'p55' })).toContain('Página 3 de 3');
 });
