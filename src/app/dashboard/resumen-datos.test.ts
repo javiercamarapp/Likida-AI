@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@/lib/likida/analytics', () => ({}));
@@ -107,6 +108,16 @@ describe('lecturas caídas de «Requiere tu atención» (A85-FRO-01)', () => {
   });
   it('todo leído: ninguna', () => {
     expect(R.lecturasCaidas([{ rotulo: 'Casetas', aplica: true, valor: 3 }])).toEqual([]);
+  });
+  // A83-PRU-01: las pruebas de `filasAtencion` usan su mínimo por omisión (3) y el Inicio la llama con 0, así que por sí solas no ven si la
+  // pantalla vuelve a afirmar «nada pendiente» con una lectura caída. Esto mira el cableado real.
+  it('el Inicio pasa por aquí cada conteo que agrega, y no dice «nada pendiente» si alguno se cayó', () => {
+    const src = readFileSync('src/app/dashboard/inicio-proto.tsx', 'utf8');
+    const contados = [...src.matchAll(/\bagregar\((\w+), '/g)].map((m) => m[1]);
+    const llamada = /const caidas = lecturasCaidas\(\[([\s\S]*?)\]\);/.exec(src)?.[1] ?? '';
+    expect(contados.length).toBeGreaterThan(3);
+    for (const c of contados) expect(llamada, c).toContain(`valor: ${c} }`);
+    expect(src).toMatch(/pendientes\.length === 0 && caidas\.length === 0 \? <Vacio/);
   });
 });
 

@@ -42,62 +42,61 @@ import { areaDeRuta } from '@/lib/auth/visibilidad';
 
 const DIR = fileURLToPath(new URL('.', import.meta.url));
 
-/** Cómo se ve el dinero en una página: el formateador y el preset del KpiTile. */
-const DINERO = /\bmxn\(|\busd\(|formato="mxn"|formato="usd"/;
+/** Cómo se ve el dinero en una página: los formateadores de `formato.ts` y el preset del KpiTile. `usd4` queda fuera
+ *  a propósito: es el costo de IA de Likida, que solo se pinta al superadmin, no un peso de la flota. */
+const DINERO = /\b(?:mxn\w*|usd|cifraSinMoneda|pesosCompletos)\(|formato="(?:mxn|usd)\w*"/;
 /** La puerta. Basta con que la mencione: el detalle es del autor. */
 const PUERTA = /puedeVerArea\(/;
 
-/** La página y su `vista.tsx` hermano, concatenados. */
+/** Los archivos de una pantalla, concatenados. Uno que no existe TRUENA: antes se filtraba en silencio y, al
+ *  retirarse `resumen-v2.tsx`, `/dashboard` se quedó sin su aserción sin que nada fallara (A83-PRU-02). */
 function superficie(archivos: string[]): string {
-  return archivos.filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8')).join('\n');
+  return archivos.map((f) => readFileSync(f, 'utf8')).join('\n');
 }
 
-function rutasDeOperacion(): Array<{ ruta: string; archivos: string[] }> {
+const fuentesDe = (dir: string, cual: (nombre: string) => boolean): string[] =>
+  readdirSync(dir, { withFileTypes: true })
+    .filter((f) => f.isFile() && /\.tsx?$/.test(f.name) && !f.name.includes('.test.') && cual(f.name))
+    .map((f) => `${dir}${f.name}`);
+
+/** Toda página cuya ruta es `operacion`, a cualquier profundidad. Una dinámica (`[id]`) no está en el mapa de
+ *  rutas: hereda el área de su ruta madre. La raíz `/dashboard/[id]` no hereda: se gatea a mano como `dinero`. */
+function rutasDeOperacion(dir = DIR, ruta = '/dashboard', areaMadre?: string): Array<{ ruta: string; archivos: string[] }> {
   const salida: Array<{ ruta: string; archivos: string[] }> = [];
-  for (const entrada of readdirSync(DIR, { withFileTypes: true })) {
+  for (const entrada of readdirSync(dir, { withFileTypes: true })) {
     if (!entrada.isDirectory()) continue;
-    // `[id]` es dinámica: no está en el mapa de rutas y se gatea a mano dentro
-    // de la página (`puedeVerArea(rol, 'dinero')`), que es lo correcto ahí.
-    if (entrada.name.startsWith('[')) continue;
-    const archivo = `${DIR}${entrada.name}/page.tsx`;
-    if (!existsSync(archivo)) continue;
-    const ruta = `/dashboard/${entrada.name}`;
-    if (areaDeRuta(ruta) === 'operacion') {
-      // TODOS los .tsx del directorio, no una lista de nombres a mano.
-      //
-      // Esta lista ya se quedó corta DOS veces: el 4-ago con `vista.tsx` y el
-      // 12-ago con `inicio-contenido.tsx`, y las dos se descubrieron por
-      // casualidad (la segunda porque bajó el conteo de la suite, no porque
-      // algo fallara). Un tercer nombre a mano solo espera al cuarto archivo:
-      // el 14-ago apareció `viajes/libro.tsx`, con `mxn(` adentro y fuera del
-      // escaneo. Escanear el directorio cierra la clase entera de agujero.
-      const tsx = readdirSync(`${DIR}${entrada.name}`, { withFileTypes: true })
-        .filter((f) => f.isFile() && f.name.endsWith('.tsx') && !f.name.includes('.test.'))
-        .map((f) => `${DIR}${entrada.name}/${f.name}`);
-      salida.push({ ruta, archivos: tsx });
-    }
+    const sub = `${dir}${entrada.name}/`;
+    const suRuta = `${ruta}/${entrada.name}`;
+    const area = areaDeRuta(suRuta) ?? (entrada.name.startsWith('[') ? areaMadre : undefined);
+    // TODOS los .tsx del directorio, no una lista de nombres a mano: esa lista ya se quedó corta tres veces
+    // (`vista.tsx`, `inicio-contenido.tsx`, `viajes/libro.tsx`).
+    if (area === 'operacion' && existsSync(`${sub}page.tsx`)) salida.push({ ruta: suRuta, archivos: fuentesDe(sub, (n) => n.endsWith('.tsx')) });
+    salida.push(...rutasDeOperacion(sub, suRuta, area));
   }
-  // La raíz también es `operacion`. El Resumen v2 va en la lista (11-nov-2026,
-  // cuando se retiró `inicio-contenido.tsx`): el contenido con pesos vive en
-  // sus archivos `resumen-*` (page.tsx es la puerta) y SIN esta línea el escaneo dejó de ver dinero en /dashboard
-  // y borró su propia aserción de gateo en silencio — se notó porque el
-  // conteo de la suite bajó en 1, no porque algo fallara.
-  salida.push({
-    ruta: '/dashboard',
-    archivos: [`${DIR}page.tsx`, `${DIR}resumen-v2.tsx`, `${DIR}resumen-tarjetas.tsx`, `${DIR}resumen-datos.ts`],
-  });
+  // La raíz también es `operacion`; su contenido vive en los archivos `inicio-*` y `resumen-*` (page.tsx es la puerta). Solo entran los que
+  // pintan pesos: la puerta de un lector hermano (`inicio-cinco-lectores.ts`) no puede dar por gateada a la pantalla.
+  if (dir === DIR) {
+    const deInicio = fuentesDe(DIR, (n) => n === 'page.tsx' || /^(inicio|resumen)-/.test(n));
+    salida.push({ ruta: '/dashboard', archivos: deInicio.filter((f) => DINERO.test(superficie([f]))) });
+  }
   return salida;
 }
 
 const PAGINAS = rutasDeOperacion();
 
 describe('pantallas de operación y las cifras de dinero', () => {
-  // Bajó de >5 a >1 el 10-ago-2026: las 17 páginas de "dueño de flota" se
-  // borraron para rehacerse desde cero, y con ellas casi todo lo que era
-  // `operacion` (arco/soporte + la raíz son lo único que queda). El número
-  // vuelve a subir conforme se reconstruyan.
   it('encuentra las páginas de operación (si no, la prueba no está mirando nada)', () => {
-    expect(PAGINAS.length).toBeGreaterThan(1);
+    expect(PAGINAS.length).toBeGreaterThan(20);
+  });
+
+  // Sin esto, una pantalla que deja de «verse» con dinero borra su propia aserción y la suite sigue verde.
+  it('las pantallas con pesos conocidas siguen bajo la aserción de gateo', () => {
+    const conDinero = PAGINAS.filter((p) => DINERO.test(superficie(p.archivos))).map((p) => p.ruta);
+    expect(conDinero).toEqual(expect.arrayContaining(['/dashboard', '/dashboard/viajes']));
+  });
+
+  it('el detector ve todos los formateadores de pesos de formato.ts', () => {
+    for (const f of ['mxn(', 'mxnEntero(', 'mxnCompacto(', 'mxnCompleto(', 'usd(', 'cifraSinMoneda(']) expect(DINERO.test(`{${f}n)}`), f).toBe(true);
   });
 
   for (const { ruta, archivos } of PAGINAS) {
@@ -105,10 +104,11 @@ describe('pantallas de operación y las cifras de dinero', () => {
     if (!DINERO.test(fuente)) continue;
 
     it(`${ruta} enseña pesos, así que tiene que gatearlos con puedeVerArea`, () => {
-      expect(fuente).toMatch(PUERTA);
+      // `.test()` y no `toMatch`: al fallar, `toMatch` vuelca la pantalla entera y el mensaje se pierde.
+      expect(PUERTA.test(fuente), `${ruta} no menciona puedeVerArea`).toBe(true);
       // Y con el área correcta: gatear por 'administracion' aquí dejaría fuera
       // al contador, que sí ve dinero.
-      expect(fuente).toMatch(/puedeVerArea\(\s*rol\s*,\s*'dinero'\s*\)/);
+      expect(/puedeVerArea\(\s*rol\s*,\s*'dinero'\s*\)/.test(fuente), `${ruta} no gatea por 'dinero'`).toBe(true);
     });
   }
 });

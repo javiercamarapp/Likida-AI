@@ -8,7 +8,9 @@ import { RAIZ } from './escanear-fuentes';
 // (y toda migración >= 0900) debe estar cableada en `ci-postgres.yml`. Lo anterior a 0700 son rondas viejas de familias cuya última
 // ronda sí corre; la lista de abajo es cerrada y solo puede bajar.
 const DIR = join(RAIZ, 'supabase', 'tests');
-const workflow = readFileSync(join(RAIZ, '.github', 'workflows', 'ci-postgres.yml'), 'utf8');
+// Sin las líneas comentadas: una prueba «apagada un momento» con `#` seguía contando como cableada.
+const sinLineasComentadas = (yml: string) => yml.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+const workflow = sinLineasComentadas(readFileSync(join(RAIZ, '.github', 'workflows', 'ci-postgres.yml'), 'utf8'));
 const pruebas = readdirSync(DIR).filter((f) => /^\d{4}_.*\.(sql|sh)$/.test(f));
 
 const SIN_CABLEAR: Record<string, string> = {
@@ -27,6 +29,10 @@ describe('pruebas SQL cableadas en CI (CT-CAL-04)', () => {
   it('la lista de excepciones no guarda pruebas que ya corren o ya no existen', () => {
     const obsoletas = Object.keys(SIN_CABLEAR).filter((f) => !pruebas.includes(f) || workflow.includes(f));
     expect(obsoletas).toEqual([]);
+  });
+
+  it('una prueba comentada en el workflow no cuenta como cableada (mutación)', () => {
+    expect(sinLineasComentadas('  - run: a.sql\n  # psql -f supabase/tests/0999_x.sql')).toBe('  - run: a.sql');
   });
 
   // A51-PRU-03 — Esto era `t.includes(n)` con `n` = los cuatro dígitos pelados, y
