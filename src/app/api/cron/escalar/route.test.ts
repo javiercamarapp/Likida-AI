@@ -455,6 +455,20 @@ describe('el reloj se reparte y los cortes repetidos se gritan', () => {
     expect(detalle.configAusente).toBe(false);
   });
 
+  it('viajes por escalar y ninguno reclamado (la base rechazó las escrituras): `fallo` y aviso, no `ok`', async () => {
+    escalarViajesSinAceptar.mockResolvedValueOnce({ revisados: 2, escalados: 0, fallos: ['marcar v1: caída', 'marcar v2: caída'] } as never);
+    const res = await GET(peticion('Bearer secreto-de-prueba'));
+    expect(res.status).toBe(500);
+    expect(registrarLatido).toHaveBeenCalledWith('escalar', 'fallo', expect.objectContaining({
+      motoresConFallo: [{ motor: 'aceptacion', codigo: 'fallos_en_barrido', fallos: 2 }],
+    }));
+  });
+
+  it('un aviso suelto que no se entregó, con el viaje ya escalado, no pone el cron en rojo', async () => {
+    escalarViajesSinAceptar.mockResolvedValueOnce({ revisados: 2, escalados: 2, fallos: ['jefe F-1: teléfono inválido'] } as never);
+    expect((await GET(peticion('Bearer secreto-de-prueba'))).status).toBe(200);
+  });
+
   // AUDITORÍA 30-nov (C23): un barrido que devuelve `fallos > 0` solo subía
   // `huboFallo`. El latido decía `{cortados:0,cortesSeguidos:0}` y ni log de
   // error ni alerta: 13 días en rojo sin causa consultable.

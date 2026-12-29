@@ -109,6 +109,13 @@ describe('la corrida', () => {
     expect(registrarLatido).toHaveBeenCalledWith('peajes', 'parcial', expect.any(Object));
   });
 
+  it('si el reintento de avisos a la oficina LANZA, el latido es `parcial`: no salieron, y antes decía ok', async () => {
+    avisos.mockRejectedValueOnce(new Error('base caída'));
+    const r = await llamar();
+    expect(r.status).toBe(200);
+    expect(registrarLatido).toHaveBeenCalledWith('peajes', 'parcial', expect.objectContaining({ avisos: null }));
+  });
+
   it('un barrido sin vencidos, o una base sin la migración 0856, NO vuelve parcial el latido (se dice en el cuerpo)', async () => {
     for (const barrido of [{ archivos: 0, estado: 'ok' }, { archivos: 0, estado: 'no_disponible' }]) {
       registrarLatido.mockClear();

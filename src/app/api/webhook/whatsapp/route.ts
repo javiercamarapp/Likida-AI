@@ -26,6 +26,7 @@ import {
 } from '@/lib/likida/wa_pendientes';
 
 const MAX_BODY = 256 * 1024;   // 256 KB — un webhook de Meta es pequeño
+const MAX_WAMID = 500;          // el tope que valida `registrar_estados_wa_meta_lote`
 const MSGS_POR_MIN = 40;        // por teléfono (una ráfaga de 12 fotos cabe holgada)
 
 /** `content-length` se puede omitir con chunked. Leer con contador evita que
@@ -159,7 +160,7 @@ async function manejarPOST(req: NextRequest) {
     return new NextResponse('Bad JSON', { status: 400 });
   }
 
-  await clasificarLineas(payload);
+  const lineasSinConsultar = await clasificarLineas(payload);
   const messages = extractMessages(payload);
   // ── VENTANA DE 24 H (mig. 0368) ───────────────────────────────────────────
   // Todo mensaje entrante válido (firma ya verificada) abre/renueva la ventana
@@ -510,7 +511,13 @@ async function manejarPOST(req: NextRequest) {
   // líneas cierran el circuito: se sabe qué mensaje concreto no llegó y por qué.
   const estados = extractStatuses(payload);
   let fallosEstado = 0;
-  const estadosPersistibles = estados.filter((e) => ['delivered', 'read', 'failed'].includes(e.status));
+  // La base valida el lote ENTERO antes de escribir: un solo acuse sin wamid utilizable tiraba a todos los demás y el 503
+  // hacía que Meta reentregara el mismo lote, con el mismo resultado, hasta rendirse. Ese acuse no se puede atar a nada: se dice y se aparta.
+  const conDesenlace = estados.filter((e) => ['delivered', 'read', 'failed'].includes(e.status));
+  const estadosPersistibles = conDesenlace.filter((e) => typeof e.id === 'string' && e.id.trim() !== '' && e.id.trim().length <= MAX_WAMID);
+  if (estadosPersistibles.length < conDesenlace.length) {
+    logger.error('wa.estado.sin_wamid', { descartados: conDesenlace.length - estadosPersistibles.length });
+  }
   if (estadosPersistibles.length > 0) {
     const lote = estadosPersistibles.map((e) => ({
       wamid: e.id,
@@ -525,7 +532,15 @@ async function manejarPOST(req: NextRequest) {
     const esperados = new Set(lote.map((e) => e.wamid.trim())).size;
     try {
       const resultado = await supabaseAdmin().rpc('registrar_estados_wa_meta_lote', { p_estados: lote });
-      if (resultado.error || resultado.data !== esperados) fallosEstado++;
+      if (resultado.error || resultado.data !== esperados) {
+        // supabase-js reporta el error POR VALOR: sin esta línea el 503 salía sin decir por qué, y el catch de abajo no lo veía.
+        fallosEstado++;
+        logger.error('wa.estado.persistencia_fallo', {
+          estados: estadosPersistibles.length, esperados, persistidos: resultado.data ?? null,
+          err: resultado.error?.message ?? 'conteo_distinto',
+          codigo: resultado.error?.code ?? null,
+        });
+      }
     } catch (err) {
       fallosEstado++;
       logger.error('wa.estado.persistencia_fallo', {
@@ -548,6 +563,7 @@ async function manejarPOST(req: NextRequest) {
   }
 
   if (fallosEstado > 0) {
+    await flushObservabilidad();
     return NextResponse.json({ received: permitidos.length, estados: estados.length, error: 'acuse no persistido' }, { status: 503, headers: { 'Retry-After': '30' } });
   }
 
@@ -563,6 +579,16 @@ async function manejarPOST(req: NextRequest) {
         await enLineaDelMensaje(e.ruta, () => atenderEnvioFallido(e.id, err?.code, err?.title ?? err?.message ?? 'Meta failed'));
       }
     });
+  }
+
+  // No se pudo saber de qué flota es la línea (base caída): lo de esa línea NO se atendió ni se guardó. Un 200 lo daría por
+  // entregado y el comprobante se perdería; con 503 Meta lo reentrega. Lo que sí se atendió aquí se deduplica por su wamid.
+  if (lineasSinConsultar > 0) {
+    await flushObservabilidad();
+    return NextResponse.json(
+      { received: permitidos.length, estados: estados.length, error: 'linea_no_consultada' },
+      { status: 503, headers: { 'Retry-After': '60' } },
+    );
   }
 
   // ── EL CÓDIGO DE SALIDA ES LA COLA ────────────────────────────────────────
@@ -694,6 +720,8 @@ async function avisarMantenimiento(mensajes: InboundMessage[]): Promise<void> {
 
 /** A qué línea pertenece un `value` del webhook: la de plataforma (env) o la propia de un tenant. */
 type RutaLinea = { origen: 'plataforma' } | { origen: 'tenant'; tenantId: string; phoneNumberId: string; lineaId: string | null };
+/** La consulta de la línea falló: no se atiende, pero tampoco se da por ajeno. */
+const SIN_CONSULTAR = 'sin_consultar' as const;
 type ValorWebhook = { metadata?: { phone_number_id?: string } } | undefined;
 
 /** Se llena en `clasificarLineas` (async) y se lee en los extractores (sync). `null` = descartar. */
@@ -705,9 +733,10 @@ const rutasPorValor = new WeakMap<object, RutaLinea | null>();
  *  - coincide con el de plataforma → plataforma, SIN consultar nada;
  *  - otro id → se busca como línea de un tenant: si lo es, entra a ESE tenant; si no, se descarta con
  *    log `webhook.numero_ajeno` (nunca cae a otro tenant ni a la plataforma). Si no hay número de
- *    plataforma configurado se conserva la tolerancia de siempre solo cuando tampoco es línea de tenant.
+ *    plataforma configurado se conserva la tolerancia de siempre solo cuando tampoco es línea de tenant;
+ *  - si esa búsqueda falla (base caída) → `SIN_CONSULTAR`: no se atiende y el POST contesta 503 para que Meta lo reentregue.
  */
-async function rutaDelValor(value: ValorWebhook): Promise<RutaLinea | null> {
+async function rutaDelValor(value: ValorWebhook): Promise<RutaLinea | typeof SIN_CONSULTAR | null> {
   const propio = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const recibido = value?.metadata?.phone_number_id;
   if (!recibido || recibido === propio) return { origen: 'plataforma' };
@@ -717,25 +746,29 @@ async function rutaDelValor(value: ValorWebhook): Promise<RutaLinea | null> {
       return { origen: 'tenant', tenantId: hallada.tenantId, phoneNumberId: recibido, lineaId: hallada.canal.lineaId };
     }
   } catch (e) {
-    // No se pudo consultar: fail-closed si hay número de plataforma contra el cual descartar (nunca se asigna a un tenant).
+    // No se pudo consultar: fail-closed si hay número de plataforma (nunca se asigna a un tenant ni a la plataforma), y se pide la reentrega.
     logger.warn('webhook.linea_no_consultada', { err: e instanceof Error ? e.message : String(e) });
+    if (propio) return SIN_CONSULTAR;
   }
   if (!propio) return { origen: 'plataforma' };
   logger.warn('webhook.numero_ajeno', { recibido });
   return null;
 }
 
-async function clasificarLineas(p: WaWebhook): Promise<void> {
-  const cache = new Map<string, RutaLinea | null>();
+/** Devuelve cuántas líneas no se pudieron consultar. */
+async function clasificarLineas(p: WaWebhook): Promise<number> {
+  const cache = new Map<string, RutaLinea | typeof SIN_CONSULTAR | null>();
   for (const entry of p.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const v = change.value;
       if (!v) continue;
       const k = v.metadata?.phone_number_id ?? '';
       if (!cache.has(k)) cache.set(k, await rutaDelValor(v));
-      rutasPorValor.set(v, cache.get(k) ?? null);
+      const ruta = cache.get(k) ?? null;
+      rutasPorValor.set(v, ruta === SIN_CONSULTAR ? null : ruta);
     }
   }
+  return [...cache.values()].filter((ruta) => ruta === SIN_CONSULTAR).length;
 }
 
 function esDeNuestroNumero(value: ValorWebhook): boolean {

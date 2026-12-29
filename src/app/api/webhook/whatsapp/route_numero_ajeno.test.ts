@@ -19,6 +19,9 @@ vi.mock('@/lib/likida/interruptores', () => ({
   leerInterruptor: vi.fn(async () => 'encendido' as const),
 }));
 
+// La consulta contesta «no es de ningún tenant». Con la base caída la respuesta es otra (503): eso lo cubre route_linea_tenant.
+vi.mock('@/lib/meta/canal', () => ({ canalPorPhoneNumberId: async () => null }));
+
 const pendientes: Array<() => unknown> = [];
 vi.mock('next/server', async (orig) => {
   const real = (await orig()) as Record<string, unknown>;
