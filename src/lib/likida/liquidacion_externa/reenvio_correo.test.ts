@@ -58,6 +58,17 @@ function montar(sobre: {
 const op = (extra: Partial<OpcionesReenvio> = {}): OpcionesReenvio => ({ a: 'operador', actor: ACTOR, motivo: 'reclamo', ...extra });
 
 describe('reenviarDesglose', () => {
+  it('A40-BE-03: un desglose anterior a la fecha de corte no se reenvía, igual que no se libera', async () => {
+    const { e, deps } = montar();
+    deps.leerLiquidacion = async () => ({ id: LIQ, tenantId: TENANT, operadorId: OPERADOR, periodoHasta: '2026-09-30' } as unknown as LiquidacionExterna);
+    const conCorte = (noEnviarAntes: string) => { deps.leerConfig = async () => ({ ...CONFIG_CORREO_POR_DEFECTO, canal: 'correo', activa: true, noEnviarAntes }); };
+    conCorte('2026-10-01');
+    expect(await reenviarDesglose(TENANT, LIQ, op(), deps)).toMatchObject({ motivo: 'omitido_por_corte' });
+    expect(e.insertadas).toEqual([]);
+    conCorte('2026-09-30'); // el día del corte sí entra
+    expect(await reenviarDesglose(TENANT, LIQ, op(), deps)).toMatchObject({ estado: 'reenviado' });
+  });
+
   it('reenvío a operador tras rebote con correo corregido ⇒ nueva fila generacion+1, correo guardado antes', async () => {
     const { e, deps } = montar({
       entregas: [entrega({ estado: 'rebotada', rebotadaEn: '2026-10-14T09:00:00.000Z' })],

@@ -42,7 +42,7 @@ export interface OpcionesReenvio {
 
 export type MotivoRechazo =
   | 'sin_permiso' | 'no_encontrada' | 'correo_invalido' | 'correo_nuevo_no_aplica' | 'en_curso' | 'limite_diario'
-  | 'sin_destinatarios' | 'sin_archivo' | 'no_disponible' | 'reemplazado' | 'cancelada';
+  | 'sin_destinatarios' | 'sin_archivo' | 'no_disponible' | 'reemplazado' | 'cancelada' | 'omitido_por_corte';
 
 export type ResultadoReenvio =
   | { estado: 'reenviado'; generacion: number; entregas: number; roles: RolDestinatario[]; avisos: string[] }
@@ -128,6 +128,12 @@ export async function reenviarDesglose(
   const config = await deps.leerConfig(tenantId);
   if (entregas === null || config === null) {
     return rechazo('no_disponible', 'No pude leer las entregas por correo de este desglose. Intenta de nuevo en unos minutos.');
+  }
+
+  // A40-BE-03: la fecha de corte se revalida aquí igual que en `liberarEnvio`. Las dos puertas mandan el mismo correo al operador, y la
+  // marca de retención no basta: el corte puede fijarse o corregirse después de recibir el desglose.
+  if (config.noEnviarAntes !== null && liq.periodoHasta < config.noEnviarAntes) {
+    return rechazo('omitido_por_corte', 'Este desglose es anterior a la fecha de corte de tu flota: no se reenvía desde aquí.');
   }
 
   // Tope diario: cada reenvío es una generación con `disparo` distinto de `auto` creada hoy (día de México).
