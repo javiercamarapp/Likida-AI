@@ -10,7 +10,8 @@ import { fuentesDeProduccion, sinComentarios } from '@/lib/pruebas/codigo';
 const RAIZ = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
 // Con tipo de retorno (`(): Filas | null => null`), con parámetro sin usar (`(_e) =>`) o con `[]` es igual de mudo: el patrón viejo
 // solo veía `() =>` y certificaba POR NOMBRE una página que tenía uno tipado (A83-PRU-01).
-const DESNUDO = /\.catch\(\s*\(\s*\w*\s*(?::\s*unknown)?\s*\)\s*(?::[^=]*)?=>\s*(null|undefined|\{\s*\}|\[\s*\])\s*\)/g;
+const DESNUDO = /\.catch\(\(\w*(?::unknown|)\)(?::[^=]*|)=>(?:null|undefined|\{\}|\[\])\)/g;
+const mudos = (codigo: string): number => (codigo.replace(/\s+/g, '').match(DESNUDO) ?? []).length;
 // 33 con el patrón viejo; 42 al medir también los tipados y los `[]` (28-dic-2026). No subieron: ahora se ven.
 const TOPE_DESNUDOS = 41;
 
@@ -20,7 +21,7 @@ function desnudos(): { total: number; porArchivo: Record<string, number> } {
   for (const f of fuentesDeProduccion(RAIZ)) {
     const rel = f.slice(RAIZ.length + 1);
     if (!/^app\/(admin|dashboard)\//.test(rel)) continue;
-    const n = (sinComentarios(readFileSync(f, 'utf8')).match(DESNUDO) ?? []).length;
+    const n = mudos(sinComentarios(readFileSync(f, 'utf8')));
     if (n > 0) { porArchivo[rel] = n; total += n; }
   }
   return { total, porArchivo };
@@ -36,18 +37,15 @@ describe('guarda de lecturas con null mudo (C28, H16-08)', () => {
     for (const rel of ['app/admin/flotas/page.tsx', 'app/admin/flotas/[id]/page.tsx', 'app/admin/consumo/page.tsx', 'app/admin/aprobaciones/page.tsx',
       'app/dashboard/agentes/cobranza/page.tsx',
       'app/admin/layout.tsx', 'app/admin/calidad-evals/page.tsx', 'app/admin/crecimiento/bloques.tsx',
-      'app/dashboard/conexiones/page.tsx', 'app/dashboard/agentes/facturas/page.tsx']) {
+      'app/dashboard/conexiones/page.tsx', 'app/dashboard/agentes/facturas/page.tsx',
+      'app/dashboard/agentes/proveedores/page.tsx']) {
       expect(porArchivo[rel], rel).toBeUndefined();
     }
   });
-  // Esta página figuraba arriba como migrada y le queda UNO (`ultimasCorridas`), que el patrón viejo no veía. No puede crecer.
-  it('proveedores: a lo más el que queda por migrar', () => {
-    expect(desnudos().porArchivo['app/dashboard/agentes/proveedores/page.tsx'] ?? 0).toBeLessThanOrEqual(1);
-  });
   it('(control) el detector ve un null mudo', () => {
     for (const mudo of ['x().catch(() => null)', 'x().catch((): Fila[] | null => null)', 'x().catch((_e) => undefined)', 'x().catch((e: unknown) => null)', 'x().catch(() => [])']) {
-      expect(mudo.match(DESNUDO), mudo).not.toBeNull();
+      expect(mudos(mudo), mudo).toBe(1);
     }
-    expect('x().catch((e) => { logger.warn("a"); return null; })'.match(DESNUDO)).toBeNull();
+    expect(mudos('x().catch((e) => { logger.warn("a"); return null; })')).toBe(0);
   });
 });
