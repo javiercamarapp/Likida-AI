@@ -49,6 +49,11 @@ RESPUESTA: la afirmación central (o la abstención, dicha claro).
 FUNDAMENTO: las citas, cada una con su nivel (ley/reglamento/regla/criterio/política).
 CERTEZA: AFIRMABLE, CON RESERVA (di cuál) o NO AFIRMABLE (di qué falta y el siguiente paso).`;
 
+/** El fin de la última semana de una ficha de datos semanales (`- vigencia: AAAA-MM-DD a AAAA-MM-DD`), o null si no es de esa forma. */
+function ultimaSemanaDe(texto: string): string | null {
+  return [...texto.matchAll(/^\s*-\s*vigencia:\s*\d{4}-\d{2}-\d{2}\s+a\s+(\d{4}-\d{2}-\d{2})\s*$/gm)].map((m) => m[1]).sort().at(-1) ?? null;
+}
+
 /** El corpus tal cual viaja en el prompt: fichas separadas y nombradas. */
 export function corpusContador(hoy: Date = new Date()): string {
   const dia = hoyMx(hoy);
@@ -59,7 +64,12 @@ export function corpusContador(hoy: Date = new Date()): string {
       const hasta = /^fecha_vigencia_hasta:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
       const desde = /^fecha_vigencia_desde:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
       const marca = desde && dia < desde ? ` — RIGE DESDE el ${desde}: todavía NO está en vigor; no la apliques a hechos anteriores` : exigibleVencida(hasta, dia) ? ` — VENCIDA el ${hasta}: NO la afirmes como vigente; solo di que ya no rige` : '';
-      return `───────── FICHA ${f.archivo}${marca} ─────────\n${f.texto.trim()}`;
+      // A70-AGE-01: una ficha de DATOS semanales no declara vigencia arriba. La tabla de cuotas del diésel se quedó en septiembre y viajaba
+      // sin marca. No se dice «vencida»: no es una norma derogada, falta capturar semanas.
+      const ultimoDato = marca ? null : ultimaSemanaDe(f.texto);
+      const marcaDatos = ultimoDato !== null && ultimoDato < dia
+        ? ` — DATOS SOLO HASTA EL ${ultimoDato}: NO afirmes una cuota de una semana posterior a esa fecha; di que falta capturarla` : '';
+      return `───────── FICHA ${f.archivo}${marca}${marcaDatos} ─────────\n${f.texto.trim()}`;
     })
     .join('\n\n');
 }
