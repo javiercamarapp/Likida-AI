@@ -18,8 +18,8 @@ import { errorDeBaseSinRespuesta, resumirErrorDeBase } from './error_base';
  * activa» — y las cuatro migraciones estaban aplicadas. El error real era
  * `TypeError: fetch failed`: la base nunca contestó.
  *
- * Un diagnóstico falso cuesta dos veces. Primero manda a alguien a correr
- * `supabase db push` contra un problema que no existe. Y después, cuando el
+ * Un diagnóstico falso cuesta dos veces. Primero manda a alguien a aplicar
+ * migraciones contra un problema que no existe. Y después, cuando el
  * aviso resulta ser mentira una vez, se aprende a ignorarlo — justo el aviso que
  * avisa de que el dinero se puede liquidar dos veces.
  *
@@ -101,13 +101,13 @@ export async function verificarMigracionesCriticas(): Promise<void> {
       // Sin ella, un proceso que muere entre el `+1` y el `-1` deja el viaje con el
       // contador clavado: cada "listo" posterior espera la barrera completa y le
       // avisa al operador que su liquidación salió corta cuando estaba entera.
-      columna(admin, 'viaje', 'intake_pendientes_en', 'FALTA la migración 0031 (viaje.intake_pendientes_en): el contador de la barrera no expira. Un OCR que muera sin ejecutar su `finally` deja ese viaje esperando 20s y avisando "liquidación corta" en cada cierre, para siempre. Corre `supabase db push`.'),
+      columna(admin, 'viaje', 'intake_pendientes_en', 'FALTA la migración 0031 (viaje.intake_pendientes_en): el contador de la barrera no expira. Un OCR que muera sin ejecutar su `finally` deja ese viaje esperando 20s y avisando "liquidación corta" en cada cierre, para siempre. Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con `db push`).'),
 
       // Migración 0016 (bandeja de códigos pendientes). Si falta, el acercamiento
       // que llega ANTES que su ticket no se puede guardar: el gasto se queda con
       // el folio que leyó la visión —el que baila— y nadie se entera, porque el
       // camino sigue "funcionando". Probe de lectura: no escribe nada.
-      columna(admin, 'codigo_pendiente', 'id', 'FALTA la migración 0016 (codigo_pendiente): el acercamiento que llegue antes que su ticket pierde el folio exacto y el gasto se queda con el folio del OCR. Corre `supabase db push`.'),
+      columna(admin, 'codigo_pendiente', 'id', 'FALTA la migración 0016 (codigo_pendiente): el acercamiento que llegue antes que su ticket pierde el folio exacto y el gasto se queda con el folio del OCR. Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con `db push`).'),
 
       // ── ÍNDICES ÚNICOS. SE MIRA EL CATÁLOGO, QUE ES LO ÚNICO QUE LOS VE ─────
       //
@@ -128,7 +128,7 @@ export async function verificarMigracionesCriticas(): Promise<void> {
       // cualquier índice futuro. Si ELLA falta, `reportarProbe` lo dirá como "no
       // se pudo preguntar", que es la verdad — no como "falta la 0019".
       catalogo(admin, 'indices_faltantes', INDICES, 'índice',
-        'No se pudieron verificar los índices únicos (falta la migración 0030, `indices_faltantes`). Corre `supabase db push`.'),
+        'No se pudieron verificar los índices únicos (falta la migración 0030, `indices_faltantes`). Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con `db push`).'),
 
       // AUDITORÍA 9, CRÍTICO (operabilidad): 0036/0037, el trigger que impide
       // que un gasto se inserte o se modifique DESPUÉS de emitida la
@@ -138,7 +138,7 @@ export async function verificarMigracionesCriticas(): Promise<void> {
       // motivo que los índices de arriba: PostgREST no expone `pg_trigger`,
       // así que hace falta `triggers_faltantes` (migración 0043).
       catalogo(admin, 'triggers_faltantes', TRIGGERS, 'trigger',
-        'No se pudieron verificar los triggers de "nada entra tras liquidar" (falta la migración 0043, `triggers_faltantes`). Corre `supabase db push`.'),
+        'No se pudieron verificar los triggers de "nada entra tras liquidar" (falta la migración 0043, `triggers_faltantes`). Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con `db push`).'),
 
       // ── LAS QUE EL CÓDIGO USA Y NADIE SONDEABA (auditoría prod, RES-9) ───
       //
@@ -149,7 +149,7 @@ export async function verificarMigracionesCriticas(): Promise<void> {
       // de Stripe, y —el peor— en el cron que sella como "procesado" un mensaje
       // que nunca corrió el OCR. Regla que esto fija: la migración aditiva va
       // ANTES que el código que la lee, y el arranque lo comprueba.
-      ...Object.entries(COLUMNAS_RECIENTES).map(([clave, c]) => columna(admin, c.tabla, c.columna, `FALTA la migración ${clave} (${c.tabla}.${c.columna}): ${c.consecuencia} Corre \`supabase db push\`.`)),
+      ...Object.entries(COLUMNAS_RECIENTES).map(([clave, c]) => columna(admin, c.tabla, c.columna, `FALTA la migración ${clave} (${c.tabla}.${c.columna}): ${c.consecuencia} Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con \`db push\`).`)),
 
     ];
 
@@ -197,14 +197,14 @@ function garantiasEsquema(admin: ReturnType<typeof supabaseAdmin>): Sondeo {
     if (error) {
       reportarProbe(
         error,
-        'No se pudieron verificar las firmas críticas ni el CHECK 624 (falta la migración 0326, `garantias_arranque_faltantes`). Corre `supabase db push`.',
+        'No se pudieron verificar las firmas críticas ni el CHECK 624 (falta la migración 0326, `garantias_arranque_faltantes`). Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con `db push`).',
       );
       return true;
     }
     if (!Array.isArray(data) || data.length === 0) return false;
     for (const clave of data as string[]) {
       logger.error('startup.migraciones', {
-        msg: `${GARANTIAS_ESQUEMA[clave] ?? `Garantía de esquema desconocida: ${clave}`}. Corre \`supabase db push\`.`,
+        msg: `${GARANTIAS_ESQUEMA[clave] ?? `Garantía de esquema desconocida: ${clave}`}. Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con \`db push\`).`,
       });
     }
     return true;
@@ -265,7 +265,7 @@ function catalogo(
     if (!Array.isArray(data) || data.length === 0) return false;
     for (const nombre of data as string[]) {
       logger.error('startup.migraciones', {
-        msg: `FALTA el ${clase} \`${nombre}\` (${esperados[nombre] ?? 'sin descripción'}). Corre \`supabase db push\`.`,
+        msg: `FALTA el ${clase} \`${nombre}\` (${esperados[nombre] ?? 'sin descripción'}). Se aplica una por una como dice supabase/APLICAR-EN-PRODUCCION.md (nunca con \`db push\`).`,
       });
     }
     return true;

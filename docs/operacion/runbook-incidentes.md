@@ -103,7 +103,7 @@ un S3 envejece pasa a S2 por regla (SLA vencido, ARCO a 5 días).
 | Monitor externo (UptimeRobot o equivalente) a `/api/health` | Javier (gasto, decisión D10) | Si cae TODA la plataforma, la guardia tampoco corre y nadie avisa. |
 | `ALERTA_WA` en Vercel (Sensitive) | Javier | Las alertas de dinero y de la guardia solo llegan por correo. |
 | Segundo destinatario de alertas | Javier | Un solo punto de falla humano. |
-| `IA_GOBIERNO=encendido` y migración 0990 aplicada | Javier (corre la migración) | Sin la sonda de llave ni el aviso de tope al 80 %; el aviso al 100 % y al primer 401/402/403 sí funcionan. |
+| `IA_GOBIERNO=encendido` en Vercel (la migración 0990 ya está aplicada) | Javier | Sin la sonda de llave ni el aviso de tope al 80 %; el aviso al 100 % y al primer 401/402/403 sí funcionan. |
 
 ## 8. Vulneración de datos personales
 

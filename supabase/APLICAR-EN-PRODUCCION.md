@@ -21,31 +21,43 @@
 > (M-01). La normalización de versiones, si algún día se quiere, es una decisión de Javier con
 > respaldo y escritura en la base; no es parte de aplicar una migración.
 
-> **Pendiente (24-dic-2026): 1051 y 1052, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1051
+> **Estado al 28-dic-2026: aplicadas en producción 0001 a 1066. No hay migraciones pendientes.** Producción corre el commit `69aef61`
+> (`/api/health` → `version`), que se publicó con `[deploy]`: la compuerta (`scripts/ci/compuerta-deploy.mjs`) no construye si a la base le falta
+> cualquier número del repo. Eso prueba que están registradas, no que el SQL sea idéntico al archivo. Para comprobarlo (solo lectura):
+> `select public.migraciones_aplicadas();` o `node scripts/ci/verificar-migraciones-aplicadas.mjs`.
+> Al agregar una migración, anótala aquí abajo como «> **Pendiente (fecha): NNNN…**»; al aplicarla, sube el número de este párrafo y márcala
+> como histórica. Lo vigila `scripts/ci/doc_aplicar_sin_db_push.test.ts`.
+
+> **1066, ya aplicada (al 28-dic-2026).** Al quitar la foto de perfil (también en las dos cancelaciones ARCO), un disparador sobre
+> `app_user.avatar_url` manda a borrar el archivo del bucket `avatares`; el barrido nocturno lo borra por la API de Storage y sella
+> `borrado_en`. No toca filas existentes. Reversa: primera línea del archivo. Comprobación (solo lectura):
+> `select tgname from pg_trigger where tgname = 'trg_app_user_foto_quitada';` debe dar una fila.
+
+> **[Histórico: ya aplicadas al 28-dic-2026.] Pendiente cuando se escribió (24-dic-2026): 1051 y 1052, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1051
 > hace que cambiar un rol borre primero las conexiones MCP de la persona; la 1052 deja a cada quien ver solo su propia fila de `app_user`
 > con su JWT (la única lectura así es la de la sesión). Reversa: volver a crear la función de la 0846 y la política anterior.
 
-> **Pendiente (24-dic-2026): 1057 y 1058, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1057
+> **[Histórico: ya aplicadas al 28-dic-2026.] Pendiente cuando se escribió (24-dic-2026): 1057 y 1058, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1057
 > reparte por turnos entre flotas la cola de archivos de peajes y permite que la subida manual procese solo el suyo; la 1058 agrega el estado
 > «en revisión» para lo que llega por correo sin remitente comprobado. **El código nuevo las necesita:** sin la 1057 lo subido a mano espera al
 > cron; sin la 1058 un correo sin comprobar contesta 503 y el proveedor lo reintenta. Reversa: en el encabezado de cada archivo.
 
-> **Pendiente (24-dic-2026): 1059 y 1060, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1059
+> **[Histórico: ya aplicadas al 28-dic-2026.] Pendiente cuando se escribió (24-dic-2026): 1059 y 1060, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1059
 > agrega `factura_proveedor.xml_conflicto` y `pdf_sin_comprobar`, y no deja guardar un folio sin forma de UUID ni importes negativos; la 1060 crea la lista de respuestas
 > de campaña por confirmar. **El código nuevo las necesita:** sin la 1059 la bandeja de proveedores no se puede leer; sin la 1060 una BAJA que no se
 > pudo comprobar contesta 503 y Resend la reintenta. Reversa: en la cabecera de cada una (con el código anterior desplegado).
 
-> **Pendiente (24-dic-2026): 1061 y 1062, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1061
+> **[Histórico: ya aplicadas al 28-dic-2026.] Pendiente cuando se escribió (24-dic-2026): 1061 y 1062, antes del despliegue y en ese orden, una por una.** Compatibles con el código en producción. La 1061
 > agrega a `prospecto` la marca `por_revisar` (visible en el CRM), `coincide_con` y `cita_por_confirmar`, pasa a columna las marcas de copia que
 > vivían en el texto de las notas y deja de ligar citas de Cal.com solo por correo; la 1062 crea la purga y el conteo de `sitio_evento`.
 > Reversa: las columnas nuevas admiten nulo y se pueden dejar; `reconciliar_eventos_calcom_pendientes` se vuelve a crear desde su migración previa.
 
-> **Pendiente (24-dic-2026): 1063 y 1064, antes del despliegue, una por una.** Compatibles con el código en producción, que no las llama. La 1063
+> **[Histórico: ya aplicadas al 28-dic-2026.] Pendiente cuando se escribió (24-dic-2026): 1063 y 1064, antes del despliegue, una por una.** Compatibles con el código en producción, que no las llama. La 1063
 > registra las propuestas del portal de pago con sus topes en una sola transacción; la 1064 reparte por turnos los avisos del asistente. **El código
 > nuevo las necesita:** sin la 1063 el portal contesta «no pudimos registrar tu pago»; sin la 1064 el barrido de avisos no manda y lo deja en el
 > registro de errores. Reversa: `drop function` de cada una (con el código anterior desplegado).
 
-> **Pendiente (24-dic-2026): 1065, antes del despliegue.** Compatible con el código en producción y repetible. Guarda de dónde salió cada
+> **[Histórico: ya aplicada al 28-dic-2026.] Pendiente cuando se escribió (24-dic-2026): 1065, antes del despliegue.** Compatible con el código en producción y repetible. Guarda de dónde salió cada
 > CFDI y qué contestó el SAT, conserva la versión que se sustituye y crea la reconsulta automática. Si una de sus tablas está ocupada se
 > rinde a los 5 segundos sin dejar nada a medias: se vuelve a aplicar. **El código nuevo la necesita:** sin ella no se leen los gastos de un
 > viaje ni se guarda un XML. Reversa: en el encabezado del archivo (con el código anterior desplegado).
@@ -292,7 +304,7 @@ antes de asumir que ya corrieron.
 
 **Si algo se rompe:** pasar a esos usuarios a otro rol o darlos de baja, y la REVERSA de la cabecera. Builds de Vercel que provoca aplicar esto: 0.
 
-## Auditoría 30-nov y re-auditoría 1-dic-2026 (1016 a 1026) — pendientes de aplicar
+## Auditoría 30-nov y re-auditoría 1-dic-2026 (1016 a 1026) — [Histórico: ya aplicadas]
 
 **Qué hacen.** Todas aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
 - **1016** (C02/C03): función `marcar_lote_correo_enviado`, anota en una sola sentencia todas las filas de un correo de lote de RH. Sin ella el código cae a anotar fila por fila (el modo que repitió correos el 30-nov).
@@ -311,7 +323,7 @@ antes de asumir que ya corrieron.
 
 **Después:** `select proname from pg_proc where proname in ('marcar_lote_correo_enviado', 'purgar_cuerpo_webhook_tms', 'tenant_freno_borrado_fiscal');` debe dar las tres; `select pg_get_constraintdef(oid) from pg_constraint where conname = 'tenant_api_key_area_dominio';` debe incluir `ingesta_liquidaciones`; `select column_default from information_schema.columns where table_name = 'liquidacion_correo_config' and column_name = 'envia_operador';` debe dar `true`. Builds de Vercel que provoca aplicar esto: 0.
 
-## Re-auditoría 1-dic-2026, segunda ronda (1027 en adelante) — pendientes de aplicar
+## Re-auditoría 1-dic-2026, segunda ronda (1027 y 1028) — [Histórico: ya aplicadas]
 
 **Qué hacen.** Aditivas e idempotentes, con la reversa en su cabecera; ninguna cambia filas existentes.
 - **1027** (C37/R07-07): función `bo_autorizar_pago_vendedor` (solo service_role). Autoriza un pago a vendedor con los pagos del vendedor bloqueados `for update` y el saldo recalculado en la misma transacción: dos autorizaciones simultáneas ya no pasan del saldo. Sin ella el código sigue por el camino anterior (sin candado por vendedor).
@@ -321,7 +333,7 @@ antes de asumir que ya corrieron.
 
 **Después:** `select proname from pg_proc where proname = 'bo_autorizar_pago_vendedor';` debe dar una fila; `select id, file_size_limit from storage.buckets order by id;` no debe tener `null` en los siete buckets de la 1028 (los que existan). Builds de Vercel que provoca aplicar esto: 0.
 
-## Re-auditoría 1-dic-2026, ronda 3 (1029) — pendiente de aplicar
+## Re-auditoría 1-dic-2026, ronda 3 (1029) — [Histórico: ya aplicada]
 
 **Qué hace.** Aditiva e idempotente, con la reversa en su cabecera; no cambia filas.
 - **1029** (C22/R04-08): reescribe `corridas_fallidas_por_grupo` (misma firma, mismas columnas, solo service_role) sin la subconsulta correlacionada por fallo: el último ok/parcial se agrega una vez por agente y flota. Crea el índice parcial `agente_corrida_ultimo_ok_idx`. La llama el layout de `/admin` (hoy 294 ms de media). El código no cambia: sin la 1029 sigue funcionando con la formulación de la 0870.
@@ -356,7 +368,7 @@ antes de asumir que ya corrieron.
 
 **No hecho en esta ronda (decisión de producto, no se forzó):** C19, encender por omisión `LIKIDA_BITACORA_ACCESO_SUPERADMIN` (`acceso_superadmin.ts:18`, `banderas.ts`). El propio registro de banderas la deja a decisión del dueño en el Deploy 1 (retención D7 y si la flota ve esa bitácora; la 0997 se aplica a mano), y el registro, `docs/operacion/banderas.md` y sus pruebas asumen que ninguna bandera arranca encendida. Con la 0997 aplicada y D7 decidida, la decisión es cambiar a «activo salvo `inactivo`» en `bitacoraAccesoSuperadminActiva` y moverla de lista en `banderas.ts`.
 
-## Escaneo Claude Security, 2-dic-2026 (1034 en adelante) — pendientes de aplicar
+## Escaneo Claude Security, 2-dic-2026 (1034 a 1036) — [Histórico: ya aplicadas]
 
 **Orden:** una por una (NUNCA `supabase db push` NI `supabase migration repair`: ver el aviso de arriba), con `supabase db query --linked -f <archivo>` y registro en `supabase_migrations.schema_migrations`, con Javier presente. Todas son aditivas e idempotentes (`create or replace`), con su reversa exacta como comentario al final del archivo. **Antes que `[deploy]`**: `scripts/ci/compuerta-deploy.mjs` no construye si la base va atrás de la última migración del repo. Builds de Vercel que provoca aplicar cada una: 0.
 
@@ -367,7 +379,7 @@ antes de asumir que ya corrieron.
 - **1035** (F34): `ejecutar_arco_cancelacion_cuenta` (cuerpo exacto de la 0902) revoca además las llaves de API vivas que creó la cuenta cancelada (`tenant_api_key.revocada_en`) y lo deja en la constancia (`llaves_api_revocadas`). **Efecto operativo:** si la cuenta cancelada creó la llave que usa un TMS, esa integración deja de autenticar; otro dueño debe emitir una llave nueva ANTES de cancelar a quien la emitió (es el mismo trato que ya recibe la baja o la degradación desde el panel). **Después:** nada que verificar en datos hasta la primera cancelación ARCO real; su prueba SQL corre en `ci-postgres`.
 - **1036** (F15): función NUEVA `reclamar_entregas_correo_equitativo(limite, ahora, lease)`: lo mismo que `reclamar_entregas_correo` (0787, no se toca) pero el tope de filas listas se reparte por TURNOS entre flotas, para que una flota con miles de entregas viejas no llene el reclamo de cada pasada del cron y deje sin turno a las demás. **El código ya la usa primero y cae solo a la 0787 si no existe o falla: aplicarla antes o después de `[deploy]` no rompe nada; hasta aplicarla el reparto equitativo del reclamo global no está activo** (el resto de la corrección F15, que es de código, sí). Aditiva e idempotente (`create or replace`); la reversa exacta es la primera línea del archivo (`drop function if exists public.reclamar_entregas_correo_equitativo(integer, timestamptz, integer);`). **Después:** nada que verificar en datos; su prueba SQL corre en `ci-postgres`. Costo: numera las filas listas (cola viva, índice parcial `liquidacion_entrega_correo_cola_idx`), unos milisegundos con miles de filas.
 
-## Fase 3 del rediseño (1037 y 1038) — roles por agente y «Próximamente» por flota — pendientes de aplicar
+## Fase 3 del rediseño (1037 y 1038) — roles por agente y «Próximamente» por flota — [Histórico: ya aplicadas]
 
 **Orden:** una por una, con `supabase db query --linked -f <archivo>` y registro en `supabase_migrations.schema_migrations` (NUNCA `supabase db push` ni `migration repair`). Las dos son aditivas e idempotentes, con `-- REVERSA:` en la cabecera, y van ANTES que `[deploy]` (la compuerta lo exige). Builds de Vercel que provoca aplicarlas: 0.
 

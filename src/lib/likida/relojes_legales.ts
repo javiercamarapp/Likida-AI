@@ -366,7 +366,7 @@ async function folioDelViaje(tenantId: string, viajeId: string): Promise<string 
 
 /** El folio de la factura EMITIDA (con CFDI timbrado) que ampara el viaje —
  *  por la liga directa `viaje_id` o por `factura_viaje`. `null` = no hay
- *  nada que sustituir. */
+ *  nada que sustituir. Una factura ya cancelada no cuenta: pedir que se sustituya mandaría a relacionar un CFDI sin efecto. */
 async function facturaEmitidaDelViaje(tenantId: string, viajeId: string): Promise<string | null> {
   const admin = supabaseAdmin();
   const { data: directa, error: e1 } = await acotada(admin
@@ -374,6 +374,7 @@ async function facturaEmitidaDelViaje(tenantId: string, viajeId: string): Promis
     .select('folio, cfdi_uuid')
     .eq('tenant_id', tenantId).eq('viaje_id', viajeId)
     .not('cfdi_uuid', 'is', null)
+    .neq('estatus', 'cancelada')
     .limit(1), 'relojes.factura_directa');
   if (e1) throw new Error(`relojes.factura: ${e1.message}`);
   if ((directa ?? []).length > 0) return (directa![0].folio as string) || 'sin folio';
@@ -391,6 +392,7 @@ async function facturaEmitidaDelViaje(tenantId: string, viajeId: string): Promis
     .select('folio, cfdi_uuid')
     .eq('tenant_id', tenantId).in('id', ids)
     .not('cfdi_uuid', 'is', null)
+    .neq('estatus', 'cancelada')
     .limit(1), 'relojes.factura_por_liga');
   if (e3) throw new Error(`relojes.factura_por_liga: ${e3.message}`);
   if ((facturas ?? []).length > 0) return (facturas![0].folio as string) || 'sin folio';

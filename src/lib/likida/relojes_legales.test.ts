@@ -486,6 +486,19 @@ describe('avisarRelojesLegales — los relojes colgados de una incidencia', () =
     expect(anotarEventoIncidencia).toHaveBeenCalledWith('t1', 'i1', 'reloj_legal_avisado', { aviso: 'sin_relojes_aplicables' });
   });
 
+  it('una factura YA cancelada no dispara «sustituye el CFDI»: las dos búsquedas la excluyen', async () => {
+    tablas.respuestas.set('incidencia', [inc('siniestro')]);
+    tablas.respuestas.set('incidencia_evento', []);
+    tablas.respuestas.set('viaje', [{ folio: 'V-9' }]);
+    tablas.respuestas.set('factura_emitida', []);
+    tablas.respuestas.set('factura_viaje', [{ factura_id: 'f1' }]);
+    tablas.respuestas.set('tenant', [{ perfil: {} }]);
+
+    await avisarRelojesLegales(new Date('2026-08-26T18:00:00Z'));
+    const excluye = tablas.llamadas.filter((l) => l.tabla === 'factura_emitida' && l.metodo === 'neq').map((l) => l.args);
+    expect(excluye).toEqual([['estatus', 'cancelada'], ['estatus', 'cancelada']]);
+  });
+
   it('ALT-176 (auditoría 25, REINCIDENTE): un blip leyendo el perfil NO sella "sin_relojes_aplicables" — cuenta como fallo y reintenta', async () => {
     tablas.respuestas.set('incidencia', [inc('siniestro')]);
     tablas.respuestas.set('incidencia_evento', []);
