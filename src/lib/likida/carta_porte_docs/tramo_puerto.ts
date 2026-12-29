@@ -15,11 +15,10 @@ const SIN_1041 = 'La regla del tramo mexicano todavía no está habilitada en la
 
 /** Guarda la regla; sin ninguna de las dos decisiones la borra (el documento vuelve a tratarse como venía). */
 export async function guardarReglaTramo(tenantId: string, clienteId: string, regla: ReglaTramoCliente, actorId: string): Promise<void> {
-  const tabla = supabaseAdmin().from('cp_tramo_regla');
   const vacia = !regla.destinoExportacion && !regla.origenImportacion;
   const r = vacia
-    ? await acotada(tabla.delete().eq('tenant_id', tenantId).eq('cliente_id', clienteId), 'cptramo.regla_borrar')
-    : await acotada(tabla.upsert({
+    ? await acotada(supabaseAdmin().from('cp_tramo_regla').delete().eq('tenant_id', tenantId).eq('cliente_id', clienteId), 'cptramo.regla_borrar')
+    : await acotada(supabaseAdmin().from('cp_tramo_regla').upsert({
       tenant_id: tenantId, cliente_id: clienteId, destino_exportacion: regla.destinoExportacion ?? null, origen_importacion: regla.origenImportacion ?? null,
       updated_by: actorId, updated_at: new Date().toISOString(),
     }, { onConflict: 'tenant_id,cliente_id' }), 'cptramo.regla');

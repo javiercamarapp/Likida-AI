@@ -1,4 +1,4 @@
--- 1061 y 1062 contra Postgres real. Ejecutar tras las migraciones:
+-- 1061/1062 contra Postgres real. Ejecutar tras las migraciones:
 --   psql -X -v ON_ERROR_STOP=1 -f supabase/tests/1061_prospectos_por_revisar_y_sitio_evento.sql
 -- Todo queda dentro de una transacción revertida.
 

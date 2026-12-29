@@ -276,10 +276,12 @@ export async function correrEnviador(
   // de revisión ya pasó) y las que ESTA máquina ya aprobó pero cuyo envío
   // rebotó en un candado (tope diario, cadencia, fallo definitivo de Resend)
   // — sin retomarlas, "la pieza sigue aprobada; sale mañana" era mentira en
-  // el camino automático: ninguna corrida futura las volvía a mirar. Solo se
-  // retoman las del propio enviador (resuelto_por_email) — una aprobada por
-  // HUMANO sin enviar es suya y vive en el panel. Las ambiguas (c5-3) traen
-  // enviado_en puesto, así que no entran aquí: jamás reenvío automático.
+  // el camino automático: ninguna corrida futura las volvía a mirar.
+  // También salen las que aprobó un HUMANO (28-dic-2026): con la autoaprobación
+  // encendida se quedaban fuera, y 43 correos aprobados a mano no salieron ese
+  // día sin que nada lo dijera. Aprobar es autorizar el envío, con o sin la
+  // palanca. Las ambiguas (c5-3) traen enviado_en puesto, así que no entran
+  // aquí: jamás reenvío automático.
   // AGB-1, segundo candado: sin `LIKIDA_ENVIADOR_AUTOAPROBAR=si`, NINGÚN
   // `pendiente` entra a la consulta — el enviador solo retoma piezas que un
   // humano ya aprobó a mano (`resuelto_por` con un actor real). La máquina
@@ -288,7 +290,7 @@ export async function correrEnviador(
   const autoaprobar = autoaprobarActivo();
   const corte = new Date(Date.now() - ventanaRevisionMin() * 60_000).toISOString();
   const filtroCandidatas = autoaprobar
-    ? `and(estado.eq.pendiente,creado_en.lte.${corte},or(tipo.eq.correo_seguimiento,fuentes->>personalizado.eq.true)),and(estado.eq.aprobado,enviado_en.is.null,resuelto_por_email.eq.${RESOLUTOR_AUTOMATICO})`
+    ? `and(estado.eq.pendiente,creado_en.lte.${corte},or(tipo.eq.correo_seguimiento,fuentes->>personalizado.eq.true)),and(estado.eq.aprobado,enviado_en.is.null,or(resuelto_por.not.is.null,resuelto_por_email.eq.${RESOLUTOR_AUTOMATICO}))`
     : `and(estado.eq.aprobado,enviado_en.is.null,resuelto_por.not.is.null)`;
   // AGB-3 (auditoría 24): antes esta consulta traía las N más viejas SIN
   // filtrar por correo — medido en producción, las 10 más viejas eran

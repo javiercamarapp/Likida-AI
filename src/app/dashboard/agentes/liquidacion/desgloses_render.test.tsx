@@ -359,6 +359,23 @@ describe('detalle de una bitácora', () => {
     }
   });
 
+  // A50-PRU-01: `toContain` sobre el HTML entero verifica PRESENCIA, nunca
+  // PERTENENCIA. Intercambiar los renglones dejaba la suite verde, y esto es el
+  // recibo que el operador firma.
+  it('A50-PRU-01: cada renglón cuelga de su propio rótulo (percepción no se pinta bajo Deducciones)', async () => {
+    const html = await panel({ estado: 'ok', detalle: detalleDe() });
+    // Percepciones y deducciones comparten tabla: el rótulo va en el propio renglón y la deducción resta.
+    const renglones = html.split('<tr').slice(1);
+    const de = (concepto: string) => renglones.find((r) => r.includes(concepto)) ?? '';
+    for (const [concepto, rotulo, otro, monto] of [
+      ['Sueldo base', 'Percepción', 'Deducción', '$3,000.00'], ['Taxi aeropuerto', 'Percepción', 'Deducción', '$200.00'], ['Anticipo', 'Deducción', 'Percepción', '-$600.00'],
+    ]) {
+      expect(de(concepto)).toContain(rotulo);
+      expect(de(concepto)).not.toContain(otro);
+      expect(de(concepto)).toContain(monto);
+    }
+  });
+
   it('A37-A1-liquidaciones-13: un total calculado de los renglones se señala, no se presenta como «de tu sistema»', async () => {
     const calculado = await panel({ estado: 'ok', detalle: detalleDe({ desglose: { ...cabecera(), totalOrigen: 'calculado' } }) });
     expect(calculado).toContain('Neto calculado de los renglones');

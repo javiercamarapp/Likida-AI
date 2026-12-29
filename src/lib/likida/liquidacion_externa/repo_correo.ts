@@ -195,6 +195,8 @@ export interface EstadoPull { cursor: CursorDesglose | null; ultimaCorrida: stri
 export interface ConteoInsights {
   desgloses: number;
   entregasPorEstado: Partial<Record<EstadoEntregaCorreo, number>>;
+  /** Desgloses DISTINTOS que salieron al destinatario (no filas de entrega, que son una por destinatario). A68-FRO-01. */
+  desglosesEnviados: number;
   excepcionesAbiertas: number;
 }
 
@@ -512,11 +514,10 @@ export async function guardarCoordinador(
   const correo = normalizarCorreo(c.correo, 'correo');
   if (!correo) throw new DatoInvalido('correo: el coordinador necesita un correo');
   const nombre = c.nombre?.trim() || null;
-  const q = supabaseAdmin().from('liquidacion_coordinador');
   const res = c.id
-    ? await acotada(q.update({ nombre, correo, activo: c.activo ?? true }).eq('tenant_id', tenantId).eq('id', c.id)
+    ? await acotada(supabaseAdmin().from('liquidacion_coordinador').update({ nombre, correo, activo: c.activo ?? true }).eq('tenant_id', tenantId).eq('id', c.id)
       .select('id, nombre, correo, activo').maybeSingle(), 'liqcorreo.coordinador_editar')
-    : await acotada(q.insert({ tenant_id: tenantId, nombre, correo, activo: c.activo ?? true })
+    : await acotada(supabaseAdmin().from('liquidacion_coordinador').insert({ tenant_id: tenantId, nombre, correo, activo: c.activo ?? true })
       .select('id, nombre, correo, activo').maybeSingle(), 'liqcorreo.coordinador_crear');
   const r = res as unknown as { data: Fila | null; error: ErrorPg };
   if (esDuplicado(r.error)) throw new DatoInvalido('Ese correo ya está registrado como coordinador en la flota');
@@ -1222,9 +1223,46 @@ export const enmascarar = (c: string): string => {
  * no se marca nada a ciegas.
  */
 /** Las filas de un correo de lote: `resend_id` que empieza con `<emailId>/` (comodines de LIKE escapados). */
+/**
+ * A65-SEC-02 / A65-DAT-01 (auditoría 65) — LA FORMA DEL ID, NO SOLO SU ESCAPE.
+ *
+ * `filasDeLote` casa por PREFIJO (`resend_id LIKE '<emailId>/%'`) y es la ÚNICA
+ * consulta de este módulo sin filtro de flota: su resultado gobierna ESCRITURAS
+ * (`confirmarLote` marca `entregada`/`rebotada`). El escape de la casa
+ * —`/[\\%_]/g`, copiado en cinco sitios del repo— **no cubre `*`**, y ahí está el
+ * hueco: `postgrest-js` no escapa NADA (`dist/index.mjs:1614`: `like.${pattern}`
+ * tal cual en el query string) y PostgREST convierte `*` en `%` a propósito.
+ *
+ * Con `data.email_id` = un solo asterisco, el patrón queda asterisco + barra + `%`,
+ * es decir `resend_id LIKE '%/%'`, que
+ * casa las filas de lote de TODAS LAS FLOTAS, y un `email.delivered` las marcaría
+ * `entregada` sin una sola prueba de entrega. No es una fuga: es **fabricar un
+ * dato fiscal cruzando flotas**, justo lo que «nunca inventar una cifra» prohíbe.
+ * (Exige la firma Svix válida, así que el alcance es Resend o su secreto.)
+ *
+ * El arreglo no es añadir `*` al escape y seguir adivinando qué metacaracter falta:
+ * es una LISTA BLANCA de la forma del id, y es la MISMA que la base ya exige para
+ * este valor en `1024_c03_cerrar_entregas_correo_a_mano.sql:50`
+ * (`^[A-Za-z0-9_.:-]{1,120}$`). Una sola verdad sobre «qué forma tiene un id del
+ * proveedor», en el código y en la base. Lo que no casa, no consulta: falla cerrado.
+ */
+export const FORMA_ID_PROVEEDOR = /^[A-Za-z0-9_.:-]{1,120}$/;
+
+/**
+ * El patrón LIKE del lote, o `null` si `emailId` no tiene forma de id del proveedor.
+ * PURA y exportada para poder probarla sin PostgREST.
+ */
+export function patronLoteDeEmailId(emailId: string): string | null {
+  const id = String(emailId ?? '');
+  if (!FORMA_ID_PROVEEDOR.test(id)) return null;
+  // La lista blanca ya excluye `\`, `%` y `*`; el escape queda como segunda valla
+  // (defensa en profundidad) para que cambiar la lista no reabra el hueco en silencio.
+  return `${id.replace(/[\\%_*]/g, (c) => `\\${c}`)}/%`;
+}
+
 async function filasDeLote(emailId: string): Promise<EntregaCorreo[]> {
-  if (emailId.trim() === '' || emailId.includes('/')) return [];
-  const patron = `${emailId.replace(/[\\%_]/g, (c) => `\\${c}`)}/%`;
+  const patron = patronLoteDeEmailId(emailId);
+  if (patron === null) return [];
   const res = await acotada(supabaseAdmin().from('liquidacion_entrega_correo').select(COLS_ENTREGA)
     .like('resend_id', patron).order('id').limit(5000), 'liqcorreo.confirmar_lote');
   const l = leer(res as unknown as { data: Fila[] | null; error: ErrorPg }, 'liqcorreo.confirmar_lote');
@@ -1498,8 +1536,8 @@ export async function contarParaInsights(tenantId: string, desde: Date, hasta: D
     if (tablaAusente(rd.error)) return { ok: false, motivo: 'no_disponible' };
     throw new Error(`liqcorreo.insights_desgloses: ${rd.error.message ?? 'error de base'}`);
   }
-  const entregas = await traerTodo<{ estado: EstadoEntregaCorreo }>(
-    (a, b) => supabaseAdmin().from('liquidacion_entrega_correo').select('estado', { count: 'exact' })
+  const entregas = await traerTodo<{ liquidacion_externa_id: string; rol: RolDestinatario; estado: EstadoEntregaCorreo }>(
+    (a, b) => supabaseAdmin().from('liquidacion_entrega_correo').select('liquidacion_externa_id, rol, estado', { count: 'exact' })
       .eq('tenant_id', tenantId).gte('created_at', d).lt('created_at', h).order('id').range(a, b) as never,
     'liqcorreo.insights_entregas');
   const ex = await acotada(supabaseAdmin().from('liquidacion_excepcion').select('id', { count: 'exact', head: true })
@@ -1507,8 +1545,18 @@ export async function contarParaInsights(tenantId: string, desde: Date, hasta: D
   const re = ex as unknown as { count?: number | null; error: ErrorPg };
   if (re.error) throw new Error(`liqcorreo.insights_excepciones: ${re.error.message ?? 'error de base'}`);
   const porEstado: Partial<Record<EstadoEntregaCorreo, number>> = {};
-  for (const e of entregas) porEstado[e.estado] = (porEstado[e.estado] ?? 0) + 1;
-  return { ok: true, valor: { desgloses: rd.count ?? 0, entregasPorEstado: porEstado, excepcionesAbiertas: re.count ?? 0 } };
+  // A68-FRO-01 · `liquidacion_entrega_correo` tiene una fila POR DESTINATARIO (ver `insertarEntregas`), así que sus
+  // filas NO son desgloses: sumar `entregasPorEstado` multiplicaba la cifra por los roles que reciben copia (con la
+  // config por omisión, 31 desgloses se leían como 93 «enviados» al lado de 31 «recibidos»). `desglosesEnviados`
+  // cuenta liquidaciones DISTINTAS que salieron al destinatario; la copia del REVISOR no es una salida, igual que en
+  // `estadoFicha` (`atencion_lectura.ts`), `reenvio_correo.ts` y `liberar_envio.ts`. Se calcula en la MISMA pasada:
+  // ni una consulta más.
+  const salieron = new Set<string>();
+  for (const e of entregas) {
+    porEstado[e.estado] = (porEstado[e.estado] ?? 0) + 1;
+    if (e.rol !== 'revisor' && (e.estado === 'enviada' || e.estado === 'entregada')) salieron.add(String(e.liquidacion_externa_id));
+  }
+  return { ok: true, valor: { desgloses: rd.count ?? 0, entregasPorEstado: porEstado, desglosesEnviados: salieron.size, excepcionesAbiertas: re.count ?? 0 } };
 }
 
 // ── Storage del .xlsx ───────────────────────────────────────────────────────

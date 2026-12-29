@@ -262,11 +262,23 @@ export async function ejecutarCobranza(
   // GLOBAL, y ninguno sustituye al otro — un agente apagado globalmente no
   // corre ni a mano, igual que "pausado es pausado". Fail-closed: lo decide
   // `estaApagado` (ver la cabecera de interruptores.ts).
-  if (await estaApagado('agente:cobranza')) {
-    logger.warn('agente_cobranza.apagado_global', { tenantId });
+  // A70-AGE-02: el párrafo de arriba decía «un agente apagado globalmente no
+  // corre ni a mano» y el código sólo preguntaba `agente:cobranza`, que es el
+  // interruptor POR AGENTE. El maestro es `'global'` (interruptores.ts:38, el
+  // de la promesa «apaga en cinco segundos»), y en producción sólo lo leían
+  // `runner.ts:780` y `api/cron/facturar/cola/route.ts:99` — nunca este motor,
+  // al que «Ejecutar ahora» llama DIRECTO, por fuera del runner. Apagar el
+  // freno maestro en pleno incidente seguía mandando WhatsApp a choferes
+  // reales. Se pregunta primero el maestro, con el mismo orden y la misma
+  // forma que el cron de facturas, y se dice CUÁL de los dos frenó.
+  const apagadoPor = (await estaApagado('global'))
+    ? 'global'
+    : (await estaApagado('agente:cobranza')) ? 'agente:cobranza' : null;
+  if (apagadoPor) {
+    logger.warn('agente_cobranza.apagado_global', { tenantId, interruptor: apagadoPor });
     return {
       revisados: 0, contactados: 0, sinTelefono: 0,
-      omitido: 'apagado por el interruptor global agente:cobranza', fallos: [], cortadosPorReloj: 0,
+      omitido: `apagado por el interruptor global ${apagadoPor}`, fallos: [], cortadosPorReloj: 0,
     };
   }
 

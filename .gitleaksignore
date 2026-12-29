@@ -1,0 +1,17 @@
+# Falsos positivos revisados uno por uno el 28-dic-2026, por huella exacta (commit:archivo:regla:línea).
+# Son rótulos de traducción («Generar secreto») y valores inventados de prueba. Una línea nueva no queda perdonada.
+0ed6937c7b1e0e265ce37597111abaf7de08a925:src/lib/i18n/en/resto.ts:generic-api-key:1257
+0ed6937c7b1e0e265ce37597111abaf7de08a925:src/lib/i18n/es/resto.ts:generic-api-key:1255
+71bf7734fa3eb7e87ee82f19c6ba860f0081526b:src/lib/i18n/en/resto.ts:generic-api-key:106
+71bf7734fa3eb7e87ee82f19c6ba860f0081526b:src/lib/i18n/en/resto.ts:generic-api-key:73
+71bf7734fa3eb7e87ee82f19c6ba860f0081526b:src/lib/i18n/en/resto.ts:generic-api-key:75
+71bf7734fa3eb7e87ee82f19c6ba860f0081526b:src/lib/i18n/es/resto.ts:generic-api-key:104
+71bf7734fa3eb7e87ee82f19c6ba860f0081526b:src/lib/i18n/es/resto.ts:generic-api-key:73
+91b141eb57efb9d1884083cb8a1d0c107a946458:src/lib/i18n/en/resto.ts:generic-api-key:1229
+b17029e842b22393d45e01396113da52d7da5a5f:src/lib/saas/stripe.test.ts:generic-api-key:22
+b5f6313e0631c0c6fd8e05045c9af060d8e9a631:src/lib/i18n/en/resto.ts:generic-api-key:1231
+b91820f031e46ab89f6b8db525c2e4acda0f0e2f:src/lib/i18n/en/admin_flotas.ts:generic-api-key:436
+c00f4b9d89ee9601ebbd00bc0a202aaddea02cd4:src/lib/i18n/en/admin_dinero.ts:generic-api-key:316
+c00f4b9d89ee9601ebbd00bc0a202aaddea02cd4:src/lib/i18n/es/admin_dinero.ts:generic-api-key:314
+c787a7488b3c6e28cad23c11709e978b7c3484bb:src/lib/likida/conectores/tabla_propia/sftp.test.ts:private-key:21
+c787a7488b3c6e28cad23c11709e978b7c3484bb:src/lib/likida/conectores/tabla_propia/sftp.test.ts:private-key:73

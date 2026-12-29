@@ -436,7 +436,7 @@ html:has(.sk-app) .rv-toasts .rv-aviso__icono{flex:none;margin-top:3px} html:has
 main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibility:hidden}
 /* Tabla que en el celular se vuelve ficha: quién y cuánto arriba, folio y estado debajo. Nada se desliza a un lado para ver el dinero. */
 @media (max-width:640px){.tbl.tbl-m{display:block;min-width:0} .tbl-m tbody{display:block} .tbl-m thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.tbl-m tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)} .tbl-m tbody tr:last-child{border-bottom:0} .tbl-m tbody tr:has(>td>.vacio-box){display:block;padding:0}
+.tbl-m tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)} .tbl-m tbody tr:last-child{border-bottom:0} .tbl-m tbody tr:has(>td>.vacio-box){display:block;padding:0} .tbl.tbl-m tbody tr>td:is(:first-child,:last-child){padding-inline:0!important}
 .tbl-m tbody td{grid-column:1/-1;height:auto;padding:0;border:0;white-space:normal;text-align:left;font-size:13px;color:var(--muted);overflow-wrap:anywhere} .tbl-m tbody tr:hover td{background:none}
 .tbl-m tbody td.m-a{grid-area:1/1;font-size:14px;font-weight:600;color:var(--ink)} .tbl-m tbody td.m-b{grid-area:1/2;font-size:14.5px;font-weight:600;color:var(--ink);text-align:right;white-space:nowrap} .tbl-m tbody td.m-c{grid-area:2/1} .tbl-m tbody td.m-d{grid-area:2/2;text-align:right;justify-self:end} .tbl-m tbody td.m-no{display:none}
 /* Ficha automática: la tabla que no declara posiciones pone su primera columna de título y cada dato con su nombre. */
@@ -482,4 +482,4 @@ main:has(.sk-esq,.sk-esq-bloque,.ag-esq) .sk-avisos:not(.sk-avisos-alto){visibil
 .tbl td form.row{flex-wrap:nowrap} .tbl td .row>.btn,.tbl td .row form,.tbl td form>.btn{flex:none}
 @media (min-width:641px) and (max-width:1180px){.tbl:not(.tbl-esq) tbody td{padding-block:7px}}
 /* Una ficha dentro de una tarjeta con relleno ya trae su margen: no lo suma dos veces. */
-@media (max-width:640px){.tbl-auto tbody tr{padding-inline:18px} .card:not(.flush) .card-b :not(.card-b)>.tbl-w .tbl-auto tbody tr{padding-inline:0}}
+@media (max-width:640px){.tbl-auto tbody tr{padding-inline:18px} .card:not(.flush) .card-b :not(.card-b)>.tbl-w .tbl-auto tbody tr{padding-inline:0!important}}

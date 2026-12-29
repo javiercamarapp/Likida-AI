@@ -27,7 +27,7 @@ import '../bo/bo.css';
 export const dynamic = 'force-dynamic';
 
 const BASE = '/admin/facturas';
-const POR_PAGINA = 50;
+const POR_PAGINA = 25;
 const PESTANAS = ['', 'por_cobrar', 'vencida', 'pagada'] as const;
 
 const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

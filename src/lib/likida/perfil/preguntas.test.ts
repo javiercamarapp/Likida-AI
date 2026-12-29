@@ -134,3 +134,46 @@ describe('onboardingPospuesto (W2): «lo confirmo con mi contador» NO es declar
     expect(onboardingFiscalListo({ [LLAVE_ONBOARDING_POSPUESTO]: '2026-10-01T18:00:00.000Z' })).toBe(false);
   });
 });
+
+// A85-FIS-03 (auditoría 85) — la LIF art. 20-A fr. V cuelga CUATRO condiciones, y
+// `calificaEstimuloPeaje` solo leía dos (tope de ingresos y parte relacionada). Las otras
+// dos SE PREGUNTAN en el alta, SE GUARDAN y las lee `facilidad15Declarada` para la OTRA
+// norma; aquí no las leía nadie, así que una flota que declaraba que NO califica salía
+// `elegible: true` y el PDF archivado le imprimía el estímulo del 50%.
+// Una negativa DECLARADA no es falta de dato: es un hecho que niega. `undefined` no cierra,
+// y `decidir()` mantiene el candado de siempre (un valor inferido o un default no deciden).
+describe('calificaEstimuloPeaje — las otras dos condiciones de la fr. V (A85-FIS-03)', () => {
+  const base = { ...declarado(50_000_000, false) };
+
+  it('declaró que NO se dedica exclusivamente al transporte de carga → elegible false', () => {
+    const perfil = { ...base, dedicacionExclusivaCarga: { valor: false, procedencia: 'declarado' } };
+    expect(calificaEstimuloPeaje(perfil, 2026)).toEqual({ elegible: false });
+  });
+
+  it('declaró que sus casetas NO son de la red nacional → elegible false', () => {
+    const perfil = { ...base, casetasRedNacional: { valor: false, procedencia: 'declarado' } };
+    expect(calificaEstimuloPeaje(perfil, 2026)).toEqual({ elegible: false });
+  });
+
+  it('CONTROL: declaró que SÍ a las dos → sigue elegible true', () => {
+    const perfil = {
+      ...base,
+      dedicacionExclusivaCarga: { valor: true, procedencia: 'declarado' },
+      casetasRedNacional: { valor: true, procedencia: 'declarado' },
+    };
+    expect(calificaEstimuloPeaje(perfil, 2026)).toEqual({ elegible: true });
+  });
+
+  it('EL CANDADO: un «no» INFERIDO no cierra el estímulo (solo lo declarado decide)', () => {
+    const perfil = {
+      ...base,
+      dedicacionExclusivaCarga: { valor: false, procedencia: 'inferido' },
+      casetasRedNacional: { valor: false, procedencia: 'inferido' },
+    };
+    expect(calificaEstimuloPeaje(perfil, 2026)).toEqual({ elegible: true });
+  });
+
+  it('CONTROL: sin declarar ninguna de las dos → el veredicto de antes, intacto', () => {
+    expect(calificaEstimuloPeaje(base, 2026)).toEqual({ elegible: true });
+  });
+});

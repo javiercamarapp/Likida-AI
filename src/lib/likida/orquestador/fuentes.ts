@@ -80,7 +80,9 @@ export interface Fuentes {
   revisionPeaje(tenantId: string, archivoId: string): Promise<RevisionPeaje | null>;
   entradaTablero(tenantId: string, ahora: Date): Promise<EntradaTableroConCatalogos>;
   vigia(tenantId: string, ahora: Date): Promise<{ datos: DatosVigia; grupos: GrupoVigia[] | null }>;
-  buzon(tenantId: string, ahora: Date): Promise<{ conteo: ConteoBuzon; entregas: EntregasBuzon | null }>;
+  // A74-TOOL-01: `null` = la tabla no existe (base sin migrar, afirmable).
+  // `'fallo'` = la lectura reventó (timeout/red/RLS): no afirmable.
+  buzon(tenantId: string, ahora: Date): Promise<{ conteo: ConteoBuzon; entregas: EntregasBuzon | null | 'fallo' }>;
   cobranza(tenantId: string, ahora: Date): Promise<{ cola: ColaCobranza; gastos: { efectividad: Efectividad; bitacora: ContactoGastoBitacora[] } | null }>;
   autofactura(tenantId: string): Promise<{ control: ControlEmision | 'sin_fila' | null; lotes: LoteTablero[] | null; fases: FaseTablero[] | null }>;
   salud(tenantId: string, ahora: Date): Promise<EntradaSalud>;

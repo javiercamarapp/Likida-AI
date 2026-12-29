@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- 1059 y 1060 — facturas de proveedor y respuestas de campaña por confirmar (escaneo 24-dic-2026: F35, F125, F73, F92, F100).
+-- 1059/1060 — facturas de proveedor y respuestas de campaña por confirmar (escaneo 24-dic-2026: F35, F125, F73, F92, F100).
 -- Contra Postgres real, con datos sintéticos y rollback:
 --   (a) entra un folio con forma de UUID; no entra uno sin ella ni un subtotal o IVA negativo, al crear o al corregir;
 --   (b) una fila anterior que no cumple se puede seguir rechazando;

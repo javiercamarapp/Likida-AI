@@ -91,10 +91,11 @@ export function resumirVigia(d: DatosVigia, grupos: readonly GrupoVigia[] | null
 
 export interface EntregasBuzon { porEstado: Record<string, number>; ultimaEnviadaEn: string | null }
 
-export function resumirBuzon(c: ConteoBuzon, entregas: EntregasBuzon | null, ahora: Date) {
+export function resumirBuzon(c: ConteoBuzon, entregas: EntregasBuzon | null | 'fallo', ahora: Date) {
   const horas = c.ultimaRecepcionEn && Number.isFinite(Date.parse(c.ultimaRecepcionEn))
     ? Math.floor((ahora.getTime() - Date.parse(c.ultimaRecepcionEn)) / 3_600_000) : null;
-  const problemas = (entregas?.porEstado.fallida ?? 0) + (entregas?.porEstado.rebotada ?? 0);
+  const leida = entregas !== null && entregas !== 'fallo' ? entregas : null;
+  const problemas = (leida?.porEstado.fallida ?? 0) + (leida?.porEstado.rebotada ?? 0);
   return {
     ventanaDias: 30,
     recibidos: c.total,
@@ -103,9 +104,14 @@ export function resumirBuzon(c: ConteoBuzon, entregas: EntregasBuzon | null, aho
     conError: c.porEstado.error,
     ultimaRecepcionEn: c.ultimaRecepcionEn,
     horasDesdeLaUltimaRecepcion: horas,
-    entregaAlContador: entregas === null
-      ? { disponible: false, nota: 'la entrega al contador todavía no está disponible en esta base (falta aplicar una migración)' }
-      : { disponible: true, porEstado: entregas.porEstado, conProblema: problemas, ultimaEnviadaEn: entregas.ultimaEnviadaEn },
+    // A74-TOOL-01: `null` = la tabla no existe (base sin migrar) y ESO sí se puede
+    // afirmar. `'fallo'` = la lectura reventó (timeout, red, RLS): no se le inventa
+    // causa ni se pinta un conteo de problemas que nadie contó.
+    entregaAlContador: entregas === 'fallo'
+      ? { disponible: false, nota: 'no se pudo leer la entrega al contador en esta corrida; no se afirma nada sobre su estado' }
+      : entregas === null
+        ? { disponible: false, nota: 'la entrega al contador todavía no está disponible en esta base (falta aplicar una migración)' }
+        : { disponible: true, porEstado: entregas.porEstado, conProblema: problemas, ultimaEnviadaEn: entregas.ultimaEnviadaEn },
     ver: '/dashboard/agentes/facturas',
   };
 }

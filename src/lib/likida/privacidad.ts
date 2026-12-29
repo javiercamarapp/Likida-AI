@@ -72,6 +72,16 @@ export interface DatosResponsable {
    * llamador que arme este objeto a mano sin medir declara de más, no de menos.
    */
   gps?: SenalGps;
+  /**
+   * C31 (30-nov-2026): la flota manda el desglose de pago por correo a RH
+   * (`senalNominaPorCorreo`). Ausente o `false` = el texto de siempre.
+   *
+   * A66-LEG-02 (3-dic-2026): vivía en `DatosIntegral`, así que `avisoSimplificado`
+   * —el ÚNICO aviso que el titular recibe— no podía verlo ni declarando la
+   * intención. `getDatosResponsable` (`repo.ts:1511`) ya lo devuelve en este mismo
+   * objeto: subirlo no cambia a un solo llamador.
+   */
+  nominaPorCorreo?: boolean;
 }
 
 /**
@@ -335,6 +345,17 @@ export function avisoSimplificado(r: DatosResponsable): string {
       ? ``
       : ` Con cámara o telemetría conectada: eventos de manejo (frenadas, choque, impacto, volcadura).`;
 
+  // A66-LEG-02 [ALTO]: la flota que manda el desglose de pago por correo trata
+  // sueldo y DESCUENTOS —pensión alimenticia incluida— y solo el INTEGRAL lo
+  // declaraba (`seccionNomina`, :719). El simplificado es el único que el titular
+  // recibe y del que queda constancia (`repo.ts:1553`/`:1578`), así que omitirlo
+  // dejaba constancia de haber informado de menos. Se redacta con las mismas
+  // palabras del integral, en cristiano, y SOLO para esa flota: declarar nómina a
+  // quien no la manda sería inexacto al revés.
+  const nomina = r.nominaPorCorreo
+    ? ` Y el desglose de pago que tu empresa manda por correo: tu sueldo, tus viáticos y tus descuentos (IMSS, Infonavit, Fonacot, préstamos y, si lo tienes, el descuento por pensión alimenticia).`
+    : ``;
+
   return [
     `🔒 *Aviso de privacidad*`,
     ``,
@@ -349,7 +370,7 @@ export function avisoSimplificado(r: DatosResponsable): string {
     // `viaje.llegada_en/descarga_en/regreso_en` y ningún aviso los enunciaba.
     // Se nombran con las palabras que el chofer de verdad manda, porque eso es
     // lo que tiene que reconocer.
-    `Qué se trata: tu nombre y teléfono; tus mensajes y notas de voz; fotos de comprobantes (diésel, casetas, alimentación, hospedaje) con montos y fechas; tu RFC y licencia (Carta Porte); tus avisos del viaje ("ya llegué", "estoy descargando", "voy de regreso") con la hora; tu contacto de emergencia si tu empresa lo captura; y la posición GPS de la unidad que traes asignada.${camara}`,
+    `Qué se trata: tu nombre y teléfono; tus mensajes y notas de voz; fotos de comprobantes (diésel, casetas, alimentación, hospedaje) con montos y fechas; tu RFC y licencia (Carta Porte); tus avisos del viaje ("ya llegué", "estoy descargando", "voy de regreso") con la hora; tu contacto de emergencia si tu empresa lo captura; y la posición GPS de la unidad que traes asignada.${camara}${nomina}`,
     ``,
     // Dato SENSIBLE (LFPDPPP art. 3 fr. VI): igual que el integral (:687), sin
     // condicionarlo al GPS — la capacidad de reportar un accidente existe por
@@ -699,9 +720,6 @@ export interface SeccionAviso {
 export interface DatosIntegral extends DatosResponsable {
   /** Persona o departamento de datos personales. Art. 29. */
   contactoPrivacidad?: string | null;
-  /** C31 (30-nov-2026): la flota manda el desglose de pago por correo a RH
-   *  (`senalNominaPorCorreo`). Ausente o `false` = el texto de siempre. */
-  nominaPorCorreo?: boolean;
 }
 
 /**

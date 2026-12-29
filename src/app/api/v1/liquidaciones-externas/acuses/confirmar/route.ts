@@ -16,7 +16,7 @@
 
 import { NextResponse } from 'next/server';
 import { abrir, fallo } from '../../../_comun';
-import { leerCuerpo, validar } from '../../../_escritura';
+import { leerCuerpo, MAX_CUERPO_LOTE_BYTES, validar } from '../../../_escritura';
 import { validarConfirmaciones } from './validar_ids';
 import { confirmarAcusesLeidos } from '@/lib/likida/liquidacion_externa/servicio';
 
@@ -28,7 +28,9 @@ export async function POST(req: Request) {
   const acceso = await abrir(req, 'administracion');
   if (!acceso.ok) return acceso.respuesta;
 
-  const cuerpo = await leerCuerpo(req);
+  // Tope de LOTE: 200 acuses en la forma recomendada `{id, respuestaEn}` pesan
+  // ~17 KB y rebotaban con los 16 KB de omisión (A73-BAK-01).
+  const cuerpo = await leerCuerpo(req, MAX_CUERPO_LOTE_BYTES);
   if (!cuerpo.ok) return cuerpo.respuesta;
   const v = validar('v1.liquidaciones_externas.acuses_confirmar', () => validarConfirmaciones(cuerpo.cuerpo));
   if (!v.ok) return v.respuesta;

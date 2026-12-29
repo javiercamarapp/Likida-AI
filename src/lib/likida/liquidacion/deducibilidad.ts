@@ -72,14 +72,22 @@ export function filasDeducibilidad(
     // lado— y el motor no sostiene entera la de un CFDI de diésel cuyo permiso
     // CRE no verificó. El renglón de peaje ya cumple esa regla con tono
     // `condicionado`; éste no la podía cumplir porque el tono no existía.
-    const permisoCreNoVerificado = (liq.diferencias ?? []).some((d) => d.tipo === 'permiso_cre_no_verificable');
-    filas.push(permisoCreNoVerificado
-      ? {
-          label: 'Deducible para ISR — sujeto a permiso CRE vigente',
-          monto: liq.totalDeducible,
-          tono: 'condicionado',
-          pie: `LISR 27-III y ${citaRfa29(anioEjercicio)} exigen que el CFDI de combustible consigne el permiso CRE vigente del proveedor. El sistema no lo valida — confírmelo con su contador.`,
-        }
+    const dif = liq.diferencias ?? [];
+    const permisoCreNoVerificado = dif.some((d) => d.tipo === 'permiso_cre_no_verificable');
+    // A57-FIS-02: LISR 28-V solo admite la alimentación amparada por hospedaje o transporte (y por transporte, solo con tarjeta de
+    // crédito de quien viaja). El motor marca la falta con monto 0 y el dinero se queda en `totalDeducible`: sin este pie el renglón
+    // afirmaba en verde lo que acababa de marcar incumplido.
+    const alimentacionSin28V = dif.some((d) => d.tipo === 'alimentacion_sin_soporte' || d.tipo === 'alimentacion_transporte_sin_tarjeta_credito');
+    const pies: string[] = [];
+    if (permisoCreNoVerificado) pies.push(`LISR 27-III y ${citaRfa29(anioEjercicio)} exigen que el CFDI de combustible consigne el permiso CRE vigente del proveedor. El sistema no lo valida — confírmelo con su contador.`);
+    if (alimentacionSin28V) pies.push('LISR 28-V condiciona la deducción de la alimentación del viaje a que un comprobante de hospedaje o de transporte la ampare, y si solo la ampara el transporte, a que el pago sea con tarjeta de crédito de quien viaja. Falta ese soporte — confírmelo con su contador.');
+    const etiqueta = permisoCreNoVerificado && alimentacionSin28V
+      ? 'Deducible para ISR — sujeto a requisitos de LISR 27-III y 28-V'
+      : permisoCreNoVerificado
+        ? 'Deducible para ISR — sujeto a permiso CRE vigente'
+        : 'Deducible para ISR — sujeto a requisito de LISR 28-V';
+    filas.push(pies.length > 0
+      ? { label: etiqueta, monto: liq.totalDeducible, tono: 'condicionado', pie: pies.join(' ') }
       : { label: 'Deducible para ISR', monto: liq.totalDeducible, tono: 'bueno' });
   }
   if (liq.totalPorConfirmar > 0) {

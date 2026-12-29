@@ -82,7 +82,18 @@ describe('filas de atención', () => {
   });
   it('el sufijo de tenant se une también a rutas con filtro', () => {
     const f = R.filasAtencion({ kpis: kpis(0), escalados: 1 }, [], '?tenant=x');
-    expect(f[0].href).toBe('/dashboard/viajes?filtro=escalados&tenant=x');
+    expect(f[0].href).toBe('/dashboard/viajes?f=escalados&tenant=x');
+  });
+  // A85-FRO-11: el nombre del parámetro no es cosmético — `/dashboard/viajes` lee
+  // `sp.f` y lo coteja contra `FILTROS`; cualquier otra llave cae al default
+  // `'todos'` EN SILENCIO y el pendiente lleva a la lista completa de viajes.
+  // Esta aserción mira la llave, no la cadena, así que no se puede volver a fijar
+  // una URL rota sin que falle.
+  it('el pendiente de escalados filtra de verdad: la llave es `f`, la que lee la página', () => {
+    const f = R.filasAtencion({ kpis: kpis(0), escalados: 3 }, [], '?tenant=x');
+    const q = new URL(f[0].href!, 'https://app.likida.ai').searchParams;
+    expect(q.get('f')).toBe('escalados');
+    expect(q.get('filtro')).toBeNull();
   });
 });
 

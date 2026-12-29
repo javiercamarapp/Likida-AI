@@ -391,3 +391,65 @@ describe('POST /v1/unidades — el tenant, el patio y la idempotencia del lote',
     expect(importarUnidades).toHaveBeenCalledTimes(1);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDITORÍA 73 · A73-BAK-01 — el lote que el OpenAPI PROMETE tiene que CABER.
+//
+// `openapi/route.ts:362` declara `maxItems: FILAS_POR_TANDA` (200) y la ruta
+// rebota los lotes de 201 con un 400 que dice «Pártelo en tandas de 200»
+// (`unidades/route.ts:352`). Pero `leerCuerpo(req)` se llamaba SIN segundo
+// argumento, así que el tope real era `MAX_CUERPO_BYTES` = 16,000 B: un lote de
+// 200 filas de una exportación de TMS pesa ~40 KB y rebotaba con un 400
+// distinto («El cuerpo no puede pasar de 16000 bytes»), cuyo remedio
+// documentado NO funciona —partirlo en tandas de 200 vuelve a rebotar—.
+// Medido: solo caben ~80 de las 200 prometidas (40%).
+//
+// Esta prueba DISCRIMINA: con `leerCuerpo(req)` a secas sale roja por el tope
+// de bytes. La prueba de arriba («un lote más largo que la tanda») no lo veía
+// porque manda 201 filas MÍNIMAS (~9 KB) y nunca toca el tope de cuerpo.
+// ═══════════════════════════════════════════════════════════════════════════
+describe('POST /v1/unidades — el lote de 200 que el contrato promete CABE (A73-BAK-01)', () => {
+  // Una fila como la que sale de una exportación de TMS: los 8 campos que
+  // `FILA_UNIDAD_LOTE` declara, con `marca` y `modelo` en su largo máximo
+  // declarado (60). No se inventa nada: son los campos del propio schema.
+  const filaDeTms = (i: number) => ({
+    numeroEconomico: `T-${String(i).padStart(4, '0')}`,
+    placas: `AB-${String(10000 + i)}`,
+    marca: 'Freightliner Cascadia Evolution Serie Internacional X'.padEnd(60, 'x'),
+    modelo: 'Cascadia 126 Day Cab Detroit DD15 Serie Pesada X'.padEnd(60, 'x'),
+    anio: '2022',
+    polizaVence: '2027-03-15',
+    permisoSictVence: '2027-06-30',
+    verificacionVence: '2027-01-31',
+  });
+
+  it('un lote de exactamente FILAS_POR_TANDA filas reales NO se rechaza por tamaño', async () => {
+    const { FILAS_POR_TANDA } = await import('@/lib/likida/importacion/archivo');
+    const { MAX_CUERPO_BYTES } = await import('@/app/api/v1/_escritura');
+    const cuerpo = { unidades: Array.from({ length: FILAS_POR_TANDA }, (_, i) => filaDeTms(i)) };
+
+    // El supuesto de la prueba, explícito: este cuerpo SÍ pasa de los 16 KB.
+    // Si algún día no los pasara, la prueba dejaría de medir lo que dice medir.
+    expect(Buffer.byteLength(JSON.stringify(cuerpo), 'utf8')).toBeGreaterThan(MAX_CUERPO_BYTES);
+
+    const r = await postear(cuerpo);
+
+    // Lo que fallaba: 400 «El cuerpo no puede pasar de 16000 bytes».
+    const texto = r.status === 400 ? (await r.clone().json() as { error?: { mensaje?: string } }).error?.mensaje ?? '' : '';
+    expect(texto).not.toContain(String(MAX_CUERPO_BYTES));
+    expect(r.status).toBe(201);
+    expect(importarUnidades).toHaveBeenCalledTimes(1);
+    expect((importarUnidades.mock.calls[0][1] as unknown[]).length).toBe(FILAS_POR_TANDA);
+  });
+
+  it('el remedio que imprime el 400 de 201 filas funciona: la tanda de 200 entra', async () => {
+    const { FILAS_POR_TANDA } = await import('@/lib/likida/importacion/archivo');
+    const exceso = await postear({ unidades: Array.from({ length: FILAS_POR_TANDA + 1 }, (_, i) => filaDeTms(i)) });
+    expect(exceso.status).toBe(400);
+    expect((await exceso.json() as { error: { mensaje: string } }).error.mensaje).toContain(`tandas de ${FILAS_POR_TANDA}`);
+
+    // Se parte en la tanda que el mensaje manda, y esa tanda SÍ se da de alta.
+    const tanda = await postear({ unidades: Array.from({ length: FILAS_POR_TANDA }, (_, i) => filaDeTms(i)) });
+    expect(tanda.status).toBe(201);
+  });
+});

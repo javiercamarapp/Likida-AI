@@ -7,6 +7,8 @@ export const dinero: Record<keyof typeof dineroEs, string> = {
   'sat.paginas': 'Pagination',
   'sat.tab.descarga': 'Download',
   'sat.tab.bandeja': 'Matching',
+  'arco.page.atencionNoSeAnonimizoEvidencia': 'WARNING: the rule evidence naming this driver was not anonymized ({errorEvidencia}); review it before closing the request.',
+  'arco.page.atencionNoSeBorroFoto': 'WARNING: the profile photo could not be deleted ({errorAvatar}); it can still be downloaded: delete it by hand before closing the request.',
   'arco.page.atencionNoSePudieron': 'WARNING: the pending settlement emails for this driver could not be canceled ({errorEntregas}); review them under Settlements.',
   'arco.page.cancelacion': 'Cancellation',
   'arco.page.cuandoUnOperadorEscribe': 'When a driver writes *PRIVACIDAD* on WhatsApp, the request is logged here and you, as the responsible party, have 20 business days to respond.',

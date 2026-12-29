@@ -87,16 +87,16 @@ export function VistaAgentePeajes({ tr = TR_ES, tab, pestanas, sufijo, desgloseI
           {pestanas.includes('catalogo') && <BotonEnlace tamano="sm" href={`${liga('catalogo')}&sec=conexion`}>{tx('pjp.revisar.ver')}</BotonEnlace>}
         </div>
       )}
+      <div className="mb">
+        <Pestanas etiqueta={tx('pjp.pestanas')} items={pestanas.map((p) => ({ href: liga(p), nombre: tx(`pjp.t.${p}`), n: conteos[p], activo: p === tab }))} />
+      </div>
       <FilaKpi>
         <Kpi tono="dark" icono="toll" etiqueta={tx('pjp.k.importe')} valor={dato(cifras.importe, (x) => mxn(x, tr.idioma))} sub={cifras.periodo ?? tx('pjp.k.sin_periodo')} />
         <Kpi icono="checkc" etiqueta={tx('pjp.k.conciliado')} valor={dato(cifras.conciliadoPct, (x) => `${n(x)}%`)} sub={cifras.cobros === null ? undefined : tx('pjp.k.de_cobros', { n: n(cifras.cobros) })} />
         <Kpi icono="eye" etiqueta={tx('pjp.k.por_revisar')} valor={dato(cifras.porRevisar)} sub={tx('pjp.k.por_revisar_sub')} />
         <Kpi icono="clock" etiqueta={tx('pjp.k.por_vencer')} valor={dato(cifras.reclamosPorVencer)} sub={cifras.reclamosAbiertos === null ? undefined : tx('pjp.k.abiertos', { n: n(cifras.reclamosAbiertos) })} />
       </FilaKpi>
-      <div className="mt">
-        <Pestanas etiqueta={tx('pjp.pestanas')} items={pestanas.map((p) => ({ href: liga(p), nombre: tx(`pjp.t.${p}`), n: conteos[p], activo: p === tab }))} />
-      </div>
-      {children}
+      <div className="mt">{children}</div>
     </div>
   );
 }

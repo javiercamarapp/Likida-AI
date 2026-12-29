@@ -600,13 +600,11 @@ export async function getLibroViaje(
         .eq('tenant_id', tenantId).eq('viaje_id', viajeId).order('id').range(d, h),
       'getLibroViaje.factura_directa',
     ),
-    // `factura_viaje` NO tiene `tenant_id` (hereda el de su factura, 0049), así
-    // que aquí solo se recogen ids: el filtro por flota se aplica al leer
-    // `factura_emitida`, que sí lo tiene. Un id de otra flota entra a esta
-    // lista y sale sin fila en el paso siguiente.
+    // `factura_viaje` lleva su flota desde la 0145: se filtra aquí y otra vez al
+    // leer `factura_emitida`.
     traerTodo<{ factura_id: unknown }>(
       (d, h) => admin.from('factura_viaje').select('factura_id', conteo(d))
-        .eq('viaje_id', viajeId).order('factura_id').range(d, h),
+        .eq('tenant_id', tenantId).eq('viaje_id', viajeId).order('factura_id').range(d, h),
       'getLibroViaje.factura_viaje',
     ),
   ]);
@@ -655,7 +653,7 @@ export async function getLibroViaje(
       // uno solo, y el margen de ese viaje saldría cinco veces mejor de lo que es.
       traerTodo<{ factura_id: unknown; viaje_id: unknown }>(
         (d, h) => admin.from('factura_viaje').select('factura_id, viaje_id', conteo(d))
-          .in('factura_id', ids).order('factura_id').order('viaje_id').range(d, h),
+          .eq('tenant_id', tenantId).in('factura_id', ids).order('factura_id').order('viaje_id').range(d, h),
         'getLibroViaje.cobertura',
       ),
     ]);

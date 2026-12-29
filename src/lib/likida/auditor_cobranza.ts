@@ -592,13 +592,12 @@ export async function getAuditoriaCobranza(
           .eq('tenant_id', tenantId).in('viaje_id', tanda), 'auditorCobranza.factura_directa'),
         'auditorCobranza.factura_directa',
       ),
-      // `factura_viaje` NO tiene `tenant_id` (hereda el de su factura, 0049):
-      // aquí solo se recogen pares; el filtro por flota se aplica al leer
-      // `factura_emitida`, que sí lo tiene.
+      // `factura_viaje` lleva su flota desde la 0145: se filtra aquí y otra vez
+      // al leer `factura_emitida`.
       traerPorIds<{ factura_id: unknown; viaje_id: unknown }>(
         viajeIds,
         (tanda) => acotada(admin.from('factura_viaje').select('factura_id, viaje_id')
-          .in('viaje_id', tanda), 'auditorCobranza.factura_viaje'),
+          .eq('tenant_id', tenantId).in('viaje_id', tanda), 'auditorCobranza.factura_viaje'),
         'auditorCobranza.factura_viaje',
       ),
       traerPorIds<{ id: unknown; nombre: unknown }>(
@@ -640,7 +639,7 @@ export async function getAuditoriaCobranza(
       traerPorIds<{ factura_id: unknown; viaje_id: unknown }>(
         facturaIds,
         (tanda) => acotada(admin.from('factura_viaje').select('factura_id, viaje_id')
-          .in('factura_id', tanda), 'auditorCobranza.cobertura'),
+          .eq('tenant_id', tenantId).in('factura_id', tanda), 'auditorCobranza.cobertura'),
         'auditorCobranza.cobertura',
       ),
   ]);

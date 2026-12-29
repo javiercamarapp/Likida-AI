@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
--- 1051 y 1052 — cambio de rol con conexiones MCP y lectura de app_user por la API de datos (escaneo 24-dic-2026: F6, F11, F97).
+-- 1051/1052 — cambio de rol con conexiones MCP y lectura de app_user por la API de datos (escaneo 24-dic-2026: F6, F11, F97).
 -- Contra Postgres real, con datos sintéticos y rollback:
 --   (a) degradar a quien tiene códigos y tokens MCP (vivos Y revocados) pasa, y no queda ninguna fila MCP suya; las de otra persona no se tocan;
 --   (b) 'ultimo_dueno' y 'conflicto' no borran nada;

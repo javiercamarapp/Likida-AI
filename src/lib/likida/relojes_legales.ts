@@ -381,7 +381,7 @@ async function facturaEmitidaDelViaje(tenantId: string, viajeId: string): Promis
   const { data: liga, error: e2 } = await acotada(admin
     .from('factura_viaje')
     .select('factura_id')
-    .eq('viaje_id', viajeId)
+    .eq('tenant_id', tenantId).eq('viaje_id', viajeId)
     .limit(5), 'relojes.factura_liga');
   if (e2) throw new Error(`relojes.factura_liga: ${e2.message}`);
   const ids = (liga ?? []).map((f) => f.factura_id as string);

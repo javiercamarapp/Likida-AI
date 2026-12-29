@@ -185,7 +185,12 @@ const SEVERIDAD_INSIGHT: Record<Insight['severidad'], SeveridadFila> = { urgente
 const PESO: Record<SeveridadFila, number> = { accion: 0, atencion: 1, info: 2 };
 
 export const RUTA_LIQUIDACION = '/dashboard/agentes/liquidacion';
-const RUTA_VIAJES_ESCALADOS = '/dashboard/viajes?filtro=escalados';
+// A85-FRO-11: el parámetro es `f`, que es el que LEE `/dashboard/viajes`
+// (`viajes/page.tsx`: `sp.f`, cotejado contra `FILTROS`). Con `?filtro=` la página
+// no reconocía nada y caía al default `'todos'`: el pendiente «n viajes escalados»
+// llevaba a la lista COMPLETA de viajes, sin filtrar y sin decirlo. La propia
+// página ya emitía la forma buena (`hrefRegistro(sufijo, { f: 'escalados' })`).
+const RUTA_VIAJES_ESCALADOS = '/dashboard/viajes?f=escalados';
 const RUTA_AGENTE: Record<Insight['agente'], string> = {
   liquidacion: RUTA_LIQUIDACION, peajes: '/dashboard/agentes/peajes', 'carta-porte': '/dashboard/agentes/carta-porte',
   vigia: '/dashboard/agentes/vigia', conductores: '/dashboard/agentes/conductores',

@@ -143,7 +143,12 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
       }
       // A36-R03-03: si no se pudieron omitir las entregas de liquidación por
       // correo pendientes del operador, se DICE (podrían salir a su correo).
-      const aviso = r.errorEntregas ? ' ' + tr('arco.page.atencionNoSePudieron', { errorEntregas: r.errorEntregas }) : '';
+      // A78-LEG-01: lo mismo con la foto y con la evidencia de reglas. No se afirma un borrado que no ocurrió.
+      const aviso = [
+        r.errorEntregas ? tr('arco.page.atencionNoSePudieron', { errorEntregas: r.errorEntregas }) : '',
+        r.errorAvatar ? tr('arco.page.atencionNoSeBorroFoto', { errorAvatar: r.errorAvatar }) : '',
+        r.errorEvidencia ? tr('arco.page.atencionNoSeAnonimizoEvidencia', { errorEvidencia: r.errorEvidencia }) : '',
+      ].filter(Boolean).map((x) => ' ' + x).join('');
       return r.avisada
         ? { ok: tr('arco.page.seConfirmoPorWhatsapp', { ALCANCE_CANCELACION: alcanceCancelacion(tr), aviso }) }
         : { ok: tr('arco.page.laConfirmacionNoSalio', { ALCANCE_CANCELACION: alcanceCancelacion(tr), v: r.errorAviso ? ` (${r.errorAviso})` : '', aviso }) };

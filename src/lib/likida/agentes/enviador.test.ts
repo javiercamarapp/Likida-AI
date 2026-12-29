@@ -350,6 +350,15 @@ describe('AGB-1 — con la palanca de autoaprobación en default, la pieza NO se
     expect(enviarPiezaPorCorreo).toHaveBeenCalledWith(PIEZA.id, null, []);
   });
 
+  it('con la palanca encendida, la consulta también trae las que aprobó un humano', async () => {
+    process.env.LIKIDA_ENVIADOR_AUTOAPROBAR = 'si';
+    respuestas.set('cola_aprobacion', [{ data: [], error: null }]);
+    llamadas.length = 0;
+    await correrEnviador();
+    const filtro = String(llamadas.find((l) => l.tabla === 'cola_aprobacion' && l.metodo === 'or')?.args[0]);
+    expect(filtro).toMatch(/estado\.eq\.aprobado,enviado_en\.is\.null,or\(resuelto_por\.not\.is\.null,resuelto_por_email\.eq\./);
+  });
+
   it('una pieza ya aprobada por un HUMANO se manda igual, con la palanca en default', async () => {
     delete process.env.LIKIDA_ENVIADOR_AUTOAPROBAR;
     respuestas.set('cola_aprobacion', [

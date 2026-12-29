@@ -340,6 +340,23 @@ export function mxnEntero(n: number, idioma: IdiomaFormato = 'es'): string {
   return entero.toLocaleString(LOCALE_FORMATO.es, { style: 'currency', currency: 'MXN', maximumFractionDigits: 0, minimumFractionDigits: 0 });
 }
 
+/**
+ * Pesos COMPLETOS sin decimales y **nunca compactados**: `$3,306,107`. El compacto de `mxnEntero` («$3.3 M») pierde el detalle
+ * que finanzas cuadra, así que esta no comparte ese camino — es la diferencia entera entre las dos y la razón de que exista.
+ *
+ * `null`/`undefined`/no-finito es `'—'`, no `$0`: la regla de la casa es que sin dato NUNCA se pinta un cero que parezca medición.
+ *
+ * A59-ARQ-01: vivía en `src/app/dashboard/inicio-cinco-modelo.ts` con su propio `Intl.NumberFormat` y el locale CABLEADO, así que
+ * la portada de `/dashboard` imprimía la cifra sin el sufijo `MXN` que el panel en inglés sí lleva en todas las demás pantallas.
+ */
+export function mxnCompleto(n: number | null | undefined, idioma: IdiomaFormato = 'es'): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+  const r = Math.round(n);
+  const entero = Object.is(r, -0) ? 0 : r;
+  if (idioma === 'en') return `${entero < 0 ? '-' : ''}$${Math.abs(entero).toLocaleString(LOCALE_FORMATO.en)} MXN`;
+  return entero.toLocaleString(LOCALE_FORMATO.es, { style: 'currency', currency: 'MXN', maximumFractionDigits: 0, minimumFractionDigits: 0 });
+}
+
 /** Un entero con separador de millares, sin moneda ni unidad — tokens, conteos. */
 export function numero(n: number, idioma: IdiomaFormato = 'es'): string {
   return n.toLocaleString(LOCALE_FORMATO[idioma]);
@@ -355,6 +372,15 @@ export function esperaCorta(minutos: number, idioma: IdiomaFormato = 'es'): stri
   const h = Math.floor(m / 60);
   if (h < 48) return m % 60 === 0 ? `${numero(h, idioma)} h` : `${numero(h, idioma)} h ${m % 60} min`;
   return `${numero(Math.floor(h / 24), idioma)} ${idioma === 'en' ? 'days' : 'días'}`;
+}
+
+/**
+ * Dinero SIN el signo de pesos, con dos decimales (`1,000.25`, `0.00`), para tablas donde la moneda se declara una sola vez. El cero
+ * se normaliza como en `mxn`: una deducción de 0 dibujada con signo salía «-0.00» en el renglón y «$0.00» en el total del mismo papel.
+ */
+export function cifraSinMoneda(n: number, idioma: IdiomaFormato = 'es'): string {
+  const x = Math.abs(n) < 0.005 ? 0 : n;
+  return x.toLocaleString(LOCALE_FORMATO[idioma], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /**
@@ -632,4 +658,15 @@ export function parsearImporteMx(texto: string): number {
   if (normal === '') return NaN;
   const n = Number(normal);
   return Number.isFinite(n) ? n : NaN;
+}
+
+/**
+ * Una COORDENADA tecleada: el rigor de un importe, pero con signo. Toda longitud de México es negativa y `parsearImporteMx` rechaza
+ * el `-` a propósito, así que con él ninguna geocerca del país se podía guardar. NaN si no es un número claro.
+ */
+export function parsearCoordenadaMx(texto: string): number {
+  const t = String(texto).trim();
+  const negativa = t.startsWith('-');
+  const magnitud = parsearImporteMx(negativa ? t.slice(1) : t);
+  return negativa ? -magnitud : magnitud;
 }

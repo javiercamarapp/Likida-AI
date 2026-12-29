@@ -61,11 +61,9 @@ const DIR_MIGRACIONES = 'supabase/migrations';
 /**
  * Tablas de `public` con columna `tenant_id`, generada de los propios
  * `.sql` — no una lista escrita a mano que se desactualiza. Solo entiende
- * `create table` (con o sin `if not exists`) y `drop table`: es lo único
- * que las 111 migraciones de hoy usan (no hay un solo `rename` ni un `add
- * column tenant_id` posterior a la creación — confirmado por grep), y basta
- * para el caso que le importa a esta prueba: una tabla nueva que declare
- * `tenant_id` en su propio `create table` se detecta sola.
+ * `create table` (con o sin `if not exists`), `alter table … add column
+ * tenant_id` y `drop table`, siempre fuera de los comentarios. Una tabla nueva
+ * que declare `tenant_id` se detecta sola.
  */
 function tablasConTenantId(): Set<string> {
   const archivos = readdirSync(DIR_MIGRACIONES).filter((f) => f.endsWith('.sql')).sort();
@@ -76,7 +74,10 @@ function tablasConTenantId(): Set<string> {
   const reDrop = /drop table\s+(?:if exists\s+)?(?:public\.)?"?(\w+)"?/gi;
 
   for (const f of archivos) {
-    const src = readFileSync(`${DIR_MIGRACIONES}/${f}`, 'utf8');
+    // Sin los comentarios: la reversa se documenta como `-- drop table if exists public.X;` y
+    // leerla como un borrado real sacaba de la vigilancia a 51 tablas (A85-PRU-01).
+    const src = readFileSync(`${DIR_MIGRACIONES}/${f}`, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
     let m: RegExpExecArray | null;
     reCreate.lastIndex = 0;
     while ((m = reCreate.exec(src))) {
@@ -84,6 +85,10 @@ function tablasConTenantId(): Set<string> {
     }
     reDrop.lastIndex = 0;
     while ((m = reDrop.exec(src))) dropeadas.add(m[1]);
+    // La columna también llega después de creada la tabla (0145 factura_viaje, 1006 wa_outbox).
+    for (const a of src.matchAll(/alter table\s+(?:only\s+)?(?:if exists\s+)?(?:public\.)?"?(\w+)"?([^;]*)/gi)) {
+      if (/add column\s+(?:if not exists\s+)?tenant_id\b/i.test(a[2])) conTenant.add(a[1]);
+    }
   }
   for (const t of dropeadas) conTenant.delete(t);
   return conTenant;
@@ -229,6 +234,9 @@ function ventanaDeCadena(fuente: string, desde: number): string {
  * una vez en el mismo archivo con destinos distintos.
  */
 const ALLOWLIST: Record<string, string> = {
+  'src/lib/admin/qa-motor.ts': 'A85-PRU-01: el banco de pruebas del superadmin intercepta lo que saldría a Meta y lo deja en wa_outbox como `dead`; lee y borra solo las filas que llevan la marca de SU corrida en `ultimo_error`. Son mensajes que nunca salieron y no pertenecen a la salida de ninguna flota.',
+  'src/lib/likida/wa_outbox.ts': 'A85-PRU-01: la cola de salida de WhatsApp de la plataforma. `tenant_id` llegó en la 1006 y es NULL para todo lo que sale por el número global («como siempre»), así que filtrar por flota escondería esas filas. La lectura va por dedupe_key exactas que arma el servidor y ninguna fila llega a una pantalla de flota.',
+  'src/lib/backoffice/contratos.ts': 'A85-PRU-01: los contratos de LIKIDA misma (bo_contrato, 1011): proveedores, contratistas y clientes del negocio de Likida. `tenant_id` solo dice, cuando aplica, con qué flota se firmó; la lista es de todos a propósito. Lo usan únicamente /admin/back-office/contratos y /contratistas, y cada página y cada acción llama a requireSuperadmin() dentro de sí misma.',
   'src/lib/admin/agentes-parados.ts': 'La alerta de agentes parados (/admin, superadmin) lee la última `agente_corrida` POR AGENTE: los agentes son de LIKIDA, no de una flota (misma razón que slo.ts/runner.ts); la salud del agente no se parte por tenant.',
   'src/lib/admin/calidad-agentes.ts': 'El tablero de calidad por agente (/admin, superadmin) cuenta `agente_corrida`, `cola_aprobacion` y `orquestador_escalacion` a través de TODAS las flotas a propósito: mide al AGENTE de Likida (aprobado/rechazado/costo), igual que calidad.ts y consumo.ts.',
   'src/lib/admin/cola-aprobacion.ts': 'La cola de aprobación de /admin (superadmin) es la bandeja de las salidas de los agentes de LIKIDA (cola_aprobacion, deny-all, sin flota dueña) y resuelve al actor por su id en app_user para verificar rol; solo la invocan acciones re-gateadas superadmin.',
@@ -340,7 +348,31 @@ const CONSOLIDADO_GUARDAR_LINEAS = ".from('cfdi_consolidado_linea').upsert(filas
 const PORTAL_INVITACION_VER = ".from('proveedor_acceso').select(COLUMNAS).eq('invitacion_hash', hash).is('invitacion_usada_en', null).is('revocado_en', null).gt('invitacion_expira_en', ahora.toISOString()).limit(1)";
 const PORTAL_INVITACION_CONSUMIR = ".from('proveedor_acceso').update({ invitacion_usada_en: iso, activado_en: iso }).eq('invitacion_hash', hash).is('invitacion_usada_en', null).is('revocado_en', null).gt('invitacion_expira_en', iso).select(COLUMNAS)";
 const PORTAL_ACCESOS_CORREO = ".from('proveedor_acceso').select(COLUMNAS).eq('correo', correo).is('revocado_en', null).not('activado_en', 'is', null).order('ultimo_acceso_en', { ascending: false, nullsFirst: false }).order('id').limit(50)";
+const CORREO_LOTE_POR_RESEND = ".from('liquidacion_entrega_correo').select(COLS_ENTREGA).like('resend_id', patron).order('id').limit(5000)";
+const CORREO_POR_RESEND = ".from('liquidacion_entrega_correo').select(COLS_ENTREGA).eq('resend_id', emailId).maybeSingle()";
+const PORTAL_CERRAR_SESION = ".from('proveedor_sesion').update({ revocada_en: ahora.toISOString() }).eq('token_hash', tokenHash).is('revocada_en', null)";
+const LINEA_POR_NUMERO = ".from('tenant_whatsapp_linea').select(COLUMNAS).eq('phone_number_id', phoneNumberId).order('creada_en', { ascending: false }).order('id', { ascending: true }).limit(1).maybeSingle()";
+const LINEA_CAMBIAR_ESTADO = ".from('tenant_whatsapp_linea').update(cambios).eq('id', lineaId)";
+const OUTBOX_DEL_ACUSE = ".from('wa_outbox').select('dedupe_key, estado, provider_message_id, ultimo_error').in('dedupe_key', llaves)";
 const EXENCIONES_CONSULTA = [{
+  archivo: 'src/lib/likida/liquidacion_externa/repo.ts', tabla: 'wa_outbox', cadena: OUTBOX_DEL_ACUSE,
+  razon: 'Lee el estado de las salidas de WhatsApp por sus llaves de deduplicación exactas, que arma el servidor a partir de liquidaciones ya leídas de esa flota. `tenant_id` es NULL en lo que sale por el número global (1006), así que filtrar por flota daría «no se envió» sobre mensajes que sí salieron.'
+}, {
+  archivo: 'src/lib/likida/liquidacion_externa/repo_correo.ts', tabla: 'liquidacion_entrega_correo', cadena: CORREO_LOTE_POR_RESEND,
+  razon: 'El aviso de entrega de Resend trae el id del correo, no la flota: las filas del lote se buscan por ese id (comodines escapados) y de cada una sale su flota. Solo la llama confirmarEntregaCorreo desde el webhook con firma verificada, y la escritura que sigue va anclada al tenant_id de cada fila.'
+}, {
+  archivo: 'src/lib/likida/liquidacion_externa/repo_correo.ts', tabla: 'liquidacion_entrega_correo', cadena: CORREO_POR_RESEND,
+  razon: 'Igual que la de arriba para un correo individual: el id de Resend identifica una sola entrega y de ella sale la flota; lo que se marca después se ancla a ese tenant_id. Solo la alcanza el webhook con firma verificada.'
+}, {
+  archivo: 'src/lib/likida/portal_proveedor/repo.ts', tabla: 'proveedor_sesion', cadena: PORTAL_CERRAR_SESION,
+  razon: 'Salir del portal del proveedor: el sha256 del token de la propia cookie identifica su única sesión. Solo revoca; no lee ni devuelve nada.'
+}, {
+  archivo: 'src/lib/meta/linea_repo.ts', tabla: 'tenant_whatsapp_linea', cadena: LINEA_POR_NUMERO,
+  razon: 'Es la consulta que DECIDE la flota: el webhook de Meta solo trae el phone_number_id y de esta fila sale el tenant. No hay flota por la cual filtrar antes de leerla.'
+}, {
+  archivo: 'src/lib/meta/linea_repo.ts', tabla: 'tenant_whatsapp_linea', cadena: LINEA_CAMBIAR_ESTADO,
+  razon: 'Cambia el estado de UNA línea por su id (uuid) y solo desde los estados indicados. El único llamador es marcarLineaTokenVencido, con el id de la línea que el propio envío acababa de resolver para su flota; ningún id llega de una petición.'
+}, {
   archivo: 'src/lib/likida/intake/consolidado.ts', tabla: 'cfdi_consolidado_linea', cadena: CONSOLIDADO_GUARDAR_LINEAS,
   razon: 'Escritura: cada fila de `filasLinea` lleva `tenant_id: tenantId`, armada unas líneas arriba (el escaneo pierde la función porque su firma abarca varias líneas). El conflicto es por cfdi_xml_id, el id del XML que esa misma llamada guardó para esa flota, y la llave foránea compuesta (cfdi_xml_id, tenant_id) de la 0145 impide que una línea apunte al XML de otra. Lo vigila la prueba de más abajo; no exime ninguna otra consulta del archivo.'
 }, {
@@ -463,7 +495,9 @@ describe('capa 2 · toda consulta con supabaseAdmin contra una tabla con tenant_
   });
 
   it('la lista de tablas con tenant_id salió de las migraciones (si no, nada se está comparando)', () => {
-    expect(tenantTablas.size).toBeGreaterThan(20);
+    // 248 en producción el 28-dic-2026. Un piso de 20 dejaba pasar que faltaran 51.
+    expect(tenantTablas.size).toBeGreaterThanOrEqual(245);
+    for (const t of ['bo_contrato', 'liquidacion_entrega_correo', 'proveedor_sesion', 'tenant_whatsapp_linea', 'wa_outbox']) expect(tenantTablas).toContain(t);
   });
 
   it('ninguna consulta se queda sin el filtro ni sin una exención con razón', () => {
