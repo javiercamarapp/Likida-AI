@@ -385,6 +385,7 @@ export async function correrAtencionFaq(
   let saltados = 0;
   let sinTurno = 0;
   let modeloCaido = false;
+  let fallidos = 0;
 
   try {
     const tickets = await leerTicketsSinRespuesta(TOPE_BORRADORES_FAQ, venceEnVuelta);
@@ -532,14 +533,15 @@ export async function correrAtencionFaq(
       } catch (e) {
         // Un ticket atorado no puede parar el lote entero.
         saltados += 1;
+        fallidos += 1;
         logger.info('faq.ticket_saltado', { ticket: t.id, motivo: e instanceof Error ? e.message.slice(0, 160) : String(e) });
       }
     }
 
     await registrarCorrida(null, agente, {
-      inicio, fin: new Date(), estado: 'ok', disparo, costoUsd,
+      inicio, fin: new Date(), estado: modeloCaido || fallidos > 0 || sinTurno > 0 ? 'parcial' : 'ok', disparo, costoUsd,
       tareasHechas: piezas + escalados, tareasTotal: tickets.length,
-      resumen: { borradores: piezas, escalados, saltados, dia: hoy, ...(sinTurno > 0 ? { sin_turno: sinTurno } : {}), ...(modeloCaido ? { modelo_caido: true } : {}) },
+      resumen: { borradores: piezas, escalados, saltados, dia: hoy, ...(sinTurno > 0 ? { sin_turno: sinTurno } : {}), ...(modeloCaido ? { modelo_caido: true } : {}), ...(fallidos > 0 ? { fallidos } : {}) },
     });
     return {
       resultado: 'corrio',

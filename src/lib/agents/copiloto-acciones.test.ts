@@ -159,6 +159,20 @@ describe('ejecutarAccionCopiloto', () => {
 });
 
 describe('correr_runner y su bitácora — el contrato que el comentario declara', () => {
+  it('lo del enviador se reporta como correos ENVIADOS y un costo sin medir no se pinta como $0', async () => {
+    correrRunner.mockResolvedValueOnce({
+      apagadoGlobal: false,
+      agentes: [
+        { agente: 'enviador', resultado: 'corrio', piezas: 3, saltados: 0, costoUsd: 0 },
+        { agente: 'redactor', resultado: 'corrio', piezas: 1, saltados: 2, costoUsd: null },
+      ],
+    } as never);
+    const r = await ejecutarAccionCopiloto('correr_runner', { motivo: 'adelantar la vuelta' }, 'u-1');
+    expect(r.mensaje).toContain('enviador: 3 correos enviados');
+    expect(r.mensaje).not.toMatch(/enviador: 3 piezas a la bandeja/);
+    expect(r.mensaje).toContain('redactor: 1 pieza a la bandeja (2 saltados, costo no medido)');
+  });
+
   it('sin motivo se rechaza SIN correr el runner ni tocar la bitácora', async () => {
     await expect(ejecutarAccionCopiloto('correr_runner', {}, 'u-1')).rejects.toThrow(/motivo/);
     expect(correrRunner).not.toHaveBeenCalled();

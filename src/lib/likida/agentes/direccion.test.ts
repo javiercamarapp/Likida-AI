@@ -30,7 +30,7 @@ function builder(tabla: string) {
 }
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from: (t: string) => builder(t) }) }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock('@/lib/likida/presupuesto', () => ({ acotada: (q: unknown) => q }));
+vi.mock('@/lib/likida/presupuesto', async (original) => ({ ...(await original<Record<string, unknown>>()), acotada: (q: unknown) => q }));
 
 const encolar = vi.fn(async (_p: unknown) => 'pieza-1');
 vi.mock('./cola', () => ({ encolarPieza: (p: unknown) => encolar(p) }));
@@ -458,7 +458,7 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('liquidacion', [{ count: 0, error: null }]);
     respuestas.set('suscripcion', [{ data: [{ estado: 'activa', plan_clave: 'flota', plan: { precio_mensual: 11600, precio_iva_incluido: true } }], error: null, count: 1 }]);
     respuestas.set('factura_saas', [{ data: [{ monto: 11600, subtotal: 10000 }, { monto: 5800, subtotal: null }], error: null, count: 2 }]);
-    respuestas.set('prospecto', [{ data: [], error: null }]);
+    respuestas.set('prospecto', [{ data: null, error: null, count: 0 }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
     const cuerpo = (encolar.mock.calls.at(-1)?.[0] as { cuerpo: string }).cuerpo;
     expect(cuerpo).toContain('MRR: $10,000');
@@ -489,7 +489,7 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('liquidacion', [{ count: 0, error: null }]);
     respuestas.set('suscripcion', [{ data: [], error: null }]);
     respuestas.set('factura_saas', [{ data: [], error: null }]);
-    respuestas.set('prospecto', [{ data: [], error: null }]);
+    respuestas.set('prospecto', [{ data: null, error: null, count: 0 }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
     expect(ultimoTitulo()).toBe('Fundraising — parte de 2026-08');
     expect(encolar.mock.calls.at(-1)?.[0]).toMatchObject({ fuentes: expect.objectContaining({ mrr_indeterminado: true }) });
@@ -501,7 +501,7 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('liquidacion', [{ count: 0, error: null }]);
     respuestas.set('suscripcion', [{ data: [], error: null }]);
     respuestas.set('factura_saas', [{ data: [], error: null }]);
-    respuestas.set('prospecto', [{ data: [], error: null }]);
+    respuestas.set('prospecto', [{ data: null, error: null, count: 0 }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
     const demo = '11111111-1111-1111-1111-111111111111';
     expect(excluidos).toEqual(expect.arrayContaining([['tenant', 'id', demo], ['liquidacion', 'tenant_id', demo], ['suscripcion', 'tenant_id', demo]]));
@@ -513,7 +513,7 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('liquidacion', [{ count: 0, error: null }]);
     respuestas.set('suscripcion', [{ data: [], error: null }]);
     respuestas.set('factura_saas', [{ data: [], error: null }]);
-    respuestas.set('prospecto', [{ data: [], error: null }]);
+    respuestas.set('prospecto', [{ data: null, error: null, count: 0 }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
     expect(excluidos).toEqual(expect.arrayContaining([
       ['tenant', 'nombre ilike', 'DEMO %'], ['liquidacion', 'tenant.nombre ilike', 'DEMO %'], ['suscripcion', 'tenant.nombre ilike', 'DEMO %'],
@@ -528,9 +528,24 @@ describe('fundraising: las cifras reales, y la lista de las que no existen', () 
     respuestas.set('liquidacion', [{ count: 0, error: null }]);
     respuestas.set('suscripcion', [{ data: [{ estado: 'activa', plan_clave: 'flota', plan: { precio_mensual: 100 } }], error: null, count: 1500 }]);
     respuestas.set('factura_saas', [{ data: [], error: null }]);
-    respuestas.set('prospecto', [{ data: [], error: null }]);
+    respuestas.set('prospecto', [{ data: null, error: null, count: 0 }]);
     await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
     expect((encolar.mock.calls.at(-1)?.[0] as { cuerpo: string }).cuerpo).toContain('SE TRUNCÓ');
+  });
+
+  it('el pipeline sale de conteos en la base, no de las filas que quepan en una respuesta', async () => {
+    respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
+    respuestas.set('tenant', [{ count: 1, error: null }]);
+    respuestas.set('liquidacion', [{ count: 0, error: null }]);
+    respuestas.set('suscripcion', [{ data: [], error: null }]);
+    respuestas.set('factura_saas', [{ data: [], error: null }]);
+    // Primer conteo = total; el siguiente = la primera etapa del catálogo. Lo que no está en ninguna etapa se dice aparte.
+    respuestas.set('prospecto', [{ data: null, error: null, count: 33_000 }, { data: null, error: null, count: 32_000 }]);
+    await correrAgenteDireccionBandeja('fundraising', 'cron', HOY);
+    const cuerpo = (encolar.mock.calls.at(-1)?.[0] as { cuerpo: string }).cuerpo;
+    expect(cuerpo).toContain('32,000');
+    expect(cuerpo).toContain('otra etapa (fuera del catálogo): 1,000');
+    expect(cuerpo).not.toContain('SE TRUNCÓ');
   });
 
   it('un conteo que PostgREST no devuelve es fail-closed, no un cero', async () => {

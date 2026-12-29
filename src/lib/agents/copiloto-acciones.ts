@@ -105,16 +105,16 @@ export const CATALOGO_ACCIONES: readonly AccionCatalogo[] = [
     // `enviador` está en `AGENTES_DESPACHABLES` (runner.ts) y, a diferencia de
     // TODO el resto de la lista, no fabrica un borrador para que un humano lo
     // revise — se auto-aprueba (`RESOLUTOR_AUTOMATICO`, enviador.ts) y manda
-    // el correo por Resend él solo. La ventana de veto es opcional y su
-    // default es 0 = inmediato (`LIKIDA_ENVIADOR_VENTANA_MIN`, orden del
-    // 27-ago-2026). Javier firma esta acción leyendo esta descripción: tiene
+    // el correo por Resend él solo: lo aprobado por una persona y, si
+    // `LIKIDA_ENVIADOR_AUTOAPROBAR=si`, también lo que nadie revisó al vencer
+    // la ventana (24 h por omisión, piso de 60 min). Javier firma esta acción leyendo esta descripción: tiene
     // que decir la verdad de lo que puede pasar, no lo que sería más cómodo
     // de aprobar. Es la misma clase de bug que M30 (auditoría 18) ya corrigió
     // una vez — una compuerta de agente que describe mal su propio efecto —,
     // así que además de arreglar el texto hay una prueba de acoplamiento en
     // `copiloto-acciones.test.ts` que falla si `enviador` sale de la lista de
     // despachables sin que alguien revise esta tarjeta.
-    efecto: 'Dispara UNA vuelta del runner nivel 2 sin esperar su cron: despacha los agentes autónomos habilitados con sus cuatro candados (kill switch, opt-in, techo de dinero del día, backpressure de la bandeja). Gasta modelo del rol barato. CASI TODOS solo fabrican borradores hacia Aprobaciones — pero el agente "enviador" es la excepción: SÍ manda correo frío por su cuenta, auto-aprobando la pieza sin esperar revisión humana (ventana de veto opcional, 0 minutos = inmediato por default).',
+    efecto: 'Dispara UNA vuelta del runner nivel 2 sin esperar su cron: despacha los agentes autónomos habilitados con sus cuatro candados (kill switch, opt-in, techo de dinero del día, backpressure de la bandeja). Gasta modelo del rol barato. CASI TODOS solo fabrican borradores hacia Aprobaciones — pero el agente "enviador" es la excepción: SÍ manda correo frío en esta vuelta: lo que una persona ya aprobó y, si la auto-aprobación está encendida, también lo que nadie revisó al vencer su ventana (24 horas por omisión).',
     revertir: 'Lo que solo fabricó borrador espera en la bandeja: se rechaza pieza por pieza. Lo que "enviador" ya mandó NO se deshace — el correo salió. La corrida que corrió, corrió.',
   },
 ] as const;
@@ -244,10 +244,18 @@ export async function ejecutarAccionCopiloto(
     if (soloAgente && r.agentes.length === 0) {
       return { ok: true, mensaje: `Vuelta del runner: "${soloAgente}" no está habilitado para el runner (estado vivo + runner_habilitado + disparador cron), así que no se despachó nada.` };
     }
-    const partes = r.agentes.map((a) => a.resultado === 'corrio'
-      ? `${a.agente}: ${a.piezas ?? 0} pieza${(a.piezas ?? 0) === 1 ? '' : 's'} a la bandeja (${a.saltados ?? 0} saltados, $${(a.costoUsd ?? 0).toFixed(4)} USD)`
-      : `${a.agente}: saltado — ${a.motivo}`);
-    return { ok: true, mensaje: partes.length > 0 ? `Vuelta del runner: ${partes.join(' · ')}. Lo fabricado espera en Aprobaciones.` : 'Vuelta del runner: ningún agente habilitado que despachar.' };
+    const partes = r.agentes.map((a) => {
+      if (a.resultado !== 'corrio') return `${a.agente}: saltado — ${a.motivo}`;
+      const n = a.piezas ?? 0;
+      // Las piezas del enviador son correos que YA salieron y las del enriquecedor, fichas escritas: ninguna va a la bandeja.
+      const hecho = a.agente === 'enviador' ? `${n} correo${n === 1 ? '' : 's'} enviado${n === 1 ? '' : 's'}`
+        : a.agente === 'enriquecedor' ? `${n} prospecto${n === 1 ? '' : 's'} investigado${n === 1 ? '' : 's'}`
+        : `${n} pieza${n === 1 ? '' : 's'} a la bandeja`;
+      // `null` es «no se midió»: decir $0.0000 sería inventar que fue gratis.
+      const costo = typeof a.costoUsd === 'number' ? `$${a.costoUsd.toFixed(4)} USD` : 'costo no medido';
+      return `${a.agente}: ${hecho} (${a.saltados ?? 0} saltados, ${costo})`;
+    });
+    return { ok: true, mensaje: partes.length > 0 ? `Vuelta del runner: ${partes.join(' · ')}. Los borradores esperan en Aprobaciones.` : 'Vuelta del runner: ningún agente habilitado que despachar.' };
   }
 
   // Inalcanzable mientras el catálogo y las ramas coincidan. Queda como red

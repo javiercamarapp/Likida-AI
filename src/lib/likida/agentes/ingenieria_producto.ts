@@ -35,6 +35,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { traerTodo } from '../pg';
+import { leerVentana } from './ventana';
 import { numero } from '@/lib/formato';
 import { INTERRUPTORES } from '../interruptores';
 import { type DisparoCorrida } from './corridas';
@@ -75,7 +76,7 @@ export const TOPE_CORRIDAS = 5000;
 /** Las corridas de la ventana. LANZA si la bitácora no se puede leer: un parte
  *  de pruebas sobre una bitácora ciega afirmaría «nadie falló». */
 export async function leerCorridas(desdeIso: string, hastaIso: string): Promise<{ corridas: CorridaVista[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('agente_corrida')
     // `count: 'exact'` y no `length === tope`: PostgREST recorta a `max_rows`
     // sin avisar (lección ESC-8), así que comparar el largo contra el `.limit()`
@@ -84,10 +85,8 @@ export async function leerCorridas(desdeIso: string, hastaIso: string): Promise<
     .gte('inicio', desdeIso)
     .lt('inicio', hastaIso)
     .order('inicio', { ascending: false })
-    .limit(TOPE_CORRIDAS), 'ingenieria.pruebas_corridas');
-  if (error) throw new Error(`leerCorridas: ${error.message}`);
-  const filas = (data ?? []) as Array<Record<string, unknown>>;
-  const truncado = typeof count === 'number' ? count > filas.length : filas.length >= TOPE_CORRIDAS;
+    .order('id', { ascending: true })
+    .range(d, h), 'ingenieria.pruebas_corridas'), TOPE_CORRIDAS, 'ingenieria.pruebas_corridas');
   return {
     truncado,
     corridas: filas.map((f) => ({

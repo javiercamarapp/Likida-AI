@@ -53,3 +53,11 @@ describe('colaCobranza — el viaje que Likida nunca avisó NO se cobra (BE-C1)'
     expect(cola.sinTelefono).toHaveLength(0);
   });
 });
+
+describe('colaCobranza — los días se cuentan en el calendario de México', () => {
+  it('a las 19:00 de México (ya es el día siguiente en UTC) no suma un día de más', async () => {
+    // Viaje del 20-jul; 14-ago 19:00 en México = 15-ago 01:00 UTC. Son 25 días, no 26.
+    const cola = await colaCobranza('t1', new Date('2026-08-15T01:00:00Z'));
+    expect(cola.paraContactar.map((f) => f.dias)).toEqual([25]);
+  });
+});

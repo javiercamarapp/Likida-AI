@@ -592,8 +592,8 @@ export interface ActividadFlota {
   viajesVentana: number;
   gastosVentana: number;
   conversacionesVentana: number;
-  /** Viajes de TODA su historia: una flota que nunca tuvo actividad no está
-   *  «en silencio» — está en onboarding, y ese es otro agente. */
+  /** Viajes de TODA su historia: sin ninguno no hay «silencio» que medir. No prueba falta de actividad: una flota
+   *  puede trabajar solo con `liquidacion_externa`. */
   viajesHistoricos: number;
 }
 
@@ -617,7 +617,7 @@ export function armarParteSilencio(actividad: ActividadFlota[], hoy: string): st
   const arrancando = actividad.filter((a) => a.viajesHistoricos === 0);
   if (arrancando.length > 0) {
     lineas.push('');
-    lineas.push(`No se cuentan como silencio ${numero(arrancando.length)} ${arrancando.length === 1 ? 'flota que nunca ha tenido' : 'flotas que nunca han tenido'} actividad: eso es onboarding sin arrancar, y lo vigila el agente de onboarding.`);
+    lineas.push(`No se cuentan como silencio ${numero(arrancando.length)} ${arrancando.length === 1 ? 'flota sin un solo viaje registrado' : 'flotas sin un solo viaje registrado'}: no hay un antes con qué comparar (las liquidaciones que llegan de otro sistema no se cuentan aquí). El arranque lo vigila el agente de onboarding.`);
   }
   lineas.push('');
   lineas.push('Fuentes: conteos EN BASE de viaje.created_at, gasto.created_at y wa_conversacion.updated_at por tenant. wa_mensaje_procesado NO participa: no tiene tenant_id y atribuirlo sería inventar la atribución.');

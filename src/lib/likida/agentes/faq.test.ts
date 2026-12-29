@@ -272,7 +272,7 @@ describe('la corrida de atencion_faq', () => {
     expect(encolarPiezaExito).not.toHaveBeenCalled();
     expect(r.motivo).toContain('el modelo no respondió');
     expect(registrarCorrida).toHaveBeenCalledWith(null, 'atencion_faq', expect.objectContaining({
-      estado: 'ok', resumen: expect.objectContaining({ modelo_caido: true }),
+      estado: 'parcial', resumen: expect.objectContaining({ modelo_caido: true }),
     }));
   });
 

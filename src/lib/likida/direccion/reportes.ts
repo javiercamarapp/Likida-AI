@@ -78,6 +78,11 @@ export function lunesDe(dia: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** El día DE MÉXICO de un instante guardado; una fecha sin hora ya es un día y se deja igual. */
+function diaDe(iso: string): string {
+  return iso.length <= 10 ? iso : hoyMx(new Date(iso));
+}
+
 /** El día anterior a `dia` (calendario de México). */
 export function diaAnterior(dia: string): string {
   const d = new Date(`${dia}T12:00:00Z`);
@@ -341,7 +346,9 @@ function lineaFlotas(resumen: DatosKpi['resumen'], vivas: Fuente<number>): strin
   // MRR $0 FIJO Y REAL (consola.tsx): Likida no le cobra a nadie todavía. El
   // renglón cambia de fuente el día que `suscripcion` tenga filas vivas — y
   // si ya las hay, este mismo renglón lo grita en vez de seguir mintiendo.
-  const mrr = vivas.valor !== null && vivas.valor > 0
+  const mrr = vivas.valor === null
+    ? 'MRR: no se pudo leer si hay suscripciones vivas'
+    : vivas.valor > 0
     ? `⚠ hay ${vivas.valor} suscripción(es) viva(s): el renglón fijo de MRR $0 dejó de ser verdad — hay que cambiar su fuente`
     : 'MRR $0 — sigue sin clientes de pago';
   return `🏢 ${flotas} · ${mrr}`;
@@ -358,7 +365,7 @@ export function derivarDecisiones(d: Pick<DatosKpi, 'interruptores' | 'bandeja'>
   const cola = d.bandeja.valor?.cola ?? [];
   for (const item of cola) {
     if (item.vence !== null) {
-      decide.push(`${NOMBRE_FUENTE[item.fuente]}: «${item.titulo}» tiene plazo (${item.vence.slice(0, 10)}).`);
+      decide.push(`${NOMBRE_FUENTE[item.fuente]}: «${item.titulo}» tiene plazo (${diaDe(item.vence)}).`);
     }
   }
   const fallos = d.bandeja.valor?.conteos.corridasFallo;
@@ -411,7 +418,11 @@ export function armarDiagnostico(d: DatosDiagnostico): string {
   if (d.conteos.error || d.revisar.error) noMedido.push('métrica norte');
   const lineas: string[] = [];
   const vivas = d.suscripcionesVivas.valor;
-  if (vivas === null || vivas === 0) {
+  if (vivas === null) {
+    // Una lectura caída no es «0 clientes»: afirmar el mes 0 aquí sería inventarlo.
+    lineas.push('[DIAGNÓSTICO]');
+    lineas.push('No se pudo leer cuántas suscripciones vivas hay: esta semana no se afirma ni el mes del plan ni el MRR.');
+  } else if (vivas === 0) {
     // El mes 1 es el mes en que se firma el primer cliente. Sin él, ESTE es
     // el diagnóstico completo — no se fuerza análisis sobre un negocio que
     // no arrancó (blueprint §4 paso 1).
@@ -535,10 +546,10 @@ export function detectarAnomalias(
       continue;
     }
     if (ahoraMs - new Date(ultima.inicio).getTime() > SIETE_DIAS_MS) {
-      anomalias.push(`${a.id}: NO CORRIÓ en los últimos 7 días (última: ${ultima.inicio.slice(0, 10)}).`);
+      anomalias.push(`${a.id}: NO CORRIÓ en los últimos 7 días (última: ${diaDe(ultima.inicio)}).`);
     }
     if (ultima.estado === 'fallo') {
-      anomalias.push(`${a.id}: la última corrida FALLÓ (${ultima.inicio.slice(0, 10)}).`);
+      anomalias.push(`${a.id}: la última corrida FALLÓ (${diaDe(ultima.inicio)}).`);
     }
     if (ultima.estado === 'ok' && ultima.tareasHechas === 0 && (ultima.tareasTotal ?? 0) > 0) {
       anomalias.push(`${a.id}: VERDE VACÍO — corrió, dijo ok, y no hizo nada (0 de ${ultima.tareasTotal}).`);
@@ -583,7 +594,7 @@ export function armarParteOperativo(d: DatosOperativo, ahoraMs: number): string 
   const fin = ['tesoreria', 'control_costos', 'analista_metricas', 'cierre_mensual']
     .map((id) => {
       const ultima = d.corridas.valor?.get(id)?.[0];
-      return ultima ? `${id}: corrió el ${ultima.inicio.slice(0, 10)} (${ultima.estado})` : `${id}: no ha corrido`;
+      return ultima ? `${id}: corrió el ${diaDe(ultima.inicio)} (${ultima.estado})` : `${id}: no ha corrido`;
     });
   s.push(`4. DINERO — ${fin.join(' · ')} — este parte no recalcula sus cifras: se leen en sus corridas.`);
 

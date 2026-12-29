@@ -23,7 +23,7 @@ function builder(tabla: string) {
   const b: Record<string, unknown> = {};
   Object.assign(b, {
     select: () => b, eq: () => b, is: () => b, neq: () => b, not: () => b,
-    in: () => b, gte: () => b, lt: () => b, order: () => b, limit: () => b, gt: () => b, or: () => b,
+    in: () => b, gte: () => b, lt: () => b, order: () => b, limit: () => b, range: () => b, gt: () => b, or: () => b,
     maybeSingle: () => b,
     then: (res: (x: unknown) => unknown, rej: (e: unknown) => unknown) =>
       Promise.resolve().then(responder).then(res, rej),
@@ -221,7 +221,7 @@ describe('scorer: sin señal NO hay número', () => {
       error: null, count: 2,
     }]);
     respuestas.set('prospecto_correo', [{
-      data: Array.from({ length: IDS_POR_LOTE * 20 }, () => ({ prospecto_id: 'p0' })), error: null,
+      data: Array.from({ length: 1_000 }, () => ({ prospecto_id: 'p0' })), error: null,
     }]);
     await correrAgenteLeads('scorer', 'cron', HOY);
     // 1 lote lleno + 2 mitades (de 1 id cada una).
@@ -232,7 +232,7 @@ describe('scorer: sin señal NO hay número', () => {
     respuestas.set('cola_aprobacion', [{ count: 0, error: null }]);
     respuestas.set('prospecto', [{ data: [{ id: 'p0', empresa: 'ZZZ 0', estado: 'nuevo' }], error: null, count: 1 }]);
     respuestas.set('prospecto_correo', [{
-      data: Array.from({ length: IDS_POR_LOTE * 20 }, () => ({ prospecto_id: 'p0' })), error: null,
+      data: Array.from({ length: 1_000 }, () => ({ prospecto_id: 'p0' })), error: null,
     }]);
     await expect(correrAgenteLeads('scorer', 'cron', HOY)).rejects.toThrow(/truncada/);
   });

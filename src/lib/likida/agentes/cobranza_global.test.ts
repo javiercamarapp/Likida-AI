@@ -114,6 +114,17 @@ describe('ejecutarCobranzaGlobal cierra la corrida con el mapa correcto', () => 
     expect(porTenant.get('t-rota')?.estado).toBe('fallo');
   });
 
+  it('la flota omitida (fuera de ventana) deja escrito por qué no se contactó a nadie', async () => {
+    await ejecutarCobranzaGlobal(AHORA);
+    const buena = registrarCorrida.mock.calls.find((c) => c[0] === 't-buena')?.[2] as { resumen: { omitido?: string } };
+    expect(buena.resumen.omitido).toBeTruthy();
+  });
+
+  it('reloj vencido antes de empezar: las dos flotas sin turno se cuentan como cortadas', async () => {
+    const r = await ejecutarCobranzaGlobal(AHORA, { venceEn: Date.now() - 1 });
+    expect(r.cortadosPorReloj).toBe(2);
+  });
+
   it('un fallo del aviso de bitácora no tumba la corrida global', async () => {
     // `registrarCorrida` promete no lanzar; la corrida no cuelga de esa
     // promesa — se prueba con la forma de fallo que la promesa NO cubre.

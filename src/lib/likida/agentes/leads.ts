@@ -57,6 +57,7 @@ import { encolarPieza } from './cola';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { logger } from '@/lib/logger';
 import { traerTodoDesdeId, PAGINA } from '../pg';
+import { leerVentana } from './ventana';
 
 export const AGENTES_LEADS = [
   'scorer', 'dossier', 'vigia', 'demo_prep', 'propuestas', 'cazador',
@@ -155,7 +156,7 @@ export async function encolarPiezaLeads(
  *  Todas van con tenant NULL: un prospecto no es de ninguna flota (el CRM es
  *  de Likida, 0105). */
 export async function anotarCorrida(
-  agente: AgenteLeads, inicio: Date, estado: 'ok' | 'fallo', disparo: DisparoCorrida,
+  agente: AgenteLeads, inicio: Date, estado: 'ok' | 'parcial' | 'fallo', disparo: DisparoCorrida,
   resumen: Record<string, unknown>, extra?: { error?: string },
 ): Promise<void> {
   await registrarCorrida(null, agente, {
@@ -201,8 +202,9 @@ export const ESTADOS_CERRADOS: readonly string[] = ['cerrado', 'won', 'perdido',
  *  200 deja la URL en unos 8 KB, muy por debajo de cualquier límite razonable,
  *  y 25 vueltas de 200 sobre tablas satélite pequeñas cuestan milisegundos. */
 export const IDS_POR_LOTE = 200;
-/** Tope de filas por consulta de lote (ver `porLotes`: llegar a él se trata como truncamiento). */
-const TOPE_FILAS_LOTE = IDS_POR_LOTE * 20;
+/** Tope de filas por consulta de lote (ver `porLotes`: llegar a él se trata como truncamiento). No puede pasar de
+ *  `max_rows` (1,000): con 4,000 el lote llegaba recortado a 1,000, nunca «lleno», y la guardia no se encendía. */
+const TOPE_FILAS_LOTE = PAGINA;
 
 /** Corre `leer` por lotes de ids y junta las filas. LANZA en cuanto un lote
  *  falla: media lista es peor que ninguna — un mapa a medias haría que los
@@ -391,7 +393,7 @@ export function armarParteScorer(
 /** Los prospectos vivos con sus señales. LANZA ante error: puntuar sobre una
  *  tabla ciega afirmaría «no hay señal» donde lo que hubo fue un fallo. */
 async function leerSenales(): Promise<{ filas: SenalesProspecto[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas: crudas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('prospecto')
     // `count: 'exact'` y no `length === tope`: PostgREST recorta a `max_rows`
     // sin avisar, así que comparar el largo contra el `.limit()` no detecta
@@ -400,10 +402,8 @@ async function leerSenales(): Promise<{ filas: SenalesProspecto[]; truncado: boo
     .is('duplicado_de', null)
     .not('estado', 'in', `(${ESTADOS_CERRADOS.join(',')})`)
     .order('created_at', { ascending: false })
-    .limit(TOPE_PROSPECTOS), 'leads.scorer.prospectos');
-  if (error) throw new Error(`leerSenales: ${error.message}`);
-  const crudas = (data ?? []) as Array<Record<string, unknown>>;
-  const truncado = typeof count === 'number' ? count > crudas.length : crudas.length >= TOPE_PROSPECTOS;
+    .order('id', { ascending: true })
+    .range(d, h), 'leads.scorer.prospectos'), TOPE_PROSPECTOS, 'leads.scorer.prospectos');
 
   const ids = crudas.map((f) => String(f.id));
   const correosPorProspecto = await contarCorreos(ids);
@@ -744,7 +744,7 @@ async function correrDossier(disparo: DisparoCorrida, hoy: string, venceEn?: num
   try {
     const { datos: d, sinTurno } = await candidatoFicha(venceEn);
     if (d === null) {
-      await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_candidato' });
+      await anotarCorrida(agente, inicio, sinTurno ? 'parcial' : 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_candidato' });
       // «No alcancé a mirar» y «no había a quién» son dos resultados distintos
       // y se dicen distinto: el primero vuelve en la próxima pasada, el segundo
       // es el estado normal. Colapsarlos haría que una vuelta cortada por reloj
@@ -917,16 +917,14 @@ export function armarParteVigia(avisos: AvisoVigia[], vigilados: number, dia: st
 
 /** Los vigilados con sus dos fechas. LANZA ante error. */
 async function leerVigilancia(): Promise<{ filas: FilaVigia[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas: crudas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('prospecto')
     .select('id, empresa, estado', { count: 'exact' })
     .is('duplicado_de', null)
     .in('estado', ['contactado', 'demo', 'appointment', 'rescheduled', 'negociacion', 'proposal', 'pilot'])
     .order('created_at', { ascending: false })
-    .limit(TOPE_PROSPECTOS), 'leads.vigia.prospectos');
-  if (error) throw new Error(`leerVigilancia: ${error.message}`);
-  const crudas = (data ?? []) as Array<Record<string, unknown>>;
-  const truncado = typeof count === 'number' ? count > crudas.length : crudas.length >= TOPE_PROSPECTOS;
+    .order('id', { ascending: true })
+    .range(d, h), 'leads.vigia.prospectos'), TOPE_PROSPECTOS, 'leads.vigia.prospectos');
   const ids = crudas.map((f) => String(f.id));
 
   const historial = await leerHistorial(ids);
@@ -1159,7 +1157,7 @@ async function correrDemoPrep(disparo: DisparoCorrida, hoy: string, venceEn?: nu
   try {
     const { datos: d, sinTurno } = await candidatoDemo(venceEn);
     if (d === null) {
-      await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_candidato' });
+      await anotarCorrida(agente, inicio, sinTurno ? 'parcial' : 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_candidato' });
       // «No alcancé a mirar» y «no había a quién» son dos resultados distintos
       // y se dicen distinto: el primero vuelve en la próxima pasada, el segundo
       // es el estado normal. Colapsarlos haría que una vuelta cortada por reloj
@@ -1356,7 +1354,7 @@ async function correrPropuestas(disparo: DisparoCorrida, hoy: string, venceEn?: 
   try {
     const { datos: d, sinTurno } = await candidatoPropuesta(venceEn);
     if (d === null) {
-      await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_candidato' });
+      await anotarCorrida(agente, inicio, sinTurno ? 'parcial' : 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_candidato' });
       // «No alcancé a mirar» y «no había a quién» son dos resultados distintos
       // y se dicen distinto: el primero vuelve en la próxima pasada, el segundo
       // es el estado normal. Colapsarlos haría que una vuelta cortada por reloj
@@ -1579,15 +1577,13 @@ export function armarEncargoCaza(
 
 /** El censo capturado con su marca de tocado. LANZA ante error. */
 async function leerCaza(): Promise<{ filas: FilaCaza[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas: crudas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('prospecto')
     .select('id, empresa, estado, scian, ciudad, num_unidades, created_at', { count: 'exact' })
     .is('duplicado_de', null)
     .order('created_at', { ascending: true })
-    .limit(TOPE_PROSPECTOS), 'leads.cazador.censo');
-  if (error) throw new Error(`leerCaza: ${error.message}`);
-  const crudas = (data ?? []) as Array<Record<string, unknown>>;
-  const truncado = typeof count === 'number' ? count > crudas.length : crudas.length >= TOPE_PROSPECTOS;
+    .order('id', { ascending: true })
+    .range(d, h), 'leads.cazador.censo'), TOPE_PROSPECTOS, 'leads.cazador.censo');
   const ids = crudas.map((f) => String(f.id));
   const tocados = await idsTocados(ids);
   return {

@@ -39,6 +39,7 @@ import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
 import { traerTodo } from '../pg';
+import { leerVentana } from './ventana';
 import { hoyMx, usd, numero, round2 } from '@/lib/formato';
 import { appUrl } from '@/lib/env';
 import { estadoLegalProduccion } from '@/lib/legal/config';
@@ -395,7 +396,7 @@ export function armarParteCalidad(
 /** Las corridas de una ventana. LANZA si la bitácora no se puede leer: un
  *  parte de calidad sobre una bitácora ciega afirmaría «nadie falló». */
 async function leerCorridas(desdeIso: string, hastaIso: string): Promise<{ corridas: CorridaAuditada[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('agente_corrida')
     // `count: 'exact'` y no un `length === tope`: PostgREST recorta a
     // `max_rows` sin avisar (la lección ESC-8 de proveedores.ts), así que
@@ -405,12 +406,8 @@ async function leerCorridas(desdeIso: string, hastaIso: string): Promise<{ corri
     .gte('inicio', desdeIso)
     .lt('inicio', hastaIso)
     .order('inicio', { ascending: false })
-    .limit(TOPE_CORRIDAS_AUDITADAS), 'backoffice.calidad_corridas');
-  if (error) throw new Error(`leerCorridas: ${error.message}`);
-  const filas = (data ?? []) as Array<Record<string, unknown>>;
-  // Sin `count` no se puede afirmar que esté completa: se declara truncada si
-  // el lote llegó lleno. No saber nunca se lee como "sí, está todo".
-  const truncado = typeof count === 'number' ? count > filas.length : filas.length >= TOPE_CORRIDAS_AUDITADAS;
+    .order('id', { ascending: true })
+    .range(d, h), 'backoffice.calidad_corridas'), TOPE_CORRIDAS_AUDITADAS, 'backoffice.calidad_corridas');
   const corridas = filas.map((f) => ({
     agente: String(f.agente),
     estado: f.estado as CorridaAuditada['estado'],
