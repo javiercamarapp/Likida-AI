@@ -1360,11 +1360,23 @@ export interface EnvioParaInsights {
   documentoId: string; estado: EstadoEnvioTms; createdAt: string; enviadoEn: string | null; causaPendiente: string | null;
 }
 
-/** Los envíos creados desde `desde` (de todos los estados). */
+/** Tope de envíos que se leen para los insights. Pasarse LANZA: la tarjeta dice «no se pudo leer» en vez de medir de menos. */
+export const TOPE_ENVIOS_INSIGHTS = 20_000;
+
+/**
+ * Los envíos creados desde `desde` (de todos los estados), COMPLETOS. A69-REN-01: el proyecto corta cada respuesta a 1,000 filas, así
+ * que un `.limit(5000)` tiraba las más VIEJAS en silencio: justo las que dicen que un envío lleva días atorado.
+ */
 export async function enviosParaInsights(tenantId: string, desde: Date): Promise<EnvioParaInsights[]> {
-  const r = await acotada(supabaseAdmin().from('cp_envio_tms').select('documento_id, estado, created_at, enviado_en, causa_pendiente')
-    .eq('tenant_id', tenantId).gte('created_at', desde.toISOString()).order('created_at', { ascending: false }).limit(5000), 'cpdocs.envios_insights');
-  return ((exigir(r, 'cpdocs.envios_insights') ?? []) as unknown as Fila[]).map((f) => ({
+  const r = await leerConTope<Fila>((a, b, primera) => acotada(
+    supabaseAdmin().from('cp_envio_tms')
+      .select('documento_id, estado, created_at, enviado_en, causa_pendiente', primera ? { count: 'exact' } : {})
+      .eq('tenant_id', tenantId).gte('created_at', desde.toISOString())
+      .order('created_at', { ascending: false }).order('id').range(a, b),
+    'cpdocs.envios_insights') as never, TOPE_ENVIOS_INSIGHTS);
+  if (r.error) throw new Error(`cpdocs.envios_insights: ${r.error.message}`);
+  if (r.truncado) throw new Error(`cpdocs.envios_insights: la ventana trae más de ${TOPE_ENVIOS_INSIGHTS} envíos; la tarjeta mediría de menos`);
+  return ((r.data ?? []) as unknown as Fila[]).map((f) => ({
     documentoId: String(f.documento_id), estado: f.estado as EstadoEnvioTms, createdAt: String(f.created_at),
     enviadoEn: f.enviado_en === null || f.enviado_en === undefined ? null : String(f.enviado_en),
     causaPendiente: f.causa_pendiente === null || f.causa_pendiente === undefined ? null : String(f.causa_pendiente),

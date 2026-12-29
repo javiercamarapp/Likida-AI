@@ -275,7 +275,8 @@ export function useAnalista({ kpis, acred, endpoint = '/api/dashboard/chat' }: {
         ? d.error
         : !resp.ok
           ? (resp.status === 429 && d && typeof d.error === 'string' ? d.error : tx('ch.no_se_pudo_conectar_con_el'))
-          : null;
+          // A44-AG-01: un 200 que se cortó antes de traer la respuesta tampoco es una respuesta.
+          : d === null ? tx('ch.no_se_pudo_conectar_con_el') : null;
       const bloques = resp.ok && d && Array.isArray(d.bloques) ? (d.bloques as Array<Record<string, unknown>>) : null;
       const delAnalista = bloques !== null;
       const r: Respuesta = bloques
