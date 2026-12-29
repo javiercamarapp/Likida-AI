@@ -9,7 +9,7 @@ import {
   guardarFacturaProveedor, listarBandejaProveedor, decidirFacturaProveedor,
   ingresarFacturaDesdeFoto, estadoSatDeCfdi,
 } from '@/lib/likida/proveedores';
-import { ultimasCorridas, type CorridaRegistrada } from '@/lib/likida/agentes/corridas';
+import { ultimasCorridas } from '@/lib/likida/agentes/corridas';
 import { FichaCorridas } from '../ficha-corridas';
 import { getFiscalDeFlota } from '@/lib/likida/facturacion/flota_fiscal';
 import { mensajeParaPantalla } from '@/lib/likida/errores';
@@ -128,7 +128,7 @@ export default async function PaginaAgenteProveedores({
     leerONull('dashboard.proveedores.sin_fiscal', getFiscalDeFlota(tenantId)),
     // La ficha de corridas es SECUNDARIA: si su lectura falla, la bandeja sigue
     // y la ficha dice que no pudo leer — nunca "sin corridas" sobre una caída.
-    ultimasCorridas(tenantId, 'proveedores').catch((): CorridaRegistrada[] | null => null),
+    leerONull('dashboard.proveedores.sin_corridas', ultimasCorridas(tenantId, 'proveedores')),
     // El buzón es SECUNDARIO de esta página: si su lectura falla, la bandeja
     // sigue sirviendo, y la sección dice "no se pudo leer" — nunca "sin buzón",
     // que ofrecería generar (y rotar sin querer) encima del que quizá exista.

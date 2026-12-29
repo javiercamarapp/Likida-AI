@@ -37,6 +37,8 @@ export interface FilaOperador {
   /** El patio (W2): uuid y nombre, o null = sin patio. */
   terminalId: string | null;
   terminalNombre: string | null;
+  /** El patio no se pudo leer: se dice, y la forma no trae el selector (vacío, guardar otro dato lo borraría). */
+  patioIlegible?: boolean;
   /** La invitación por WhatsApp (W2); null = no se pudo leer. */
   invitacion: InvitacionDeOperador | null;
   /** Correo y coordinador; null = no se pudieron leer (no es «sin correo»). */
@@ -197,7 +199,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
             <FilaKpi columnas={3}>
               <Kpi etiqueta={t('op.col.viajes')} icono="route" valor={numero(abierto.viajes, idioma)} />
               <Kpi etiqueta={t('op.col.licencia')} icono="shield" valor={<InsigniaLicencia f={abierto} hoy={hoy} tr={tr} />} />
-              <Kpi etiqueta={t('op.col.patio')} icono="map" valor={<span className="sm">{abierto.terminalNombre ?? t('op.sinpatio')}</span>} />
+              <Kpi etiqueta={t('op.col.patio')} icono="map" valor={<span className="sm">{abierto.terminalNombre ?? (abierto.patioIlegible ? t('vj.noleyo') : t('op.sinpatio'))}</span>} />
             </FilaKpi>
             <dl className="liqp-datos">
               <div><dt>{t('opf.correo')}</dt><dd><Contacto c={abierto.contacto} dato="correo" tr={tr} /></dd></div>
@@ -210,7 +212,7 @@ export function VistaOperadores({ tr = TR_OPERACION_ES, filas, pag, totalConocid
                 <h3 className="liqp-h">{t('op.corregir', { nombre: abierto.nombre })}</h3>
                 {/* La fila COMPLETA: `actualizarOperador` reemplaza los campos que recibe. */}
                 <FormaOperador
-                  accion={guardarOperador} operadorId={abierto.operadorId} idPrefijo={`operador-${abierto.operadorId}`} patios={patios} patioFijo={patioDelJefe !== null}
+                  accion={guardarOperador} operadorId={abierto.operadorId} idPrefijo={`operador-${abierto.operadorId}`} patios={abierto.patioIlegible ? [] : patios} patioFijo={patioDelJefe !== null}
                   inicial={{
                     nombre: abierto.nombre,
                     // El que espera confirmación va en el campo: así guardar otro dato no lo retira.

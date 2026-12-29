@@ -64,12 +64,13 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
     logger.error('conversaciones.lectura_fallo', { tenantId, err: e instanceof Error ? e.message : String(e) });
     errorCarga = 'lectura';
   }
+  // Sobre lo LEÍDO, antes de buscar: contra la lista ya filtrada, cualquier búsqueda decía «los 30 más recientes de 5».
+  const recortado = total !== null && total > hilos.length;
   // Búsqueda en memoria sobre los hilos que la lectura del tenant YA trajo (nunca una consulta más amplia): chofer, teléfono o folio.
   const q = (sp.q ?? '').trim().slice(0, 80);
   const norm = (x: string | null | undefined) => (x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   if (q) hilos = hilos.filter((h) => [h.operadorNombre, h.telefono, h.viajeFolio].some((x) => norm(x).includes(norm(q))));
   const mensajes = hilos.reduce((s, h) => s + h.turns.length, 0);
-  const recortado = total !== null && total > hilos.length;
 
   const hrefVer = (tel: string | null) => {
     const qs = new URLSearchParams(sufijoTenant(sp).replace(/^\?/, ''));
@@ -117,7 +118,7 @@ export default async function ConversacionesFlotaPage({ searchParams }: {
           />
         )}
       </Tarjeta>
-      {errorCarga === null && hilos.length > 0 ? <p className="muted sm mt">{recortado ? t('conv.tarjeta.recientes', { tope: TOPE_HILOS, total: total ?? 0 }) : t('conv.tarjeta.todos')}</p> : null}
+      {errorCarga === null && hilos.length > 0 && (recortado || !q) ? <p className="muted sm mt">{recortado ? t('conv.tarjeta.recientes', { tope: TOPE_HILOS, total: total ?? 0 }) : t('conv.tarjeta.todos')}</p> : null}
       {sel ? (
         <CajonUrl key={sel.telefono} titulo={sel.operadorNombre ?? sel.telefono} hrefCerrar={hrefVer(null)}>
           <dl className="kv mb">

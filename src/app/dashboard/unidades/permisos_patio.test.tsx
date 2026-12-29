@@ -2,6 +2,7 @@
 // las server actions como un POST directo. Mismo molde que operadores.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps, ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { VistaUnidades } from './vista';
 
 const NORTE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -12,7 +13,7 @@ const U_SIN = '00000000-0000-4000-8000-0000000000b3';
 
 const m = vi.hoisted(() => ({
   rol: 'encargado', userId: 'u-jefe', patioJefe: undefined as string | null | undefined,
-  patioDe: {} as Record<string, string | null>,
+  patioDe: {} as Record<string, string | null>, patiosCaidos: false,
   crear: vi.fn(async (..._a: unknown[]) => 'nueva'), editar: vi.fn(async (..._a: unknown[]) => {}), estado: vi.fn(async (..._a: unknown[]) => {}),
   cargar: vi.fn(async (..._a: unknown[]) => ({ paso: 'previsualizar' })),
 }));
@@ -24,7 +25,10 @@ vi.mock('@/lib/likida/terminales', () => ({
   terminalDeUsuario: async () => m.patioJefe,
   terminalDeRegistro: async (_t: string, _tenant: string, id: string) =>
     id in m.patioDe ? { encontrado: true, terminalId: m.patioDe[id] } : { encontrado: false, terminalId: null },
-  terminalesDeRegistros: async (_t: string, _tenant: string, ids: string[]) => new Map(ids.map((i) => [i, m.patioDe[i] ?? null])),
+  terminalesDeRegistros: async (_t: string, _tenant: string, ids: string[]) => {
+    if (m.patiosCaidos) throw new Error('sin lectura');
+    return new Map(ids.map((i) => [i, m.patioDe[i] ?? null]));
+  },
   getTerminales: async () => [{ id: NORTE, nombre: 'Patio Norte', ciudad: null }, { id: SUR, nombre: 'Patio Sur', ciudad: null }],
 }));
 const fila = (id: string) => ({ id, numeroEconomico: `T-${id.slice(-2)}`, placas: 'AB-1', marca: null, modelo: null, anio: null, polizaVence: null, permisoSictVence: null, verificacionVence: null, estado: 'disponible', activo: true, kmActual: null, ordenesAbiertas: 0, diasAlVencimiento: null, queVence: null, gpsProveedor: null, gpsDeviceId: null, gpsVistoEn: null });
@@ -60,7 +64,7 @@ const fd = (campos: Record<string, string>) => { const f = new FormData(); for (
 const FORMA = { numeroEconomico: '47', placas: 'AB-123' };
 
 beforeEach(() => {
-  m.rol = 'encargado'; m.userId = 'u-jefe'; m.patioJefe = null;
+  m.rol = 'encargado'; m.userId = 'u-jefe'; m.patioJefe = null; m.patiosCaidos = false;
   m.patioDe = { [U_NORTE]: NORTE, [U_SUR]: SUR, [U_SIN]: null };
   vi.clearAllMocks();
 });
@@ -74,6 +78,29 @@ describe('qué se pinta', () => {
     expect(p.patioDelJefe).toBe('Patio Norte');
     m.patioJefe = undefined;
     expect((await props()).puedeEditar).toBe(false);
+  });
+});
+
+describe('el patio de la unidad no se pudo leer', () => {
+  /** Los selectores de patio que pinta la pantalla con la ficha abierta; el del alta usa otro prefijo. */
+  const abrir = async () => {
+    const { VistaUnidades: Vista } = await import('./vista');
+    const p = await props();
+    return renderToStaticMarkup(<Vista {...p} taller={null} pag={{ ...p.pag, editando: U_NORTE }} />);
+  };
+
+  it('no dice «Sin patio» de esa unidad ni manda el selector vacío: guardar otro dato lo borraría', async () => {
+    m.patiosCaidos = true;
+    const p = await props();
+    expect(p.terminalPorUnidad).toEqual({});
+    const html = await abrir();
+    expect(html).toContain('No se pudo leer');
+    expect(html).toContain(`id="u-${U_NORTE}-eco"`);
+    expect(html).not.toContain(`id="u-${U_NORTE}-terminalId"`);
+  });
+
+  it('con la lectura completa el selector sí está', async () => {
+    expect(await abrir()).toContain(`id="u-${U_NORTE}-terminalId"`);
   });
 });
 

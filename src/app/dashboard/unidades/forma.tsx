@@ -10,6 +10,7 @@ import './unidades.css';
 // de cliente. Un import de VALOR arrastraría la llave de servicio al bundle
 // del navegador; los `import type` se borran al compilar.
 import type { UnidadCruda } from '@/lib/likida/operacion';
+import { fechaMx } from '@/lib/formato';
 import { useT } from '@/lib/i18n/proveedor';
 import { operacion as operacionEs } from '@/lib/i18n/es/operacion';
 
@@ -70,7 +71,7 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
    *  bloqueado (el servidor lo vuelve a exigir). En el ALTA se crea en su patio. */
   patioFijo?: boolean;
 }) {
-  const { t } = useT('operacion', operacionEs);
+  const { t, idioma } = useT('operacion', operacionEs);
   const [estado, despachar] = useActionState(accion, null);
   const campo = (n: string) => `${idPrefijo}-${n}`;
 
@@ -116,7 +117,7 @@ export function FormaUnidad({ accion, id = '', inicial, idPrefijo, proveedoresGp
       <Fieldset leyenda={t('un.f.gps')}
         ayuda={gpsVistoEn
           // Se dice cuándo, no «conectado»: la marca la pone el poller al asentar una lectura de verdad.
-          ? t('un.f.gps.entra', { fecha: gpsVistoEn.slice(0, 10) })
+          ? t('un.f.gps.entra', { fecha: fechaMx(gpsVistoEn, idioma) })
           : t('un.f.gps.nada')}>
         <div className="ag-cuad">
           <CampoSelect id={campo('gpsprov')} name="gpsProveedor" etiqueta={t('un.f.proveedor')} defaultValue={inicial.gpsProveedor}

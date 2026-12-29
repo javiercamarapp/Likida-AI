@@ -14,6 +14,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps, ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { AccionesOperadores, VistaOperadores } from './vista';
 
 const NORTE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -25,7 +26,7 @@ const OP_SIN = '00000000-0000-4000-8000-0000000000a3';
 const m = vi.hoisted(() => ({
   rol: 'encargado', userId: 'u-jefe', tenant: 't1',
   patioJefe: undefined as string | null | undefined,
-  patioDe: {} as Record<string, string | null>,
+  patioDe: {} as Record<string, string | null>, patiosCaidos: false,
   actualizar: vi.fn(async (..._a: unknown[]) => {}),
   crear: vi.fn(async (..._a: unknown[]) => 'nuevo'),
   invitar: vi.fn(async (..._a: unknown[]) => ({ enviadas: 1, fallidas: [], pendientesRestantes: 0, saltadas: 0 })),
@@ -42,7 +43,10 @@ vi.mock('@/lib/likida/terminales', () => ({
   terminalDeUsuario: async () => m.patioJefe,
   terminalDeRegistro: async (_t: string, _tenant: string, id: string) =>
     id in m.patioDe ? { encontrado: true, terminalId: m.patioDe[id] } : { encontrado: false, terminalId: null },
-  terminalesDeRegistros: async (_t: string, _tenant: string, ids: string[]) => new Map(ids.map((i) => [i, m.patioDe[i] ?? null])),
+  terminalesDeRegistros: async (_t: string, _tenant: string, ids: string[]) => {
+    if (m.patiosCaidos) throw new Error('sin lectura');
+    return new Map(ids.map((i) => [i, m.patioDe[i] ?? null]));
+  },
   getTerminales: async () => [{ id: NORTE, nombre: 'Patio Norte', ciudad: null }, { id: SUR, nombre: 'Patio Sur', ciudad: null }],
 }));
 vi.mock('@/lib/likida/administracion', () => ({
@@ -79,7 +83,7 @@ const fd = (campos: Record<string, string>) => { const f = new FormData(); for (
 const FORMA = { nombre: 'Juan Pérez', telefono: '5512345678', numeroEmpleado: '', licencia: '', licenciaTipo: '', licenciaVence: '', rfc: '' };
 
 beforeEach(() => {
-  m.rol = 'encargado'; m.userId = 'u-jefe'; m.patioJefe = null;
+  m.rol = 'encargado'; m.userId = 'u-jefe'; m.patioJefe = null; m.patiosCaidos = false;
   m.patioDe = { [OP_NORTE]: NORTE, [OP_SUR]: SUR, [OP_SIN]: null };
   vi.clearAllMocks();
 });
@@ -115,6 +119,27 @@ describe('qué se PINTA según el alcance', () => {
     m.rol = 'flota_admin';
     const p = await props();
     expect(p.filas.every((f) => f.editable)).toBe(true);
+  });
+});
+
+describe('el patio de la fila no se pudo leer', () => {
+  const abrir = async () => {
+    const { VistaOperadores: Vista } = await import('./vista');
+    const p = await props();
+    return renderToStaticMarkup(<Vista {...p} pag={{ ...p.pag, editando: OP_NORTE }} />);
+  };
+
+  it('no dice «Sin patio» ni manda el selector vacío: guardar otro dato lo borraría', async () => {
+    m.patiosCaidos = true;
+    const html = await abrir();
+    expect(html).toContain('No se pudo leer');
+    expect(html).not.toContain('Sin patio');
+    expect(html).toContain('name="nombre"');
+    expect(html).not.toContain('name="terminalId"');
+  });
+
+  it('con la lectura completa el selector sí está', async () => {
+    expect(await abrir()).toContain('name="terminalId"');
   });
 });
 

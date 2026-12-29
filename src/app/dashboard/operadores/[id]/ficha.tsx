@@ -86,7 +86,7 @@ export function FichaOperador({ lectura, contexto, conDinero, puedeEditar, verLi
             <dt>{t('opf.tipo')}</dt><dd>{lectura.tipoOperador ?? '—'}</dd>
             <dt>{t('opf.telefono')}</dt><dd>{telefono ?? t('opf.sin_dato')}</dd>
             <dt>{t('opf.correo')}</dt><dd>{o.correo ?? t('opf.sin_dato')}</dd>
-            <dt>{t('opf.alta')}</dt><dd>{o.altaEn ? fechaMx(o.altaEn.slice(0, 10)) : '—'}</dd>
+            <dt>{t('opf.alta')}</dt><dd>{o.altaEn ? fechaMx(o.altaEn, idioma) : '—'}</dd>
           </dl>
         </Tarjeta>
         <Tarjeta titulo={t('opf.perfil')}>

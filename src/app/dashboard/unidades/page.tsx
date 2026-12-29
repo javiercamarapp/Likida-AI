@@ -146,7 +146,8 @@ export default async function PaginaUnidades({
   const terminalPorUnidad: Record<string, string | null> = {};
   const editablePorUnidad: Record<string, boolean> = {};
   for (const id of idsVisibles) {
-    terminalPorUnidad[id] = patioPorId?.get(id) ?? null;
+    // Sin lectura la unidad NO entra al mapa: `null` afirmaría «sin patio», y guardar la forma lo borraría.
+    if (patioPorId !== null) terminalPorUnidad[id] = patioPorId.get(id) ?? null;
     editablePorUnidad[id] = alcance?.tipo === 'flota' || (patioPorId !== null && dentroDelAlcance(alcance, patioPorId.get(id) ?? null));
   }
 

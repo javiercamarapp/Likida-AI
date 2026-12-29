@@ -134,7 +134,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
   patios: PatioOpcion[];
   /** El nombre del patio de un jefe CON patio (altas y cargas caen ahí); null = toda la flota. */
   patioDelJefe: string | null;
-  /** uuid de unidad → uuid de su patio (null = sin patio). */
+  /** uuid de unidad → uuid de su patio (null = sin patio; ausente = no se pudo leer). */
   terminalPorUnidad: Record<string, string | null>;
   /** uuid de unidad → ¿cae dentro del alcance del usuario? (un jefe con patio
    *  solo edita las de su patio). Lo decide el servidor con el patio leído de la base. */
@@ -204,10 +204,12 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
     ? <InsigniaEstado tono="warn">{tp('un.orden', u.ordenesAbiertas)}</InsigniaEstado> : <span className="muted">{t('un.sinordenes')}</span>);
   // La FECHA y no «al día»: `gps_visto_en` puede ser de hace tres semanas, y «conectado» a secas taparía justo a la unidad que dejó de reportar.
   const rastreo = (u: UnidadRow) => (u.gpsDeviceId
-    ? `${u.gpsProveedor}${u.gpsVistoEn ? t('un.gps.ultima', { fecha: u.gpsVistoEn.slice(0, 10) }) : t('un.gps.ligada')}` : <span className="muted">{t('un.sinrastreo')}</span>);
+    ? `${u.gpsProveedor}${u.gpsVistoEn ? t('un.gps.ultima', { fecha: fechaMx(u.gpsVistoEn, idioma) }) : t('un.gps.ligada')}` : <span className="muted">{t('un.sinrastreo')}</span>);
   // Sin lectura de odómetro NO es 0 km.
   const km = (u: UnidadRow) => (u.kmActual !== null ? `${numero(u.kmActual, idioma)} km` : sd);
-  const patio = (u: UnidadRow) => nombrePatio.get(terminalPorUnidad[u.id] ?? '') ?? <span className="muted">{t('un.sinpatio')}</span>;
+  // Ausente del mapa, o un patio que no está en la lista: no se sabe cuál es, y no es «sin patio».
+  const patioIlegible = (u: UnidadRow) => { const id = terminalPorUnidad[u.id]; return id === undefined || (id !== null && !nombrePatio.has(id)); };
+  const patio = (u: UnidadRow) => nombrePatio.get(terminalPorUnidad[u.id] ?? '') ?? <span className="muted">{patioIlegible(u) ? t('vj.noleyo') : t('un.sinpatio')}</span>;
   const ficha = (u: UnidadRow) => [u.marca, u.modelo, u.anio].filter(Boolean).join(' · ');
   const conPatios = patios.length > 0;
   const noLeyo = t('vj.noleyo');
@@ -352,7 +354,7 @@ export function VistaUnidades({ tr = TR_OPERACION_ES, vis = VIS_ES,
               <h3 className="vj-h">{t('un.corregir', { eco: editada.numeroEconomico })}</h3>
               <FormaUnidad accion={guardar} id={editada.id} inicial={aInicial(editada)} idPrefijo={`u-${editada.id}`}
                 proveedoresGps={proveedoresGps} gpsVistoEn={editada.gpsVistoEn}
-                patios={patios} terminalId={terminalPorUnidad[editada.id] ?? ''} patioFijo={patioDelJefe !== null} />
+                patios={patioIlegible(editada) ? [] : patios} terminalId={terminalPorUnidad[editada.id] ?? ''} patioFijo={patioDelJefe !== null} />
             </>
           ) : null}
         </CajonUrl>
