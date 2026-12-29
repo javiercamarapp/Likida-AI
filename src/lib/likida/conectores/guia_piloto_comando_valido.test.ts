@@ -26,6 +26,7 @@ const GUIA = 'docs/operacion/entrega-flota-piloto.md';
 /** Los comandos de `verificar-local.mjs` que la guía manda ejecutar, uno por
  *  cada bloque de código en línea (`` `...` ``) que lo invoque. */
 function comandosDeLaGuia(): string[] {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta fija de este repositorio
   const texto = readFileSync(new URL(`../../../../${GUIA}`, import.meta.url), 'utf8');
   return [...texto.matchAll(/`([^`]*verificar-local\.mjs[^`]*)`/g)].map(([, c]) => c.trim());
 }
@@ -55,6 +56,7 @@ describe('A49-OP-01 · el comando de la guía del piloto es una invocación acep
   });
 
   it('la regla que se codifica sigue viva en el script', () => {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- ruta fija de este repositorio
     const src = readFileSync(new URL('../../../../scripts/tms/verificar-local.mjs', import.meta.url), 'utf8');
     expect(src).toMatch(/enSeco && !falso && !archivoMapeos/);
   });

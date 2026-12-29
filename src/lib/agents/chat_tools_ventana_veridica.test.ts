@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
  *  esto se pone rojo. Leer el fuente para cotejarlo contra su declaración es el
  *  patrón que el repo ya usa para los rótulos migrados a i18n. */
 
+// eslint-disable-next-line security/detect-non-literal-fs-filename -- rutas fijas de este repositorio
 const fuente = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), 'utf8');
 
 function semanasPorModo(): Record<string, number> {
