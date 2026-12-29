@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireSuperadmin } from '@/lib/auth/guard';
 import { getPersonas, ordenarPorJerarquia, type Persona } from '@/lib/admin/personas';
+import { leerONull } from '@/lib/observability/leer_o_null';
 import { getResumenNegocio } from '@/lib/admin/negocio';
 import { leerAccesoEquipo } from '@/lib/perfil/acceso_equipo';
 import { bajaPersonalLikidaHabilitada } from '@/lib/auth/baja_acceso';
@@ -48,9 +49,9 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
 
   const [lectura, negocio] = await Promise.all([
     getPersonas().catch(() => null),
-    getResumenNegocio().catch(() => ({ flotas: [] as Array<{ id: string; nombre: string }> })),
+    leerONull('admin.equipo.sin_flotas', getResumenNegocio),
   ]);
-  const flotas = negocio.flotas.map((f) => ({ id: f.id, nombre: f.nombre }));
+  const flotas = (negocio?.flotas ?? []).map((f) => ({ id: f.id, nombre: f.nombre }));
   const todas = lectura ? ordenarPorJerarquia(lectura.personas) : [];
   const filas = todas.filter((p) => coincide(p, q) && (!flotaId || p.tenantId === flotaId)
     && (estado === 'todas' || (estado === 'likida' ? p.esLikida : p.estado === estado)));
@@ -114,7 +115,7 @@ export default async function EquipoPage({ searchParams }: { searchParams?: Prom
   return (
     <Equipo
       titulo={t('equipo.equipo')} sub={tc('cta.eq.sub')} personas={personas} puedeAdministrar filtros={filtros} abrir={abrir || undefined}
-      roles={ROLES_INVITABLES} rolesInvitar={ROLES_INVITABLES} flotas={flotas} flotaElegida={flotas.some((f) => f.id === flotaId) ? flotaId : undefined}
+      roles={ROLES_INVITABLES} rolesInvitar={ROLES_INVITABLES} flotas={flotas} avisoFlotas={negocio === null ? t('flotas.no_se_pudo_leer_3') : undefined} flotaElegida={flotas.some((f) => f.id === flotaId) ? flotaId : undefined}
       acciones={{
         invitar: accionNuevoAcceso, cambiarRol: accionCambiarRolUsuario, darDeBaja: accionDarDeBajaUsuario, reactivar: accionReactivarUsuario,
         reenviarAcceso: accionReenviarAccesoUsuario, cerrarSesiones: accionCerrarSesionesUsuario,

@@ -50,7 +50,7 @@ export default function PaginaSeguridad() {
     {
       Icono: FlaskConical,
       titulo: 'Verificado, no supuesto',
-      texto: 'Más de 3,000 pruebas automáticas corren sobre el código, cada migración de la base deja su verificación con corrida real anotada, y el producto se audita por dentro con un tablero de hallazgos que se corrigen con prueba propia.',
+      texto: 'Más de 3,000 pruebas automáticas corren sobre el código, las migraciones de la base se aplican completas en una base de prueba antes de publicarse, y el producto se audita por dentro con un tablero de hallazgos que se corrigen con prueba propia.',
     },
   ];
 

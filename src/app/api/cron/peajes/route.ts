@@ -110,7 +110,7 @@ export async function GET(req: Request) {
       || (r.barrido?.archivos ?? 0) > 0 || r.barrido?.estado === 'error'
       || (pulls?.fallidas ?? 0) > 0 || pulls === null
       || (sftp?.fallidas ?? 0) > 0 || sftp === null
-      || (avisos?.pendientes ?? 0) > 0
+      || avisos === null || avisos.pendientes > 0
       || avisosAtipicos === null || avisosAtipicos.pendientes > 0
       || avisosProactivos === null || avisosProactivos.fallidas > 0 || avisosProactivos.plazo.fallidos > 0 || avisosProactivos.recordatorios.fallidos > 0
       || (r.atipicos?.fallidos ?? 0) > 0

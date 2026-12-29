@@ -12,6 +12,7 @@ import { registerTool, type ToolContext } from '@/lib/llm/tool-executor';
 import { cuadrarDesdeDB } from './cuadre/desde_db';
 import { copiasDeComprobante } from './cuadre/engine';
 import { estaApagado } from './interruptores';
+import { hoyMx } from '@/lib/formato';
 import { registrarCorrida } from './agentes/corridas';
 import {
   getViaje, getOperador, saveLiquidacion, leerSnapshotInsumosCierre,
@@ -208,7 +209,7 @@ registerTool('cuadrar_viaje', {
       // desde_db el año del viaje — dos barridos con dos criterios. Mismo ancla
       // que el motor: el año del viaje (los comprobantes), no el del reloj.
       const viajeCtx = await getViaje(ctx.viajeId, ctx.tenantId).catch(() => null);
-      const ejercicio = viajeCtx?.fechaInicio ? Number(viajeCtx.fechaInicio.slice(0, 4)) : new Date().getUTCFullYear();
+      const ejercicio = viajeCtx?.fechaInicio ? Number(viajeCtx.fechaInicio.slice(0, 4)) : Number(hoyMx().slice(0, 4));
       // AUDITORÍA 14, ALTO: la elegibilidad de la flota (declarada al
       // registrarse) tiene que llegar al aviso — una flota no elegible no
       // recibe "te quedan $X antes de perder la deducción".

@@ -10,7 +10,7 @@
 import type { ResultadoTope15 } from './combustible';
 import { TOPE_EFECTIVO } from './combustible';
 import { mxn } from '@/lib/formato';
-import { citaRfa29 } from '../normas/consulta';
+import { citaRfa29, rfa29Rige } from '../normas/consulta';
 
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
@@ -34,6 +34,11 @@ export function avisoTope15(r: ResultadoTope15, ejercicio: number, elegible?: bo
   }
   if (elegible === undefined) {
     return `Diésel en efectivo ${ejercicio}: hay pagos de combustible en efectivo, pero la facilidad del 15% (${cita}) exige que la flota declare su dedicación y régimen al registrarla. Sin esa declaración el efectivo sale a revisión en cada liquidación.`;
+  }
+  // A85-FIS-08: sin regla vigente para el ejercicio no hay tope del que quede margen; el motor deja ese efectivo por confirmar.
+  if (!rfa29Rige(String(ejercicio))) {
+    if (r.estado === 'holgado' && r.razon === 0) return null;
+    return `Diésel en efectivo ${ejercicio}: hay pagos en efectivo y no se evaluó el 15% (${cita}). Cada liquidación deja ese gasto por confirmar. Mientras tanto conviene pagar con tarjeta o transferencia.`;
   }
   switch (r.estado) {
     case 'holgado':

@@ -8,8 +8,12 @@ import { fuentesDeProduccion, sinComentarios } from '@/lib/pruebas/codigo';
 // TRINQUETE: el conteo de `.catch(() => null|undefined|{})` en src/app/{admin,dashboard} solo puede BAJAR. Quien lo sube debe usar
 // `leerONull(evento, lectura)` (o registrar en su catch); si migra uno más, baja el tope aquí.
 const RAIZ = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
-const DESNUDO = /\.catch\(\(\)\s*=>\s*(null|undefined|\{\})\)/g;
-const TOPE_DESNUDOS = 33;
+// Con tipo de retorno (`(): Filas | null => null`), con parámetro sin usar (`(_e) =>`) o con `[]` es igual de mudo: el patrón viejo
+// solo veía `() =>` y certificaba POR NOMBRE una página que tenía uno tipado (A83-PRU-01).
+const DESNUDO = /\.catch\(\(\w*(?::unknown|)\)(?::[^=]*|)=>(?:null|undefined|\{\}|\[\])\)/g;
+const mudos = (codigo: string): number => (codigo.replace(/\s+/g, '').match(DESNUDO) ?? []).length;
+// 33 con el patrón viejo; 42 al medir también los tipados y los `[]` (28-dic-2026). No subieron: ahora se ven.
+const TOPE_DESNUDOS = 41;
 
 function desnudos(): { total: number; porArchivo: Record<string, number> } {
   const porArchivo: Record<string, number> = {};
@@ -17,7 +21,7 @@ function desnudos(): { total: number; porArchivo: Record<string, number> } {
   for (const f of fuentesDeProduccion(RAIZ)) {
     const rel = f.slice(RAIZ.length + 1);
     if (!/^app\/(admin|dashboard)\//.test(rel)) continue;
-    const n = (sinComentarios(readFileSync(f, 'utf8')).match(DESNUDO) ?? []).length;
+    const n = mudos(sinComentarios(readFileSync(f, 'utf8')));
     if (n > 0) { porArchivo[rel] = n; total += n; }
   }
   return { total, porArchivo };
@@ -31,13 +35,17 @@ describe('guarda de lecturas con null mudo (C28, H16-08)', () => {
   it('las páginas de dinero y avisos migradas ya no tienen ninguno', () => {
     const { porArchivo } = desnudos();
     for (const rel of ['app/admin/flotas/page.tsx', 'app/admin/flotas/[id]/page.tsx', 'app/admin/consumo/page.tsx', 'app/admin/aprobaciones/page.tsx',
-      'app/dashboard/agentes/proveedores/page.tsx', 'app/dashboard/agentes/cobranza/page.tsx',
+      'app/dashboard/agentes/cobranza/page.tsx',
       'app/admin/layout.tsx', 'app/admin/calidad-evals/page.tsx', 'app/admin/crecimiento/bloques.tsx',
-      'app/dashboard/conexiones/page.tsx', 'app/dashboard/agentes/facturas/page.tsx']) {
+      'app/dashboard/conexiones/page.tsx', 'app/dashboard/agentes/facturas/page.tsx',
+      'app/dashboard/agentes/proveedores/page.tsx']) {
       expect(porArchivo[rel], rel).toBeUndefined();
     }
   });
   it('(control) el detector ve un null mudo', () => {
-    expect('x().catch(() => null)'.match(DESNUDO)).not.toBeNull();
+    for (const mudo of ['x().catch(() => null)', 'x().catch((): Fila[] | null => null)', 'x().catch((_e) => undefined)', 'x().catch((e: unknown) => null)', 'x().catch(() => [])']) {
+      expect(mudos(mudo), mudo).toBe(1);
+    }
+    expect(mudos('x().catch((e) => { logger.warn("a"); return null; })')).toBe(0);
   });
 });

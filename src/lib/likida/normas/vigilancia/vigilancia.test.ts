@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { existsSync } from 'node:fs';
 import { clasificarTitulo, normalizar } from './disparadores';
 import { DISPARADORES } from './disparadores';
+import { avisosDeCaducidad } from './caducidad';
 import { evaluarDia, type RespuestaHttp } from './dof';
 import { ejecutarVigilancia, marcarAvisados, cambioReal, MAX_FETCH, MAX_DIAS, URL_SAT, urlLey, URL_SIDOF, type Traer } from './ejecutar';
 import { estadoVacio, leerEstado, TOPE_VISTOS, type EstadoVigilancia } from './estado';
@@ -499,5 +500,36 @@ describe('leerEstado: defensivo', () => {
     expect(e.vistos).toHaveLength(TOPE_VISTOS);
     expect(e.pendientes).toHaveLength(50);
     expect(e.vistos.at(-1)).toBe(499);
+  });
+});
+
+describe('A85-FIS-07 — las fichas propias que vencen se avisan', () => {
+  it('con meses por delante no dice nada; en el último mes, sí, y no reclama la LIF que ya tiene la de 2027', () => {
+    expect(avisosDeCaducidad('2026-11-16')).toEqual([]);
+    const lineas = avisosDeCaducidad('2026-12-01').map((a) => a.linea);
+    expect(lineas.some((l) => /Por vencer el 2026-12-31.*rfa-2026/.test(l))).toBe(true);
+    expect(lineas.some((l) => /rmf-2026/.test(l))).toBe(true);
+    expect(lineas.join(' ')).not.toMatch(/lif-2026/);
+    for (const l of lineas) expect(l.length).toBeLessThanOrEqual(300);
+  });
+
+  it('ya vencidas, el rótulo lo dice; con la ficha nueva capturada, se calla', () => {
+    expect(avisosDeCaducidad('2027-01-01', ['rfa-2026-2.9'])[0].linea).toMatch(/^VENCIDAS el 2026-12-31/);
+    expect(avisosDeCaducidad('2027-01-01', ['rfa-2026-2.9', 'rfa-2027-2.9'])).toEqual([]);
+    // Una ficha anual capturada SIN caducidad también se vence: no se afirma para siempre.
+    expect(avisosDeCaducidad('2028-01-01', ['rfa-2027-2.9'])[0].linea).toMatch(/^VENCIDAS el 2027-12-31/);
+  });
+
+  it('sale una vez al mes, sobrevive al latido y vuelve a salir el mes siguiente', async () => {
+    const caducidad = (r: { nuevos: Array<{ tipo: string }> }) => r.nuevos.filter((a) => a.tipo === 'caducidad').length;
+    const uno = await correr(estadoVacio(), { redCaida: true }, new Date('2026-12-28T14:00:00Z'));
+    expect(caducidad(uno.r)).toBeGreaterThan(0);
+    const guardado = leerEstado({ vigilancia: JSON.parse(JSON.stringify(uno.r.estado)) });
+    expect(guardado.pendientes.filter((a) => a.tipo === 'caducidad').length).toBe(caducidad(uno.r));
+    const dos = await correr(guardado, { redCaida: true }, new Date('2026-12-29T14:00:00Z'));
+    expect(caducidad(dos.r)).toBe(0);
+    const tres = await correr(guardado, { redCaida: true }, new Date('2027-01-01T14:00:00Z'));
+    expect(tres.r.nuevos.filter((a) => a.tipo === 'caducidad').every((a) => a.linea.startsWith('VENCIDAS'))).toBe(true);
+    expect(caducidad(tres.r)).toBeGreaterThan(0);
   });
 });

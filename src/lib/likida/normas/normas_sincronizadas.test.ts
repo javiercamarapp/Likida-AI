@@ -172,9 +172,10 @@ describe('índice de normas vs fichas', () => {
   // seguiría entregando la RMF 2026 y los criterios del Anexo 3 sin una marca.
   // La red no es el mecanismo (que sigue fallando abierto) sino el DATO: que
   // nadie dé de alta una ficha anual nueva sin su caducidad.
-  it('todo instrumento ANUAL de 2026 declara su fecha de muerte', () => {
+  it('todo instrumento ANUAL declara su fecha de muerte', () => {
     const anuales = Object.values(NORMAS).filter(
-      (n) => /^(rmf-2026|rfa-2026|criterio-1-)/.test(n.id) || n.id === 'lif-2026-art-20-A',
+      // De CUALQUIER año: con el patrón atado a 2026, la ficha de la RMF 2027 podía entrar sin caducidad y nadie lo veía.
+      (n) => /^(?:(?:rmf|rfa|lif)-\d{4}-|criterio-1-)/.test(n.id),
     );
     expect(anuales.length, 'el filtro dejó de encontrar las fichas anuales').toBeGreaterThan(10);
     // A85-FIS-02: el censo tiene que CONTENER de verdad la ficha de la LIF, no

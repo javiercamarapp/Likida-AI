@@ -1616,6 +1616,20 @@ describe('latido del runner — contrapresión visible', () => {
     expect(l.detalle.cortesSeguidos).toBe(2);
   });
 
+  it('un agente que no corrió por una lectura fallida deja el latido en parcial, con su motivo', async () => {
+    const { evaluarLatidoRunner } = await import('./runner');
+    const l = evaluarLatidoRunner({
+      apagadoGlobal: false,
+      agentes: [
+        { agente: 'a', resultado: 'corrio', piezas: 0 },
+        { agente: 'b', resultado: 'saltado', motivo: 'no se pudo leer el gasto del día — fail closed (timeout)' },
+      ],
+      saltadosPorReloj: [],
+    }, { cortesSeguidos: 0 });
+    expect(l.estado).toBe('parcial');
+    expect(String(l.detalle.motivo)).toMatch(/lectura fallida: 1 de 2 agentes/);
+  });
+
   it('causaDeSalto: un motivo ausente o desconocido es «otra», no se adivina', async () => {
     const { causaDeSalto } = await import('./runner');
     expect(causaDeSalto(undefined)).toBe('otra');

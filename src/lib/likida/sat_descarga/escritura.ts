@@ -20,7 +20,7 @@ import { logger } from '@/lib/logger';
 import { hoyMx } from '@/lib/formato';
 import { datoInvalido } from '../errores';
 import { resolverDescargaSat, estadoDescargaSat } from './index';
-import { VENTANA_MAX_DIAS } from './ciclo';
+import { VENTANA_MAX_DIAS, guardarFolioSolicitud } from './ciclo';
 import { rfcFiscalDelTenant, normalizarRfc, MENSAJE_RFC_NO_VERIFICADO, mensajeRfcAjeno } from './rfc_tenant';
 
 const RFC = /^[A-ZÑ&0-9]{12,13}$/;
@@ -231,14 +231,20 @@ export async function pedirRangoManual(
       .eq('tenant_id', tenantId).eq('id', fila.id), 'sat_descarga.manual_err');
     return { ok: false, mensaje: r.mensaje };
   }
-  await acotada(supabaseAdmin().from('sat_descarga_solicitud')
-    .update({ request_id: r.requestId, estado: 'en_proceso' })
-    .eq('tenant_id', tenantId).eq('id', fila.id), 'sat_descarga.manual_ok');
+  const { error: errFolio } = await guardarFolioSolicitud(tenantId, fila.id as string, r.requestId);
+  if (errFolio) logger.error('sat_descarga.folio_no_guardado', { tenantId, solicitudId: fila.id, requestId: r.requestId, err: errFolio.message });
   await anotarBitacora({
     tenantId, actor, accion: 'sat_descarga.solicitud_manual',
     entidad: 'sat_descarga_solicitud', entidadId: fila.id as string,
     detalle: { tipo: datos.tipo, desde: datos.desde, hasta: datos.hasta, requestId: r.requestId },
   });
+  if (errFolio) {
+    // El trámite existe ante el SAT, pero sin el folio guardado nadie lo va a revisar solo: decir lo contrario sería falso.
+    return {
+      ok: false,
+      mensaje: `El SAT abrió la solicitud (${r.requestId}), pero Likida no pudo guardar ese folio y no la va a revisar sola. No la pidas otra vez: avisa a Likida con ese número.`,
+    };
+  }
   return {
     ok: true,
     mensaje: `Solicitud abierta ante el SAT (${r.requestId}). El SAT tarda: hasta 6 días por web service. Likida la revisa sola cada 6 horas y aquí se ve cuando lleguen los comprobantes.`,

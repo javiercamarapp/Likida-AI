@@ -111,10 +111,14 @@ describe('entrada por phone_number_id', () => {
     expect(logger.warn).toHaveBeenCalledWith('webhook.numero_ajeno', { recibido: 'DESCONOCIDO' });
   });
 
-  it('si la consulta de líneas falla, un número ajeno se descarta (nunca cae a plataforma ni a un tenant)', async () => {
+  it('si la consulta de líneas falla, no cae a plataforma ni a un tenant, y contesta 503 para que Meta lo reentregue', async () => {
     canalPorPhoneNumberId.mockRejectedValueOnce(new Error('base caída'));
-    await postear(payload(cambio('LINEA_A', 'wamid.F')));
-    expect(processInbound).not.toHaveBeenCalled();
+    const r = await postear(payload(cambio('LINEA_A', 'wamid.F'), cambio('PLATAFORMA', 'wamid.OK')));
+    expect(r.status).toBe(503);
+    // Lo de la línea sin consultar no entra; lo demás del mismo POST sí se atiende.
+    expect(enviados().map((m) => m.waMessageId)).toEqual(['wamid.OK']);
+    // Y no se confunde con un número ajeno, que sí se descarta con 200.
+    expect(logger.warn).not.toHaveBeenCalledWith('webhook.numero_ajeno', expect.anything());
   });
 
   it('plataforma sin cambios: sin tenantId/linea y sin consultar líneas', async () => {

@@ -714,6 +714,29 @@ async function soltarSolicitudAtorada(
   return true;
 }
 
+/**
+ * Una escritura del estado del trámite que falló. `acotada` y supabase-js devuelven el error POR VALOR: sin mirarlo, la corrida
+ * salía «ok» con el trámite sin anotar. Devuelve si quedó escrita.
+ */
+function escrita(res: { error: { message: string } | null }, que: string, tenantId: string, r: ResumenFlota): boolean {
+  if (!res.error) return true;
+  r.errores.push(`No se pudo guardar ${que}: ${res.error.message}`);
+  logger.error('sat.estado_no_guardado', { tenantId, que, err: res.error.message });
+  return false;
+}
+
+/**
+ * Guarda el folio de un trámite que el SAT YA abrió. Es la única escritura que no se puede perder: sin folio la solicitud no se
+ * puede verificar ni descargar, y a las 24 h se daría por no contestada y se pediría otra vez el mismo rango. Por eso reintenta una vez.
+ */
+export async function guardarFolioSolicitud(tenantId: string, solicitudId: string, requestId: string): Promise<{ error: { message: string } | null }> {
+  const intento = () => acotada(supabaseAdmin().from('sat_descarga_solicitud')
+    .update({ request_id: requestId, estado: 'en_proceso' })
+    .eq('tenant_id', tenantId).eq('id', solicitudId), 'sat_descarga.solicitada');
+  const primero = await intento();
+  return primero.error ? intento() : primero;
+}
+
 /** Empuja UN paso del ciclo para UNA flota.
  *
  *  `venceEn` es EL RELOJ DE LA VUELTA (epoch ms) — el instante a partir del
@@ -782,7 +805,7 @@ export async function correrFlota(
     r.verificadas++;
     if (!v.ok) {
       r.errores.push(`Solicitud ${requestId}: ${v.mensaje}`);
-      await acotada(supabaseAdmin().from('sat_descarga_solicitud')
+      escrita(await acotada(supabaseAdmin().from('sat_descarga_solicitud')
         .update({
           verificada_en: new Date().toISOString(),
           intentos: Number(s.intentos ?? 0) + 1,
@@ -790,26 +813,26 @@ export async function correrFlota(
           // Un fallo de red NO cierra el trámite: sigue vivo del lado del SAT.
           ...(v.clase === 'red' ? {} : { estado: 'error' }),
         })
-        .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.verificar_err');
+        .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.verificar_err'), `la verificación de ${requestId}`, cfg.tenantId, r);
       continue;
     }
 
     if (v.estado !== 'lista') {
-      await acotada(supabaseAdmin().from('sat_descarga_solicitud')
+      escrita(await acotada(supabaseAdmin().from('sat_descarga_solicitud')
         .update({
           estado: v.estado === 'en_proceso' ? 'en_proceso' : v.estado,
           verificada_en: new Date().toISOString(),
           intentos: Number(s.intentos ?? 0) + 1,
           proveedor_mensaje: v.mensaje,
         })
-        .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.verificar');
+        .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.verificar'), `la verificación de ${requestId}`, cfg.tenantId, r);
       continue;
     }
 
     // Lista: bajar sus paquetes, con tope por corrida.
-    await acotada(supabaseAdmin().from('sat_descarga_solicitud')
+    escrita(await acotada(supabaseAdmin().from('sat_descarga_solicitud')
       .update({ estado: 'lista', paquetes: v.paquetes, verificada_en: new Date().toISOString() })
-      .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.lista');
+      .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.lista'), `que ${requestId} ya está lista`, cfg.tenantId, r);
 
     const rango = { desde: s.desde as string, hasta: s.hasta as string };
 
@@ -925,19 +948,6 @@ export async function correrFlota(
     }
 
     if (todoBien) {
-      r.descargadas++;
-      // La cifra exacta se cuenta sobre el sello de dedup; si la consulta
-      // falla, se deja lo que el avance por paquete ya dejó escrito en vez de
-      // inventar un total.
-      const nuevosExactos = await contarNuevosDeSolicitud(cfg.tenantId, s.id as string);
-      await acotada(supabaseAdmin().from('sat_descarga_solicitud')
-        .update({
-          estado: 'descargada', descargada_en: new Date().toISOString(),
-          paquetes_bajados: bajados,
-          cfdis_nuevos: nuevosExactos ?? nuevosDeLaSolicitud,
-          cfdis_repetidos: repetidosDeLaSolicitud,
-        })
-        .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.descargada');
       // El avance del calendario SOLO cuando el rango se bajó COMPLETO. Mover
       // `ultima_descarga_hasta` con un paquete a medias saltaría días para
       // siempre — el modo de falla silencioso que este producto no acepta.
@@ -947,11 +957,27 @@ export async function correrFlota(
       // que deja un hueco— lo saltaba por encima de días de recibidos nunca
       // pedidos, y ese calendario no retrocede.
       if (rango.hasta > (cfg.ultimaHasta ?? '') && avanzaCalendario(s.tipo as string, rango.desde, cfg.ultimaHasta, hoy)) {
-        await acotada(supabaseAdmin().from('sat_descarga_config')
+        const avanzo = escrita(await acotada(supabaseAdmin().from('sat_descarga_config')
           .update({ ultima_descarga_hasta: rango.hasta, actualizado_en: new Date().toISOString() })
-          .eq('tenant_id', cfg.tenantId), 'sat_descarga.avanzar');
+          .eq('tenant_id', cfg.tenantId), 'sat_descarga.avanzar'), `el avance del calendario hasta ${rango.hasta}`, cfg.tenantId, r);
+        // El calendario va ANTES de cerrar la solicitud: cerrada y sin avance, el mismo rango se volvería a pedir al SAT. Sin cerrar,
+        // la corrida siguiente lo repite sin bajar nada (los paquetes ya constan).
+        if (!avanzo) continue;
         cfg.ultimaHasta = rango.hasta;
       }
+      // La cifra exacta se cuenta sobre el sello de dedup; si la consulta
+      // falla, se deja lo que el avance por paquete ya dejó escrito en vez de
+      // inventar un total.
+      const nuevosExactos = await contarNuevosDeSolicitud(cfg.tenantId, s.id as string);
+      const cerrada = escrita(await acotada(supabaseAdmin().from('sat_descarga_solicitud')
+        .update({
+          estado: 'descargada', descargada_en: new Date().toISOString(),
+          paquetes_bajados: bajados,
+          cfdis_nuevos: nuevosExactos ?? nuevosDeLaSolicitud,
+          cfdis_repetidos: repetidosDeLaSolicitud,
+        })
+        .eq('tenant_id', cfg.tenantId).eq('id', s.id), 'sat_descarga.descargada'), `el cierre de ${requestId}`, cfg.tenantId, r);
+      if (cerrada) r.descargadas++;
     }
   }
 
@@ -997,12 +1023,11 @@ export async function correrFlota(
         const s = await prov.solicitar({ rfc: cfg.rfc, ...rango, tipo });
         if (s.ok) {
           r.solicitadas++;
-          await acotada(supabaseAdmin().from('sat_descarga_solicitud')
-            .update({ request_id: s.requestId, estado: 'en_proceso' })
-            .eq('tenant_id', cfg.tenantId).eq('id', fila.id), 'sat_descarga.solicitada');
+          escrita(await guardarFolioSolicitud(cfg.tenantId, fila.id as string, s.requestId),
+            `el folio ${s.requestId} que el SAT dio al rango ${rango.desde}→${rango.hasta} (el trámite SÍ está abierto; no lo pidas otra vez)`, cfg.tenantId, r);
         } else {
           r.errores.push(s.mensaje);
-          await acotada(supabaseAdmin().from('sat_descarga_solicitud')
+          escrita(await acotada(supabaseAdmin().from('sat_descarga_solicitud')
             .update({
               proveedor_mensaje: s.mensaje,
               // Un timeout al SOLICITAR es AMBIGUO: el trámite pudo abrirse.
@@ -1010,7 +1035,7 @@ export async function correrFlota(
               // vuelva a pedir el mismo rango, y un humano lo resuelva.
               ...(s.clase === 'red' ? {} : { estado: 'error' }),
             })
-            .eq('tenant_id', cfg.tenantId).eq('id', fila.id), 'sat_descarga.solicitud_err');
+            .eq('tenant_id', cfg.tenantId).eq('id', fila.id), 'sat_descarga.solicitud_err'), `la respuesta del proveedor al rango ${rango.desde}→${rango.hasta}`, cfg.tenantId, r);
         }
       }
     }

@@ -21,11 +21,14 @@ export const ETIQUETA_COMPLETO = 'ci-completo';
 
 // Solo documentación y plantillas: nada que compile, se pruebe o llegue al navegador.
 const DOCS = [/^docs\//, /\.md$/i, /^LICENSE$/, /^\.github\/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)/, /^\.github\/CODEOWNERS$/];
-const esDoc = (f) => DOCS.some((r) => r.test(f));
+// CLAUDE.md no es solo documentación: es lo que cada agente lee antes de tocar el código, y `claude_md.test.ts` contrasta lo que afirma con
+// el repo. Exento, una afirmación falsa entraba por un PR de «solo docs» sin correr esa prueba. Solo despierta `verificar`.
+const CON_PRUEBA = new Set(['CLAUDE.md']);
+const esDoc = (f) => !CON_PRUEBA.has(f) && DOCS.some((r) => r.test(f));
 
 // Cada perfil dice qué archivo vuelve relevante al workflow. Un PR es relevante si AL MENOS UN archivo cae.
 export const PERFILES = {
-  // Typecheck, lint, pruebas y build: todo lo que no sea documentación.
+  // Typecheck, lint, pruebas y build: todo lo que no sea documentación (CLAUDE.md sí cuenta).
   verificar: (f) => !esDoc(f),
   // Postgres efímero: migraciones, baterías SQL, scripts de CI, los workflows y la prueba que las lee.
   postgres: (f) =>

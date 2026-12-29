@@ -260,7 +260,7 @@ describe('Conductores — tarjeta de insights (T-A5-32)', () => {
 
   it('lectura caída: lo dice, no pinta ceros', () => {
     const html = renderToStaticMarkup(<TarjetaInsights insights={null} dias={7} />);
-    expect(html).toContain('No se pudieron leer los insights');
+    expect(html).toContain('No se pudieron leer los hallazgos');
     expect(html).not.toContain('Qué pasó');
   });
 });

@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { generateResponse } from '@/lib/llm/openrouter';
 import type { LlmBudget } from '@/lib/llm/budget';
 import { FICHAS_TEXTO } from '@/lib/likida/normas/corpus_texto';
-import { exigibleVencida } from '@/lib/likida/normas/consulta';
+import { exigibleVencida, finDeVigencia } from '@/lib/likida/normas/consulta';
 import { hoyMx } from '@/lib/formato';
 
 /** Las reglas de la casa — la parte del prompt que NO es corpus. */
@@ -61,7 +61,7 @@ export function corpusContador(hoy: Date = new Date()): string {
     .map((f) => {
       // A39-S50-01: una ficha con `fecha_vigencia_hasta` ya pasada (la RFA 2026 desde el 1-ene-2027) NO es material afirmable como vigente.
       // Antes del vencimiento el encabezado (y por tanto el hash del prompt) no cambia.
-      const hasta = /^fecha_vigencia_hasta:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
+      const hasta = /^fecha_vigencia_hasta:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? finDeVigencia(f.archivo);
       const desde = /^fecha_vigencia_desde:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(f.texto)?.[1] ?? null;
       const marca = desde && dia < desde ? ` — RIGE DESDE el ${desde}: todavía NO está en vigor; no la apliques a hechos anteriores` : exigibleVencida(hasta, dia) ? ` — VENCIDA el ${hasta}: NO la afirmes como vigente; solo di que ya no rige` : '';
       // A70-AGE-01: una ficha de DATOS semanales no declara vigencia arriba. La tabla de cuotas del diésel se quedó en septiembre y viajaba

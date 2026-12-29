@@ -94,8 +94,9 @@ function tablasConTenantId(): Set<string> {
   return conTenant;
 }
 
-/** ¿El archivo importa el cliente de service-role? Solo esos saltan RLS. */
-const IMPORTA_ADMIN = /from\s+['"]@\/lib\/supabase\/admin['"]/;
+/** ¿El archivo importa el cliente de service-role? Solo esos saltan RLS. Cuenta también el import diferido
+ *  (`await import('@/lib/supabase/admin')`): seis archivos entraban por ahí y nadie los vigilaba. */
+const IMPORTA_ADMIN = /(?:from\s+|\bimport\(\s*)['"][^'"]*\/supabase\/admin['"]/;
 
 /** Cada llamada `.from('tabla')`, con su posición en el fuente. */
 function llamadasFrom(fuente: string): Array<{ tabla: string; desde: number }> {
@@ -234,6 +235,9 @@ function ventanaDeCadena(fuente: string, desde: number): string {
  * una vez en el mismo archivo con destinos distintos.
  */
 const ALLOWLIST: Record<string, string> = {
+  'src/lib/admin/alertas-ia.ts': 'Las señales de salud de la IA (guardia por cron, superadmin) cuentan llm_costo y viajes abiertos de TODA la plataforma a propósito: preguntan si el registro de costos se detuvo, no por una flota. Solo salen conteos, fases y modelos; ningún dato de cliente.',
+  'src/lib/seguridad/cobertura.ts': 'Conteo por fuente de `evento_seguridad` para el panel interno (/admin, superadmin): mide si cada detector escribe, y la mayoría de esos eventos no tiene flota (firmas inválidas, llaves desconocidas). Solo devuelve números.',
+  'src/lib/seguridad/eventos.ts': 'La bitácora de seguridad de la PLATAFORMA: el resumen y la lista los leen solo pantallas de /admin (superadmin) y su copiloto; `tenant_id` es NULL cuando el atacante no llegó a identificarse, así que filtrar por flota escondería justo esos eventos.',
   'src/lib/admin/qa-motor.ts': 'A85-PRU-01: el banco de pruebas del superadmin intercepta lo que saldría a Meta y lo deja en wa_outbox como `dead`; lee y borra solo las filas que llevan la marca de SU corrida en `ultimo_error`. Son mensajes que nunca salieron y no pertenecen a la salida de ninguna flota.',
   'src/lib/likida/wa_outbox.ts': 'A85-PRU-01: la cola de salida de WhatsApp de la plataforma. `tenant_id` llegó en la 1006 y es NULL para todo lo que sale por el número global («como siempre»), así que filtrar por flota escondería esas filas. La lectura va por dedupe_key exactas que arma el servidor y ninguna fila llega a una pantalla de flota.',
   'src/lib/backoffice/contratos.ts': 'A85-PRU-01: los contratos de LIKIDA misma (bo_contrato, 1011): proveedores, contratistas y clientes del negocio de Likida. `tenant_id` solo dice, cuando aplica, con qué flota se firmó; la lista es de todos a propósito. Lo usan únicamente /admin/back-office/contratos y /contratistas, y cada página y cada acción llama a requireSuperadmin() dentro de sí misma.',
@@ -509,6 +513,15 @@ describe('capa 2 · toda consulta con supabaseAdmin contra una tabla con tenant_
         `\n\nSi es un olvido real del filtro: agrégalo. Si es a propósito (como ` +
         `\`lib/admin/negocio.ts\`): añade el archivo al ALLOWLIST de este archivo, con la razón.`,
     ).toEqual([]);
+  });
+});
+
+describe('el detector reconoce cualquier forma de importar el cliente de servicio', () => {
+  it('estática, diferida y relativa', () => {
+    for (const forma of ["import { supabaseAdmin } from '@/lib/supabase/admin';", "const { supabaseAdmin } = await import('@/lib/supabase/admin');", "import { supabaseAdmin } from '../supabase/admin';"]) {
+      expect(IMPORTA_ADMIN.test(forma), forma).toBe(true);
+    }
+    expect(IMPORTA_ADMIN.test("import { x } from '@/lib/admin/negocio';")).toBe(false);
   });
 });
 

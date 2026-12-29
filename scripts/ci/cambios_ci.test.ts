@@ -26,10 +26,17 @@ describe('cambios-ci: filtro de los checks pesados', () => {
   });
 
   it('solo documentación: se salta todo lo pesado', () => {
-    const docs = ['docs/operacion/ci-costos.md', 'README.md', 'CLAUDE.md', 'src/lib/x/NOTAS.md', '.github/ISSUE_TEMPLATE/a.yml'];
+    const docs = ['docs/operacion/ci-costos.md', 'README.md', 'src/lib/x/NOTAS.md', '.github/ISSUE_TEMPLATE/a.yml'];
     expect(pr('verificar', docs)).toBe(false);
     expect(pr('postgres', docs)).toBe(false);
     expect(pr('e2e', docs)).toBe(false);
+  });
+
+  it('CLAUDE.md despierta `verificar` (su prueba lo contrasta con el repo), y solo a ese', () => {
+    expect(pr('verificar', ['CLAUDE.md', 'docs/a.md'])).toBe(true);
+    expect(pr('postgres', ['CLAUDE.md'])).toBe(false);
+    expect(pr('e2e', ['CLAUDE.md'])).toBe(false);
+    expect(pr('verificar', ['src/lib/x/CLAUDE.md'])).toBe(false);
   });
 
   it('código: `verificar` siempre corre; un solo archivo no documental basta', () => {

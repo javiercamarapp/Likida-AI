@@ -109,7 +109,13 @@ export async function SeccionHuerfanos({ tenantId, sp, regreso }: {
     if (!huerfanoId) return { error: t('hf.a.falta') };
     if (!viajeId) return { error: t('hf.a.elige') };
 
-    const h = await traerHuerfanoPendiente(tenantId, huerfanoId);
+    let h: Awaited<ReturnType<typeof traerHuerfanoPendiente>>;
+    try {
+      h = await traerHuerfanoPendiente(tenantId, huerfanoId);
+    } catch (e) {
+      logger.error('huerfano.oficina_leer_error', { err: e instanceof Error ? e.message : String(e) });
+      return { error: t('hf.a.nolei') };
+    }
     if (!h) return { error: t('hf.a.yano') };
 
     // El guardia que el flujo gemelo de WhatsApp ya tiene (processor solo

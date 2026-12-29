@@ -7,7 +7,7 @@ const dobles = vi.hoisted(() => ({
   solicitud: { id: 's-1', tipo: 'cancelacion', estado: 'recibida', recibidaEn: '2026-08-01', venceEn: '2026-08-30', operadorNombre: 'Titular sintético', titularRef: '529999990111', resolucion: null },
 }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => {
-  const cadena = { select: () => cadena, eq: () => cadena, maybeSingle: async () => ({ data: { titular_ref: '529999990111', tipo: 'cancelacion' }, error: null }) };
+  const cadena = { select: () => cadena, update: () => cadena, neq: () => cadena, in: () => cadena, eq: () => cadena, maybeSingle: async () => ({ data: { titular_ref: '529999990111', tipo: 'cancelacion' }, error: null }) };
   return { from: () => cadena, rpc: dobles.rpc };
 } }));
 vi.mock('@/lib/meta/client', async importar => ({ ...await importar<typeof import('@/lib/meta/client')>(), enviarRespuestaArco: dobles.enviar }));

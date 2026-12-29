@@ -54,6 +54,7 @@ describe('A37-S28-02 — la ventana del SDR avanza más allá de los descartes',
 const { correrSdr } = await import('./sdr');
 const { generateResponse } = await import('@/lib/llm/openrouter');
 const { encolarPieza } = await import('./cola');
+const { registrarCorrida } = await import('./corridas');
 const OK = '**Asunto:** Seguimiento\nLe escribí hace unos días. ¿Le vienen bien 15 minutos?';
 
 function unCandidato(extra: Array<Record<string, unknown>> = [], previas: Array<Record<string, unknown>> = []) {
@@ -108,5 +109,23 @@ describe('A37-S28-04 — el costo de una llamada pagada y descartada cuenta', ()
     unCandidato();
     vi.mocked(generateResponse).mockResolvedValue({ text: 'basura', cost: 0.004, noMedido: true } as never);
     expect((await correrSdr('cron', 5)).costoUsd).toBeNull();
+  });
+});
+
+describe('la corrida del SDR no se anota «ok» cuando el modelo está caído', () => {
+  beforeEach(() => { vi.mocked(generateResponse).mockReset(); vi.mocked(encolarPieza).mockReset(); vi.mocked(registrarCorrida).mockClear(); });
+  it('modelo caído: parcial, con el error a la vista', async () => {
+    unCandidato();
+    vi.mocked(generateResponse).mockRejectedValue(new Error('502 del proveedor'));
+    await correrSdr('cron', 5);
+    expect(registrarCorrida).toHaveBeenCalledWith(null, 'sdr', expect.objectContaining({
+      estado: 'parcial', error: expect.stringContaining('502 del proveedor'), resumen: expect.objectContaining({ fallidos: 1 }),
+    }));
+  });
+  it('un descarte por regla (texto sin formato) sigue siendo una corrida ok', async () => {
+    unCandidato();
+    vi.mocked(generateResponse).mockResolvedValue({ text: 'basura sin formato', cost: 0.004 } as never);
+    await correrSdr('cron', 5);
+    expect(registrarCorrida).toHaveBeenCalledWith(null, 'sdr', expect.objectContaining({ estado: 'ok' }));
   });
 });

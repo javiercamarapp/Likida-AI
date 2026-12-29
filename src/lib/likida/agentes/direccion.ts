@@ -46,8 +46,10 @@ import { acotada } from '../presupuesto';
 import { hoyMx, numero, mxn, usd, fechaMx, fechaHoraMx, inicioDiaMx } from '@/lib/formato';
 import { estadoLatidos, CRONS, type CronId, type SaludCron } from '@/lib/admin/salud';
 import { INTERRUPTORES } from '../interruptores';
+import { ESTADOS_PROSPECTO_PERSISTIDOS } from '../vendedores';
 import { encolarPieza } from './cola';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
+import { leerVentana } from './ventana';
 import { logger } from '@/lib/logger';
 import { tenantDemo } from '@/lib/auth/tenant-demo';
 import { desglosarPrecio } from '@/lib/saas/iva';
@@ -135,7 +137,7 @@ export async function encolarPiezaDireccion(
 /** Registra la corrida — `registrarCorrida` jamás lanza (contrato 0102).
  *  Tenant NULL: los tres barren la plataforma entera de una pasada. */
 export async function anotarCorrida(
-  agente: AgenteDireccionBandeja, inicio: Date, estado: 'ok' | 'fallo', disparo: DisparoCorrida,
+  agente: AgenteDireccionBandeja, inicio: Date, estado: 'ok' | 'parcial' | 'fallo', disparo: DisparoCorrida,
   resumen: Record<string, unknown>, extra?: { error?: string },
 ): Promise<void> {
   await registrarCorrida(null, agente, {
@@ -378,16 +380,14 @@ export function armarParteAutomejora(
 /** Las corridas de la ventana. LANZA ante error: un parte de salud sobre una
  *  tabla ciega afirmaría «no falló nada». */
 async function leerCorridas(desdeIso: string, hastaIso: string): Promise<{ filas: FilaCorrida[]; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas: crudas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('agente_corrida')
     .select('agente, estado, costo_usd, error', { count: 'exact' })
     .gte('inicio', desdeIso)
     .lt('inicio', hastaIso)
     .order('inicio', { ascending: false })
-    .limit(TOPE_CORRIDAS), 'direccion.automejora.corridas');
-  if (error) throw new Error(`leerCorridas: ${error.message}`);
-  const crudas = (data ?? []) as Array<Record<string, unknown>>;
-  const truncado = typeof count === 'number' ? count > crudas.length : crudas.length >= TOPE_CORRIDAS;
+    .order('id', { ascending: true })
+    .range(d, h), 'direccion.automejora.corridas'), TOPE_CORRIDAS, 'direccion.automejora.corridas');
   return {
     filas: crudas.map((f): FilaCorrida => ({
       agente: String(f.agente),
@@ -781,7 +781,7 @@ async function correrEspecialistasIncidente(disparo: DisparoCorrida, hoy: string
   try {
     const { incidente: inc, sinTurno } = await incidenteSinParte(venceEn);
     if (inc === null) {
-      await anotarCorrida(agente, inicio, 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_incidente' });
+      await anotarCorrida(agente, inicio, sinTurno ? 'parcial' : 'ok', disparo, { pieza: sinTurno ? 'sin_turno' : 'sin_incidente' });
       // AQUÍ LA DISTINCIÓN NO ES ACADÉMICA: «ningún incidente abierto» es una
       // frase que tranquiliza, y nadie debería leerla cuando lo que pasó es que
       // no dio tiempo de revisar los expedientes.
@@ -953,7 +953,7 @@ export function armarParteFundraising(c: CifrasFundraising, mrr: Mrr, mes: strin
 
   if (c.truncado) {
     l.push('');
-    l.push(`⚠️ ALGUNA LECTURA AGREGADA SE TRUNCÓ EN ${numero(TOPE_FILAS_AGREGADO)} FILAS: el cobrado histórico y/o el pipeline de arriba son un PISO, no el total. Se dice porque una cifra recortada sin avisar es peor que una cifra ausente — la primera se cita, la segunda se pregunta.`);
+    l.push(`⚠️ ALGUNA LECTURA AGREGADA SE TRUNCÓ: el cobrado histórico y/o las suscripciones de arriba son un PISO, no el total. Se dice porque una cifra recortada sin avisar es peor que una cifra ausente — la primera se cita, la segunda se pregunta.`);
   }
 
   l.push('');
@@ -1045,21 +1045,19 @@ async function leerSuscripciones(): Promise<{ suscripciones: Suscripciones; trun
   };
 }
 
-/** Filas que las dos lecturas agregadas del parte leen como máximo. Se comparan
+/** Filas de facturas que el parte lee como máximo. Se comparan
  *  contra el `count: 'exact'` de PostgREST y NO contra el largo del arreglo:
  *  PostgREST recorta a `max_rows` sin avisar, así que un arreglo más corto que
  *  el `.limit()` no prueba que se leyó todo (la lección ESC-8). */
 export const TOPE_FILAS_AGREGADO = 20_000;
 
 async function leerFacturas(): Promise<{ n: number; total: number; sinDesglose: { n: number; totalConIvaMxn: number }; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
+  const { filas, truncado } = await leerVentana((d, h) => acotada(supabaseAdmin()
     .from('factura_saas')
     .select('monto, subtotal', { count: 'exact' })
     .eq('estado', 'pagada')
     .order('id')
-    .limit(TOPE_FILAS_AGREGADO), 'direccion.fundraising.facturas');
-  if (error) throw new Error(`leerFacturas: ${error.message}`);
-  const filas = (data ?? []) as Array<{ monto: unknown; subtotal: unknown }>;
+    .range(d, h), 'direccion.fundraising.facturas'), TOPE_FILAS_AGREGADO, 'direccion.fundraising.facturas');
   // A39-S26-01: el ingreso es el SUBTOTAL (sin IVA). Una fila sin subtotal no se adivina: se separa y se declara.
   const conDesglose = filas.filter((f) => f.subtotal !== null && f.subtotal !== undefined);
   const sinDesglose = filas.filter((f) => f.subtotal === null || f.subtotal === undefined);
@@ -1067,25 +1065,25 @@ async function leerFacturas(): Promise<{ n: number; total: number; sinDesglose: 
     n: filas.length,
     total: Math.round(conDesglose.reduce((s, f) => s + Number(f.subtotal), 0) * 100) / 100,
     sinDesglose: { n: sinDesglose.length, totalConIvaMxn: Math.round(sinDesglose.reduce((s, f) => s + Number(f.monto ?? 0), 0) * 100) / 100 },
-    truncado: typeof count === 'number' ? count > filas.length : filas.length >= TOPE_FILAS_AGREGADO,
+    truncado,
   };
 }
 
+/** Conteos EXACTOS por etapa, hechos en la base: contar en memoria las filas que PostgREST entrega (1,000 de un censo de
+ *  decenas de miles) daba un pipeline que no era ni el total ni una muestra ordenada. */
 async function leerPipeline(): Promise<{ etapas: Array<{ etapa: string; n: number }>; truncado: boolean }> {
-  const { data, error, count } = await acotada(supabaseAdmin()
-    .from('prospecto')
-    .select('estado', { count: 'exact' })
-    .is('duplicado_de', null)
-    .limit(TOPE_FILAS_AGREGADO), 'direccion.fundraising.pipeline');
-  if (error) throw new Error(`leerPipeline: ${error.message}`);
-  const filas = (data ?? []) as Array<{ estado: string }>;
-  const m = new Map<string, number>();
-  for (const f of filas) m.set(f.estado, (m.get(f.estado) ?? 0) + 1);
-  return {
-    etapas: [...m.entries()].map(([etapa, n]) => ({ etapa, n }))
-      .sort((a, b) => b.n - a.n || a.etapa.localeCompare(b.etapa)),
-    truncado: typeof count === 'number' ? count > filas.length : filas.length >= TOPE_FILAS_AGREGADO,
+  const contarEtapa = async (etapa: string | null): Promise<number> => {
+    const q = supabaseAdmin().from('prospecto').select('id', { count: 'exact', head: true }).is('duplicado_de', null);
+    const { count, error } = await acotada(etapa === null ? q : q.eq('estado', etapa), 'direccion.fundraising.pipeline');
+    if (error) throw new Error(`leerPipeline: ${error.message}`);
+    if (typeof count !== 'number') throw new Error('leerPipeline: PostgREST no devolvió el conteo — no se afirma un 0 que nadie midió.');
+    return count;
   };
+  const [total, ...porEtapa] = await Promise.all([null, ...ESTADOS_PROSPECTO_PERSISTIDOS].map(contarEtapa));
+  const etapas = ESTADOS_PROSPECTO_PERSISTIDOS.map((etapa, i) => ({ etapa: String(etapa), n: porEtapa[i] })).filter((e) => e.n > 0);
+  const fuera = total - etapas.reduce((s, e) => s + e.n, 0);
+  if (fuera > 0) etapas.push({ etapa: 'otra etapa (fuera del catálogo)', n: fuera });
+  return { etapas: etapas.sort((a, b) => b.n - a.n || a.etapa.localeCompare(b.etapa)), truncado: false };
 }
 
 async function correrFundraising(disparo: DisparoCorrida, hoy: string): Promise<ResultadoDireccionBandeja> {

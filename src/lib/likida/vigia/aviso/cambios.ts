@@ -25,7 +25,7 @@
 import { createHash } from 'node:crypto';
 import { MAX_TEXTO_AL_CLIENTE } from '../enviar';
 import { acotada } from '../../presupuesto';
-import { IDS_POR_TANDA } from '../../pg';
+import { IDS_POR_TANDA, traerHastaTope } from '../../pg';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { componerAviso, type CambioAviso } from './compositor';
 import {
@@ -442,11 +442,15 @@ export function crearRepoCambios(): RepoCambios {
     },
 
     async avisosRecientes(tenantId, desdeIso, limite) {
-      const { data, error } = await acotada(supabaseAdmin().from('vigia_aviso')
-        .select(COLS_AVISO).eq('tenant_id', tenantId).gte('creado_en', desdeIso)
-        .order('creado_en', { ascending: false }).range(0, limite - 1), 'aviso.cambios.avisos_recientes');
-      exigir('avisos_recientes', error);
-      return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+      // Por páginas: PostgREST entrega a lo más 1,000 filas por respuesta, y un `range(0, 1999)` llegaba recortado sin avisar.
+      const filas = await traerHastaTope<Record<string, unknown>>(async (d, h) => {
+        const { data, error } = await acotada(supabaseAdmin().from('vigia_aviso')
+          .select(COLS_AVISO).eq('tenant_id', tenantId).gte('creado_en', desdeIso)
+          .order('creado_en', { ascending: false }).order('id').range(d, h), 'aviso.cambios.avisos_recientes');
+        exigir('avisos_recientes', error);
+        return { data: (data ?? []) as Record<string, unknown>[], error: null };
+      }, limite, 'aviso.cambios.avisos_recientes');
+      return filas.map((r) => ({
         id: String(r.id), filaId: String(r.fila_id), clienteId: str(r.cliente_id), version: Number(r.version),
         estado: String(r.estado) as EstadoAviso, canal: r.canal === 'cliente_1a1' ? 'cliente_1a1' : 'ejecutivo_copia',
         texto: String(r.texto ?? ''), huella: String(r.huella ?? ''),
@@ -476,12 +480,17 @@ export function crearRepoCambios(): RepoCambios {
     async cambiosDeFilas(tenantId, filaIds, desdeIso) {
       const out: CambioRegistro[] = [];
       for (let i = 0; i < filaIds.length; i += IDS_POR_TANDA) {
-        const { data, error } = await acotada(supabaseAdmin().from('programa_despacho_cambio')
-          .select('fila_id, campo, antes, despues, en').eq('tenant_id', tenantId)
-          .in('fila_id', filaIds.slice(i, i + IDS_POR_TANDA)).gte('en', desdeIso)
-          .order('en').range(0, TOPE_CAMBIOS_LEIDOS - 1), 'aviso.cambios.cambios');
-        exigir('cambios', error);
-        for (const r of (data ?? []) as Record<string, unknown>[]) {
+        // Del más nuevo al más viejo: si algo queda fuera del tope son los viejos. Los nuevos son los que sostienen la
+        // espera (`debounceMin`); sin ellos se reenviaba el aviso a medio cambio.
+        const filas = await traerHastaTope<Record<string, unknown>>(async (d, h) => {
+          const { data, error } = await acotada(supabaseAdmin().from('programa_despacho_cambio')
+            .select('fila_id, campo, antes, despues, en').eq('tenant_id', tenantId)
+            .in('fila_id', filaIds.slice(i, i + IDS_POR_TANDA)).gte('en', desdeIso)
+            .order('en', { ascending: false }).order('id', { ascending: false }).range(d, h), 'aviso.cambios.cambios');
+          exigir('cambios', error);
+          return { data: (data ?? []) as Record<string, unknown>[], error: null };
+        }, TOPE_CAMBIOS_LEIDOS, 'aviso.cambios.cambios');
+        for (const r of filas) {
           out.push({ filaId: String(r.fila_id), campo: String(r.campo), antes: str(r.antes), despues: str(r.despues), en: String(r.en) });
         }
       }

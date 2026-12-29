@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../presupuesto';
+import { hoyMx } from '@/lib/formato';
 import { traerTodo, traerPorIds, conteo } from '../pg';
 import { avisarCorridasPorFlota } from './notificaciones';
 import { registrarCorrida } from './corridas';
@@ -180,7 +181,9 @@ export async function colaCobranza(tenantId: string, ahora: Date = new Date()): 
     // Cinturón además del filtro de la consulta (BE-C1): si esta lectura
     // llega por otro camino, el viaje sin aviso NO entra a ninguna cubeta.
     if (!v.avisado_en) continue;
-    const dias = Math.floor((ahora.getTime() - Date.parse(`${v.fecha_inicio}T00:00:00Z`)) / 86_400_000);
+    // Día calendario de México contra día calendario: con el instante UTC, desde las 18:00 se contaba un día de más
+    // (el mensaje decía «hace 4 días» al tercero y el escalón salía una noche antes).
+    const dias = Math.floor((Date.parse(`${hoyMx(ahora)}T00:00:00Z`) - Date.parse(`${v.fecha_inicio}T00:00:00Z`)) / 86_400_000);
     const previos = contactosPorViaje.get(v.id as string) ?? [];
     const tier = tierPendiente(dias, config.tiers, previos, v.recordatorio_comprobacion_en !== null);
     if (tier === null) continue;
@@ -623,9 +626,11 @@ export async function ejecutarCobranzaGlobal(ahora: Date = new Date(), opts: { v
   // Lo que se anota en la bitácora de corridas (B3) — se escribe AL FINAL,
   // por la misma razón del comentario de arriba: la ventana de 90s es de los
   // envíos, no de las anotaciones.
-  const paraBitacora: Array<{ tenant: string; inicio: Date; fin: Date; contactados: number; fallos: number; error?: string }> = [];
+  const paraBitacora: Array<{ tenant: string; inicio: Date; fin: Date; contactados: number; fallos: number; omitido?: string; error?: string }> = [];
   for (const t of tenants) {
     if (Date.now() >= venceEn) {
+      // Las flotas sin turno también son trabajo pendiente: sin sumarlas, el cron latía 'ok'.
+      total.cortadosPorReloj += tenants.length - tenants.indexOf(t);
       logger.warn('cobranza.global_corte_por_reloj', { tenantsSinCorrer: tenants.length - tenants.indexOf(t) });
       break;
     }
@@ -650,11 +655,11 @@ export async function ejecutarCobranzaGlobal(ahora: Date = new Date(), opts: { v
         total.cortadosPorReloj += tenants.length - tenants.indexOf(t) - 1;
         logger.error('cobranza.global_corte_por_rechazo', { tenantsSinCorrer: tenants.length - tenants.indexOf(t) - 1 });
         corridas.set(t, null);
-        paraBitacora.push({ tenant: t, inicio: inicioFlota, fin: new Date(), contactados: r.contactados, fallos: r.fallos.length });
+        paraBitacora.push({ tenant: t, inicio: inicioFlota, fin: new Date(), contactados: r.contactados, fallos: r.fallos.length, omitido: r.omitido });
         break;
       }
       corridas.set(t, null);
-      paraBitacora.push({ tenant: t, inicio: inicioFlota, fin: new Date(), contactados: r.contactados, fallos: r.fallos.length });
+      paraBitacora.push({ tenant: t, inicio: inicioFlota, fin: new Date(), contactados: r.contactados, fallos: r.fallos.length, omitido: r.omitido });
     } catch (e) {
       total.fallos.push(`${t}: ${e instanceof Error ? e.message : 'corrida fallida'}`);
       corridas.set(t, e);
@@ -674,7 +679,7 @@ export async function ejecutarCobranzaGlobal(ahora: Date = new Date(), opts: { v
     disparo: 'cron',
     tareasHechas: b.contactados,
     tareasTotal: b.contactados + b.fallos,
-    resumen: { contactados: b.contactados, fallos: b.fallos },
+    resumen: { contactados: b.contactados, fallos: b.fallos, ...(b.omitido ? { omitido: b.omitido } : {}) },
     error: b.error,
   })));
   return total;

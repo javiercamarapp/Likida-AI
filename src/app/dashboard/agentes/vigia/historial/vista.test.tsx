@@ -35,6 +35,12 @@ describe('grupos e histórico del Vigía (pantalla)', () => {
     expect(html).not.toContain('name="archivo"');
   });
 
+  it('sin poder leer los clientes, los dos selectores lo dicen en vez de salir vacíos', () => {
+    const grupos = [{ id: 'g1', clienteId: 'c1', clienteNombre: 'Cliente A', nombre: 'Operación A', critico: false, importaciones: 0, mensajes: 0, ultimaImportacion: null }];
+    expect(pintar({ grupos, clientes: null }).match(/No se pudo leer la lista ahora mismo/g)).toHaveLength(2);
+    expect(pintar({ grupos })).not.toContain('No se pudo leer la lista ahora mismo');
+  });
+
   it('con un grupo: el formulario de subida pide archivo y los nombres del equipo; marcar crítico y borrar están a mano', () => {
     const html = pintar({ grupos: [{ id: 'g1', clienteId: 'c1', clienteNombre: 'Cliente A', nombre: 'Operación A', critico: false, importaciones: 0, mensajes: 0, ultimaImportacion: null }] });
     expect(html).toContain('name="archivo"');

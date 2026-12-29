@@ -149,9 +149,12 @@ El grafo es:
    `dmhhygwzgudwgcbixuwp`, separada de Production `gngoqsvrxdguxvsizpbw`.
 3. Preview prebuilt con metadata `releaseSha` → smoke de navegador protegido,
    sólo GET/HEAD sobre `/`, `/terminos` y `/privacidad`.
-4. Sólo con `promote=true` y `APPLY_MIGRATIONS_AND_PROMOTE`: consultar backups
-   SQL gestionados → exigir uno `COMPLETED` de las últimas 24 h → link Production
-   → preflight 0335 → dry-run → aplicar migraciones.
+4. Sólo con `promote=true` y `APPLY_MIGRATIONS_AND_PROMOTE`: el job de
+   migraciones **se detiene con error a propósito** antes de tocar la base
+   (C35). Este workflow no migra producción, así que hoy la promoción por aquí
+   termina en este paso y los puntos 5 a 7 no llegan a correr. Las migraciones
+   de producción se aplican a mano, una por una
+   (`supabase/APLICAR-EN-PRODUCCION.md`), y se publica con `[deploy]`.
 5. Capturar ID actual y destino Cron → `pull --environment=production` →
    validar URL/ref/roles Supabase de Production →
    `build --prod` → `deploy --prebuilt --prod --skip-domain`. Inspeccionar

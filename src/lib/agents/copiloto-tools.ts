@@ -86,6 +86,8 @@ registerTool('metrica_negocio', {
       costoIaUsd: Math.round(r.costoIaUsd * 100) / 100,
       tendenciaCosto7dPct: r.tendenciaCosto,
       facturasProcesadasTotal: r.facturasTotal,
+      porFlotaMostrando: Math.min(r.flotas.length, 20),
+      porFlotaTotal: r.flotas.length,
       porFlota: r.flotas.slice(0, 20).map((f) => ({
         nombre: f.nombre, plan: f.plan, viajes: f.viajes, costoIaUsd: Math.round(f.costoIaUsd * 100) / 100,
       })),
@@ -148,6 +150,7 @@ registerTool('guardia', {
       pantalla: PANTALLA_POR_TOOL.guardia.ruta,
       porSeveridad: c.porSeveridad,
       fuentesCiegas: c.fuentesCiegas,
+      itemsTotal: c.items.length,
       items: c.items.slice(0, 15),
       limites: c.limites,
     };
@@ -184,7 +187,7 @@ registerTool('estado_agentes', {
     type: 'function',
     function: {
       name: 'estado_agentes',
-      description: 'El estado de los agentes: los interruptores del kill switch (los 58 del catálogo, incluido el global) (quién está apagado, por qué y desde cuándo) y las corridas recientes cruzando todas las flotas.',
+      description: 'El estado de los agentes: los interruptores del kill switch (todos los del catálogo, incluido el global) (quién está apagado, por qué y desde cuándo) y las corridas recientes cruzando todas las flotas.',
       parameters: SIN_PARAMS,
     },
   },
@@ -279,6 +282,7 @@ registerTool('cobranza_saas', {
     return {
       pantalla: PANTALLA_POR_TOOL.cobranza_saas.ruta,
       facturasPorCobrar: porCobrar.length,
+      detalleMostrando: Math.min(porCobrar.length, 10),
       detalle: porCobrar.slice(0, 10),
       nota: porCobrar.length === 0 ? 'Cero facturas pendientes o fallidas. Esta lectura no mide cuántos clientes de pago hay: no lo infieras de este cero.' : undefined,
     };
@@ -294,11 +298,15 @@ registerTool('costo_por_fase_modelo', {
       parameters: SIN_PARAMS,
     },
   },
-  handler: async () => ({
-    pantalla: PANTALLA_POR_TOOL.costo_por_fase_modelo.ruta,
-    moneda: 'USD',
-    desglose: (await getCostoPorFaseModelo()).slice(0, 20),
-  }),
+  handler: async () => {
+    const desglose = await getCostoPorFaseModelo();
+    return {
+      pantalla: PANTALLA_POR_TOOL.costo_por_fase_modelo.ruta,
+      moneda: 'USD',
+      renglonesTotal: desglose.length,
+      desglose: desglose.slice(0, 20),
+    };
+  },
 });
 
 registerTool('bitacora', {
@@ -400,7 +408,7 @@ registerTool('estado_runner', {
       agentes,
       ultimasCorridasRedactor: corridas,
       piezasPendientesAprobacion: typeof count === 'number' ? count : null,
-      nota: 'El runner corre cada 4 horas (cron) y se puede adelantar con la accion correr_runner (confirmada). Todo lo fabricado espera aprobacion humana.',
+      nota: 'El runner corre cada 4 horas (cron) y se puede adelantar con la accion correr_runner (confirmada). Lo que fabrican los agentes espera aprobacion humana, con una excepcion: "enviador" SI manda correo a prospectos — lo que una persona aprobo y, solo si la auto-aprobacion esta encendida, tambien lo que nadie reviso al vencer su ventana.',
     };
   },
 });

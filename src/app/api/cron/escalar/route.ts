@@ -373,6 +373,10 @@ async function correr(req: Request, entrada: number) {
         } else {
           logger.info('cron.escalar.ok', { ...r });
           resultado.aceptacion = r;
+          // Había viajes por escalar y NINGUNO se pudo reclamar: la base rechazó todas las escrituras (un aviso que no se entrega sí
+          // cuenta como escalado). Salía 200 con latido `ok` y nadie recibió nada.
+          const sinReclamar = Number(r.fallos?.length ?? 0);
+          if (sinReclamar > 0 && Number(r.escalados ?? 0) === 0) await fallosEnBarrido('aceptacion', sinReclamar, 'cron.escalar');
         }
       } catch (e) {
         const error = e instanceof Error ? e.message : String(e);

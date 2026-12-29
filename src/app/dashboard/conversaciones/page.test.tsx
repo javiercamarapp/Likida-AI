@@ -111,3 +111,13 @@ it('un hilo con turnos declara la ventana rodante — no promete el historial co
   expect(html).toContain('VJ-1 se cerró ayer');
   expect(html).toContain('no el historial completo desde el primer día');
 });
+
+it('una búsqueda sobre la lista completa no dice «los 30 más recientes de 2» ni «todos tus hilos»', async () => {
+  dobles.getHilosDeFlota.mockResolvedValue([HILO, { ...HILO, telefono: '5219990000000', operadorNombre: 'Pedro', viajeFolio: 'VJ-2' }]);
+  dobles.contarHilosDeFlota.mockResolvedValue(2);
+  const html = await renderizar(Promise.resolve({ q: 'Pedro' }));
+  expect(html).toContain('Pedro');
+  expect(html).not.toContain('más recientes de');
+  expect(html).not.toContain('Todos tus hilos');
+  expect(await renderizar()).toContain('Todos tus hilos');
+});

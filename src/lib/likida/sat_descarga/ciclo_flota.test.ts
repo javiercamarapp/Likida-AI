@@ -309,6 +309,43 @@ describe('A39-S57-03 · un paquete que no cabe en dos pasadas TERMINA sin una te
   });
 });
 
+describe('una escritura del trámite que falla se DICE (el error viene por valor)', () => {
+  it('el SAT dio folio y no se pudo guardar: la corrida lo reporta con el folio, no sale limpia', async () => {
+    const db = base([]);
+    db.errores.set('sat_descarga_solicitud:update', { message: 'base caída' });
+    const { prov, llamadas } = proveedor([]);
+    const r = await correrFlota(CFG(), prov, '2026-08-27', AHORA);
+    expect(llamadas.solicitar).toBe(1);
+    expect(r.errores.join(' ')).toContain('req-1');
+  });
+
+  it('un tropiezo de la base al guardar el folio se reintenta y queda guardado', async () => {
+    const db = base([]);
+    const real = manejar;
+    let fallos = 1;
+    manejar = (op) => (op.verbo === 'update' && op.tabla === 'sat_descarga_solicitud' && fallos-- > 0
+      ? { data: null, error: { message: 'sin respuesta' } } : real(op));
+    const r = await correrFlota(CFG(), proveedor([]).prov, '2026-08-27', AHORA);
+    expect(db.solicitudes[0].request_id).toBe('req-1');
+    expect(r.errores).toEqual([]);
+  });
+
+  it('si el calendario no se pudo avanzar, la solicitud NO se cierra: cerrada, el mismo rango se volvería a pedir', async () => {
+    const db = base([solicitudViva({ desde: '2026-08-01', hasta: '2026-08-20' })]);
+    db.errores.set('sat_descarga_config:update', { message: 'base caída' });
+    const { prov, llamadas } = proveedor(['p1']);
+    const r = await correrFlota(CFG(), prov, '2026-08-27', AHORA);
+    expect(db.solicitudes[0].estado).toBe('lista');
+    expect(r.descargadas).toBe(0);
+    expect(r.errores.join(' ')).toContain('2026-08-20');
+
+    db.errores.clear();
+    await correrFlota(CFG(), prov, '2026-08-27', AHORA);
+    expect(db.solicitudes[0].estado).toBe('descargada');
+    expect(llamadas.descargar).toEqual(['p1']);   // no se gastó otra descarga del SAT
+  });
+});
+
 describe('c7-2 · una solicitud de más de 3 paquetes TERMINA, y no re-baja lo bajado', () => {
   it('reanuda por el pendiente y cierra en la corrida en que se acaban', async () => {
     const db = base([solicitudViva()]);

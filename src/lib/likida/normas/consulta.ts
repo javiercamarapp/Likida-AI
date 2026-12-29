@@ -138,6 +138,18 @@ export function exigibleVencida(exigibleHasta: string | null | undefined, dia: s
 }
 
 /**
+ * Hasta cuándo rige una ficha. `exigibleVencida` lee la fecha AUSENTE como «sigue vigente», que es cierto para una ley y
+ * falso para un instrumento ANUAL (RMF, RFA, LIF: el año va en el id). A esos, sin fecha declarada, se les pone el fin de su
+ * ejercicio: una ficha anual capturada sin caducidad deja de regir sola en vez de afirmarse para siempre.
+ */
+export function finDeVigencia(id: string): string | null {
+  const declarada = NORMAS[id]?.exigibleHasta;
+  if (declarada) return declarada;
+  const anual = /^(?:rmf|rfa|lif)-(\d{4})-/.exec(id);
+  return anual ? `${anual[1]}-12-31` : null;
+}
+
+/**
  * La cita de la RFA 2.9 **con la verdad de su vigencia**.
  *
  * A71-FIS-01: el motor imprimía «RFA 2026 regla 2.9» con el año CABLEADO en las
@@ -152,16 +164,22 @@ export function exigibleVencida(exigibleHasta: string | null | undefined, dia: s
  * razón, y marcarla de vencida ahí sería un falso aviso. Lo que no puede es
  * respaldar un ejercicio que arranca después de que la resolución dejó de regir.
  *
- * NO cambia la aritmética del 15%: el motor sigue midiendo igual. Lo que cambia
- * es que la nota deje de AFIRMAR como vigente un fundamento que el propio repo
- * tiene por muerto — fallar cerrado y decirlo.
+ * Esto es solo la CITA. Si la facilidad se puede aplicar o no lo decide `rfa29Rige` (A85-FIS-08).
  */
 export function citaRfa29(anioEjercicio: string | null | undefined): string {
   const CITA = 'RFA 2026 regla 2.9';
-  const hasta = NORMAS['rfa-2026-2.9']?.exigibleHasta ?? null;
-  if (!hasta || !anioEjercicio) return CITA;
-  if (!exigibleVencida(hasta, `${anioEjercicio}-01-01`)) return CITA;
+  const hasta = finDeVigencia('rfa-2026-2.9');
+  if (!anioEjercicio || rfa29Rige(anioEjercicio)) return CITA;
   return `${CITA} — VENCIDA el ${hasta}, ya no rige el ejercicio ${anioEjercicio}; confírmalo con tu contador contra la RFA vigente`;
+}
+
+/**
+ * ¿La facilidad del 15% (RFA 2026 regla 2.9) respalda este EJERCICIO? A85-FIS-08: la nota ya decía «VENCIDA» y el dinero
+ * seguía saliendo deducible. La RFA es anual y suele publicarse en febrero «para todo el ejercicio»: mientras no haya ficha
+ * de la nueva, un gasto de ese año no se afirma deducible NI no deducible. Sin año no hay de dónde declararla vencida.
+ */
+export function rfa29Rige(anioEjercicio: string | null | undefined): boolean {
+  return !anioEjercicio || !exigibleVencida(finDeVigencia('rfa-2026-2.9'), `${anioEjercicio}-01-01`);
 }
 
 /**
@@ -185,16 +203,21 @@ export function citaRfa29(anioEjercicio: string | null | undefined): string {
  * RMF 2026 con razón, y marcarla ahí sería un falso aviso.
  */
 export function avisoRmf918(anioEjercicio: number | string | null | undefined): string {
-  const hasta = NORMAS['rmf-2026-9.1.8']?.exigibleHasta ?? null;
-  if (!hasta || anioEjercicio === null || anioEjercicio === undefined) return '';
+  return avisoRmf('9.1.8', anioEjercicio);
+}
+
+/** El mismo aviso para cualquier regla de la RMF 2026 con ficha (la decisión de Carta Porte cita la 2.7.7). */
+export function avisoRmf(regla: '9.1.8' | '2.7.7', anioEjercicio: number | string | null | undefined): string {
+  const hasta = finDeVigencia(`rmf-2026-${regla}`);
+  if (anioEjercicio === null || anioEjercicio === undefined) return '';
   if (!exigibleVencida(hasta, `${anioEjercicio}-01-01`)) return '';
-  return ` ATENCIÓN: la RMF 2026 regla 9.1.8 está VENCIDA el ${hasta} y ya no rige el ejercicio ${anioEjercicio}; confírmalo con tu contador contra la RMF vigente.`;
+  return ` ATENCIÓN: la RMF 2026 regla ${regla} está VENCIDA el ${hasta} y ya no rige el ejercicio ${anioEjercicio}; confírmalo con tu contador contra la RMF vigente.`;
 }
 
 function aConsultada(n: Norma, hoy: Date): NormaConsultada {
   // A37-S50-04: `exigibleHasta` no lo leía nadie; desde 2027 el chat seguiría
   // afirmando facilidades de la RFA 2026 como vigentes. Vencida => no afirmable.
-  const hasta = n.exigibleHasta ?? null;
+  const hasta = finDeVigencia(n.id);
   const vencida = exigibleVencida(hasta, hoyMx(hoy));
   return {
     norma_id: n.id,

@@ -209,6 +209,13 @@ describe('el diario corto', () => {
     expect(texto).toContain('No pude leer nada del sistema hoy');
   });
 
+  it('con las suscripciones ilegibles el renglón de MRR lo dice, no afirma $0', () => {
+    const kpi = armarKpiDiario({ ...datosBase(), suscripcionesVivas: ciega('suscripciones'), ayerSalio: false,
+      bandeja: fuente({ fuentes: {}, cola: [], conteos: { ...CONTEOS_VACIOS, talachas: 2 } }) } as never);
+    expect(kpi).not.toContain('MRR $0');
+    expect(kpi).toContain('MRR: no se pudo leer');
+  });
+
   it('si ayer no salió el reporte, el de hoy lo dice — no vuelve como si nada', () => {
     const d = datosBase();
     d.ayerSalio = false;
@@ -229,6 +236,14 @@ describe('el diagnóstico del desempeño', () => {
     expect(texto).toContain('de prueba de Meta');
     expect(texto).toContain('Emisión fiscal apagada');
     expect(texto).toContain('Lo que no pude medir: nada');
+  });
+
+  it('si no se pudieron leer las suscripciones NO afirma «0 suscripciones» ni «MRR $0»', () => {
+    const texto = armarDiagnostico({
+      dia: '2026-08-24', suscripcionesVivas: ciega('suscripciones'), conteos: fuente({ liquidaciones: 0 }), revisar: fuente(0),
+    } as never);
+    expect(texto).not.toMatch(/0 suscripciones|MRR real es \$0|mes 0/);
+    expect(texto).toContain('Lo que no pude medir: suscripciones vivas');
   });
 
   it('con suscripciones vivas NO inventa un "vas X% abajo": absolutos y se declara la vara faltante', () => {

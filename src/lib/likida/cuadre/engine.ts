@@ -16,7 +16,7 @@ import { esRfcValido, rfcChecksumOk } from '../intake/cfdi';
 import { calcularCaducidad, type Plazo } from '../facturacion/caducidad';
 import { identificarComercio } from '../facturacion/identificar';
 import { NORMAS } from '../normas/indice';
-import { citaRfa29 } from '../normas/consulta';
+import { citaRfa29, rfa29Rige } from '../normas/consulta';
 import { citaLif } from '../normas/lif';
 import { evidenciaMonedero, notaTicketMonedero, type LineaEccRef } from '../intake/evidencia_monedero';
 import { litrosDistintos } from '../litros_declarados';
@@ -96,6 +96,9 @@ export interface CuadreInput {
    *  `false` = el perfil YA CONFIRMÓ que no califica: deja de acreditarse,
    *  no solo de avisarse. */
   elegiblePeaje?: boolean;
+  /** Solo para comprobantes de OTRO año que el del viaje (salió el 30-dic y pagó casetas el 2-ene): el veredicto de `elegiblePeaje`
+   *  con la LIF de ESE año. El tope de ingresos bajó de $300M a $250M en 2027, así que el del viaje no sirve para los dos. */
+  elegiblePeajePorAnio?: Record<string, boolean | undefined>;
   /** P0-6 (LIF 2026 art. 20-A fr. IV): las tarjetas y monederos con que se paga
    *  el combustible son de la EMPRESA. El estímulo de litros de diésel exige que
    *  el medio electrónico sea de la cuenta del contribuyente. `true` = declarado
@@ -820,7 +823,8 @@ function sinVeredicto(
 }
 
 export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'creadaEn'> {
-  const CITA_RFA29 = citaRfa29(input.anioEjercicio ?? input.hoy?.slice(0, 4));
+  const ANIO_RFA29 = input.anioEjercicio ?? input.hoy?.slice(0, 4);
+  const CITA_RFA29 = citaRfa29(ANIO_RFA29);
   const umbral = input.umbralConfianza ?? 0.85;
   const diferencias: Diferencia[] = [];
 
@@ -1001,8 +1005,13 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
         // que se sabe MENOS, recibía el veredicto más tajante.
         const mismoEjercicio = anioComprobante != null && anioComprobante === input.anioEjercicio;
         const total = input.totalCombustibleEjercicio ?? 0;
-        if (!mismoEjercicio || !(total > 0)) {
-          const motivo = !(total > 0)
+        // A85-FIS-08: sin una RFA que rija el ejercicio no hay 15% que aplicar. La LISR 27-III sola lo negaría, pero la
+        // resolución del año suele salir en febrero y cubrir el ejercicio entero: se queda por confirmar.
+        const facilidadRige = rfa29Rige(ANIO_RFA29);
+        if (!facilidadRige || !mismoEjercicio || !(total > 0)) {
+          const motivo = !facilidadRige && mismoEjercicio
+            ? `la facilidad del 15% (${CITA_RFA29}) no se evaluó`
+            : !(total > 0)
             ? `no se pudo calcular el total de combustible del ejercicio (el contador no respondió) — la facilidad del 15% (${CITA_RFA29}) no se evaluó`
             : anioComprobante == null
               // El rótulo tiene que ser verdad: sin año no se puede decir «es de».
@@ -1990,7 +1999,9 @@ export function cuadrarViaje(input: CuadreInput): Omit<Liquidacion, 'id' | 'crea
     //      antes no se leía en ninguna capa, así que una factura de casetas
     //      con descuento acreditaba sobre el SubTotal íntegro. Se acota a 0
     //      por si llega un CFDI mal formado: una base negativa no existe.
-    const elegiblePeaje = input.elegiblePeaje === true;
+    const anioCaseta = g.fecha?.slice(0, 4) ?? '';
+    const elegiblePeaje = (input.elegiblePeajePorAnio && anioCaseta in input.elegiblePeajePorAnio
+      ? input.elegiblePeajePorAnio[anioCaseta] : input.elegiblePeaje) === true;
     if (!sinEstimulo && g.concepto === 'caseta' && (g.subTotal ?? 0) > 0 && peajePagadoElectronicamente && elegiblePeaje) {
       const baseDelEstimulo = Math.max(0, (g.subTotal as number) - (g.descuento ?? 0));
       // A58-DAT-01 [CRÍTICO]: la base sale del OCR y NADA la cotejaba contra el

@@ -163,6 +163,19 @@ describe('acuses de entrega de WhatsApp', () => {
     expect(res.headers.get('retry-after')).toBe('30');
   });
 
+  it('el 503 por un error POR VALOR deja dicho por qué', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'db down', code: '57014' } } as never);
+    await pedir(conStatus('read'));
+    expect(logger.error).toHaveBeenCalledWith('wa.estado.persistencia_fallo', expect.objectContaining({ err: 'db down', codigo: '57014' }));
+  });
+
+  it.each([[undefined], ['   '], ['w'.repeat(501)]])('un acuse sin wamid utilizable no envenena el lote ni provoca la reentrega eterna: %o', async (id) => {
+    const res = await pedir(conStatuses([{ id, status: 'delivered' }, { id: 'wamid.BUENO', status: 'read' }]));
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('registrar_estados_wa_meta_lote', { p_estados: [expect.objectContaining({ wamid: 'wamid.BUENO' })] });
+    expect(logger.error).toHaveBeenCalledWith('wa.estado.sin_wamid', { descartados: 1 });
+  });
+
   it('si el RPC lanza responde 503 reintentable', async () => {
     rpc.mockRejectedValueOnce(new Error('timeout'));
     const res = await pedir(conStatus('delivered'));

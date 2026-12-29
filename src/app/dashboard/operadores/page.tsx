@@ -162,7 +162,15 @@ export default async function PaginaOperadores({
   ]);
   const nombreDePatio = new Map(patios.map((p) => [p.id, p.nombre] as const));
 
+  /** El patio de esta fila no se leyó, o su nombre no está en la lista: no es «sin patio» y no se ofrece cambiarlo (guardar lo borraría). */
+  const patioIlegible = (id: string): boolean => {
+    if (patioPorId === null) return true;
+    const patio = patioPorId.get(id) ?? null;
+    return patio !== null && !nombreDePatio.has(patio);
+  };
+
   const filas: FilaOperador[] = (registro?.filas ?? []).map((o) => ({
+    patioIlegible: patioIlegible(o.operadorId),
     terminalId: patioPorId?.get(o.operadorId) ?? null,
     terminalNombre: nombreDePatio.get(patioPorId?.get(o.operadorId) ?? '') ?? null,
     invitacion: invitacionPorId?.get(o.operadorId) ?? null,

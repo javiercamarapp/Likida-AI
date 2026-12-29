@@ -52,7 +52,8 @@ export function VistaHistorialVigia({ pestanas, sufijo, grupos, clientes, report
   sufijo: string;
   /** `null` = la base aún no tiene la 0484: se dice, no se enseña «no hay grupos». */
   grupos: GrupoVigia[] | null;
-  clientes: Array<{ id: string; nombre: string }>;
+  /** `null` = no se pudieron leer: el selector lo dice en vez de salir vacío. */
+  clientes: Array<{ id: string; nombre: string }> | null;
   /** `null` = no hay nada importado todavía (o no se pudo leer). */
   reporte: ReporteHistorial | null;
   /** Mensajes del cliente sin respuesta en la exportación (foto de ese momento); omitido o `null` = no se calculó. */

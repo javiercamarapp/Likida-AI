@@ -11,7 +11,7 @@ const d = vi.hoisted(() => ({
   llamadas: [] as Array<{ tabla: string; ops: Array<[string, ...unknown[]]> }>,
   solicitud: null as Record<string, unknown> | null,
   operador: null as Record<string, unknown> | null,
-  falla: false, fallaNombre: false,
+  falla: false, fallaNombre: false, fallaCola: false,
 }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({
   rpc: d.rpc,
@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({
       return { data: tabla === 'operador' ? d.operador : d.solicitud, error: null };
     };
     b.then = (res: (v: unknown) => unknown) => {
+      if (d.fallaCola && tabla === 'wa_outbox') return res({ data: null, error: { message: 'cola caída' } });
       if (d.falla && tabla === 'regla_disparo') return res({ data: null, error: { message: 'caído' } });
       return res({ data: [], error: null });
     };
@@ -43,6 +44,7 @@ beforeEach(() => {
   d.llamadas.length = 0;
   d.falla = false;
   d.fallaNombre = false;
+  d.fallaCola = false;
   d.solicitud = { titular_ref: '5299', tipo: 'cancelacion', titular_user_id: null, operador_id: 'op-1' };
   d.operador = { nombre: 'Operador Sintetico' };
   d.rpc.mockResolvedValue({ data: { ok: true }, error: null });
@@ -106,5 +108,44 @@ describe('ejecutarCancelacionArco — evidencia de reglas (A37-S56-06)', () => {
     const r = await ejecutarCancelacionArco('t-1', 's-1');
     expect(r.ok).toBe(true);
     expect(r.errorEvidencia).toMatch(/caído/);
+  });
+});
+
+// `wa_outbox` guarda 90 días el número y el texto de cada mensaje y la RPC no la toca: al titular se le decía «se eliminaron tus
+// conversaciones» con sus mensajes todavía en la cola, y lo pendiente le seguía llegando.
+describe('ejecutarCancelacionArco — cola de salida de WhatsApp', () => {
+  const cola = () => d.llamadas.filter((l) => l.tabla === 'wa_outbox');
+
+  it('vacía el número y el texto de lo enviado y detiene lo pendiente, por el teléfono del operador, ANTES de avisarle', async () => {
+    d.operador = { nombre: 'Operador Sintetico', telefono: '+52 999 000 0001' };
+    d.enviar.mockImplementation(async () => { expect(cola()).toHaveLength(2); return { ok: true }; });
+    const r = await ejecutarCancelacionArco('t-1', 's-1');
+    expect(r).toMatchObject({ ok: true, avisada: true });
+    expect(r.errorMensajes).toBeUndefined();
+    const [vivas, enviadas] = cola().map((l) => l.ops);
+    expect(vivas[0]).toEqual(['update', { estado: 'dead', payload: { cancelacion_arco: true }, ultimo_error: 'cancelacion_arco' }]);
+    expect(vivas).toContainEqual(['neq', 'estado', 'sent']);
+    expect(enviadas[0]).toEqual(['update', { payload: { cancelacion_arco: true }, ultimo_error: 'cancelacion_arco' }]);
+    expect(enviadas).toContainEqual(['eq', 'estado', 'sent']);
+    for (const ops of [vivas, enviadas]) {
+      const filtro = ops.find((o) => o[0] === 'in')!;
+      expect(filtro[1]).toBe('payload->>to');
+      expect(filtro[2]).toEqual(expect.arrayContaining(['529990000001', '5219990000001']));
+    }
+  });
+
+  it('sin un número utilizable no toca la cola (jamás un UPDATE sin destinatario)', async () => {
+    d.solicitud = { ...d.solicitud, titular_ref: null };
+    d.operador = { nombre: 'Operador Sintetico', telefono: 'sin-tel:abcdefghijklmnopqrst' };
+    await ejecutarCancelacionArco('t-1', 's-1');
+    expect(cola()).toHaveLength(0);
+  });
+
+  it('si la cola no se pudo vaciar, la cancelación lo DICE (errorMensajes)', async () => {
+    d.fallaCola = true;
+    d.operador = { nombre: 'Operador Sintetico', telefono: '529990000001' };
+    const r = await ejecutarCancelacionArco('t-1', 's-1');
+    expect(r).toMatchObject({ ok: true, errorMensajes: 'cola caída' });
+    expect(String(d.enviar.mock.calls.at(-1)?.[1])).toMatch(/todavía no se pudieron borrar de la cola/);
   });
 });

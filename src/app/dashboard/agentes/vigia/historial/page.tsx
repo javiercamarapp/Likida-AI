@@ -57,7 +57,7 @@ export default async function PaginaHistorialVigia({ searchParams }: { searchPar
 
   const [grupos, clientes, config, rapidas] = await Promise.all([
     leerGrupos(tenantId).catch((e) => { logger.warn('vigia.grupos_no_leidos', { err: e instanceof Error ? e.message : String(e) }); return null; }),
-    leerClientesParaGrupo(tenantId).catch(() => []),
+    leerONull('dashboard.vigia_historial.sin_clientes', () => leerClientesParaGrupo(tenantId)),
     leerONull('dashboard.vigia_historial.sin_config', () => crearRepoVigia().config(tenantId)),
     standby ? Promise.resolve(null) : leerRespuestasRapidas(tenantId).catch((e) => { logger.warn('vigia.respuestas_rapidas_no_leidas', { err: e instanceof Error ? e.message : String(e) }); return null; }),
   ]);

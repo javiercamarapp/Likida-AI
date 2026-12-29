@@ -76,6 +76,7 @@ async function perfilBestEffort(tenantId: string): Promise<unknown> {
 // el veredicto duro el mismo día.
 import { NORMAS } from './normas/indice';
 import { citaLif } from './normas/lif';
+import { rfa29Rige } from './normas/consulta';
 
 // ── La fila de `gasto` leída con ojos de contador ──────────────────────────
 
@@ -500,6 +501,8 @@ export async function combustibleEjercicioDe(
 ): Promise<{ efectivo: number; totalCombustible: number } | undefined> {
   const anio = periodo.desde?.slice(0, 4);
   if (!anio || anio !== periodo.hasta?.slice(0, 4)) return undefined;
+  // A85-FIS-08: mismo criterio que el motor — sin una RFA que rija ese ejercicio no hay 15% que sostenga IVA.
+  if (!rfa29Rige(anio)) return undefined;
   try {
     return await getAcumuladoCombustible(tenantId, Number(anio), clavesCombustible);
   } catch (e) {
@@ -706,7 +709,7 @@ export const TITULOS: Record<CausaPerdida, Omit<Causa, 'causa'>> = {
     gravedad: 'en_riesgo',
     titulo: 'Combustible pagado en efectivo',
     norma: 'RFA 2026 regla 2.9',
-    detalle: 'Cuenta contra el 15% del combustible del ejercicio. Dentro del 15% sigue siendo deducible; el excedente no. No acredita IEPS en ningún caso.',
+    detalle: 'En el ejercicio 2026 cuenta contra el 15% del combustible: dentro del 15% sigue siendo deducible; el excedente no. En un ejercicio posterior esa resolución ya no rige y la deducción queda por confirmar. No acredita IEPS en ningún caso.',
   },
   efectivo_no_elegible: {
     gravedad: 'perdida',

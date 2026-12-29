@@ -37,15 +37,15 @@ export function FormaAltaCliente({ accion }: { accion: AccionGrupos }) {
   );
 }
 
-export function FormaAltaGrupo({ accion, clientes }: { accion: AccionGrupos; clientes: Array<{ id: string; nombre: string }> }) {
+export function FormaAltaGrupo({ accion, clientes }: { accion: AccionGrupos; clientes: Array<{ id: string; nombre: string }> | null }) {
   const { t: tx } = useT('agentes', agentesEs);
   const [estado, despachar] = useActionState(accion, null);
   return (
     <form action={despachar} className="ag-pila">
       <div className="ag-cuad">
         <CampoSelect etiqueta={tx('vigia.vista.cliente')} name="clienteId" required defaultValue="">
-          <option value="" disabled>{tx('rest.elige_un_cliente_2')}</option>
-          {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          <option value="" disabled>{clientes === null ? tx('rest.no_se_pudo_leer_la_lista_2') : tx('rest.elige_un_cliente_2')}</option>
+          {(clientes ?? []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
         </CampoSelect>
         <CampoTexto etiqueta={tx('rest.nombre_del_grupo_como_se_ve')} name="nombre" required maxLength={120} />
       </div>
@@ -89,7 +89,7 @@ const rotuloEstado = (tx: TAgentes = TR_ES.t) => ({ importado: tx('rest.importad
 export function FormaImportar({ accion, grupos, clientes, sufijo }: {
   accion: AccionLote;
   grupos: Array<{ id: string; nombre: string; cliente: string | null }>;
-  clientes: Array<{ id: string; nombre: string }>;
+  clientes: Array<{ id: string; nombre: string }> | null;
   sufijo: string;
 }) {
   const { t: tx } = useT('agentes', agentesEs);
@@ -114,9 +114,9 @@ export function FormaImportar({ accion, grupos, clientes, sufijo }: {
           <datalist id="grupos-existentes">{grupos.map((g) => <option key={g.id} value={g.nombre} />)}</datalist>
         </Fieldset>
       )}
-      <CampoSelect etiqueta={tx('rest.si_un_grupo_todavia_no_existe')} name="clienteId" defaultValue="">
+      <CampoSelect etiqueta={tx('rest.si_un_grupo_todavia_no_existe')} name="clienteId" defaultValue="" ayuda={clientes === null ? tx('rest.no_se_pudo_leer_la_lista_2') : undefined}>
         <option value="">{tx('rest.no_crear_grupos_solo_usar_los')}</option>
-        {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+        {(clientes ?? []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
       </CampoSelect>
       <CampoTexto etiqueta={tx('rest.nombres_de_tu_equipo_en_esos')} name="equipo" required placeholder={tx('rest.ana_servicio_luis_trafico')}
         ayuda={tx('rest.tal_como_salen_en_el_chat')} />

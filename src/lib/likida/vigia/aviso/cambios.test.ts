@@ -684,6 +684,16 @@ describe('crearRepoCambios · acceso a datos', () => {
     }
   });
 
+  it('con más de 1,000 avisos recientes sigue pidiendo páginas (PostgREST recorta a 1,000 sin avisar)', async () => {
+    let pagina = 0;
+    respuesta = () => {
+      pagina += 1;
+      const n = pagina === 1 ? 1000 : 200;
+      return { data: Array.from({ length: n }, (_, i) => ({ id: `${pagina}-${i}`, fila_id: FILA, version: 1, estado: 'enviado' })), error: null };
+    };
+    expect(await crearRepoCambios().avisosRecientes(T1, '2026-10-01T00:00:00Z', 2000)).toHaveLength(1200);
+  });
+
   it('cerrar un aviso es condicional al estado leído (no pisa lo que cambió) y solo hacia reemplazado/descartado', async () => {
     respuesta = () => ({ data: [{ id: 'a-1' }], error: null });
     expect(await crearRepoCambios().cambiarEstado(T1, 'a-1', 'pendiente_confirmacion', 'descartado', 'm')).toBe(true);

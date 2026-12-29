@@ -87,6 +87,14 @@ describe('la unidad elegida', () => {
   });
 });
 
+it('la última posición del GPS se fecha en hora de México: 02:00 UTC del 27 es la noche del 26', () => {
+  const nocturna = { ...completa, gpsVistoEn: '2026-12-27T02:00:00Z' };
+  const html = pintar([nocturna], { pag: { filas: [nocturna], pagina: 1, paginas: 1, total: 1, filtrados: 1, q: '', editando: 'u1' } });
+  expect(html).toContain('última posición 26 dic 2026');
+  expect(html).toContain('la última posición de esta unidad llegó el 26 dic 2026');
+  expect(html).not.toContain('2026-12-27');
+});
+
 it('sin unidades no hay escenario: se invita a darlas de alta', () => {
   const html = pintar([], { conteos: { activas: 0, vencidos: 0, porVencer: 0, vigentes: 0, sinDato: 0 } });
   expect(escenario(html)).toBe('');

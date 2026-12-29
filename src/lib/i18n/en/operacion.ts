@@ -180,6 +180,7 @@ export const operacion: Record<keyof typeof operacionEs, string> = {
   'hf.a.elige': 'Choose the trip it belongs to.',
   'hf.a.yano': 'That receipt is no longer pending: someone else resolved it. Reload the page.',
   'hf.a.sinmonto': 'That receipt has no readable amount; ask the driver to resend the photo; attaching it would add $0.00 to the settlement.',
+  'hf.a.nolei': 'That receipt could not be read right now; try again.',
   'hf.a.nocomprobo': 'The destination trip could not be checked right now; try again.',
   'hf.a.cerrado': 'That trip is no longer open. Reload the page.',
   'hf.a.yaviaje': 'That receipt already lives in a trip; if it is redundant here, discard it.',

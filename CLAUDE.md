@@ -7,11 +7,14 @@ entrega la liquidación en PDF.
 ## Los dos paneles
 
 - `/admin` — la consola interna de Likida (superadmin). Costo de IA, flotas, agentes.
-  Cruza TODOS los tenants a propósito (`lib/admin/negocio.ts` es la única
-  función con ese permiso).
-- `/dashboard` — el panel del CLIENTE (flota_admin, contador, encargado),
-  todo filtrado al tenant. La librería de UI viva es `src/app/ui-proto`; `src/app/ui-v2`
-  se está drenando (quedan pocos importadores): lo nuevo va en `ui-proto`.
+  Cruza TODOS los tenants a propósito. Quién más puede leer sin filtrar la flota
+  (crons, guardias, `lib/admin/*`) está en una lista cerrada, con su razón, en
+  `supabase/pruebas-aislamiento/consultas_admin_filtran_tenant.test.ts`: una
+  consulta nueva sin `tenant_id` la pone en rojo.
+- `/dashboard` — el panel del CLIENTE (flota_admin, contador, encargado y los
+  seis roles por agente, que solo ven el suyo), todo filtrado al tenant. La
+  librería de UI viva es `src/app/ui-proto`; `src/app/ui-v2` se está drenando:
+  lo nuevo va en `ui-proto`.
 
 ## Reglas que NO se rompen
 
@@ -25,14 +28,15 @@ Una estimación se puede mostrar, pero declarada y con su supuesto a la vista
 **Un rótulo tiene que ser verdad.** Si dice "del periodo", la consulta filtra
 por fecha. Si un filtro está en pantalla, mueve TODO lo que hay debajo.
 
-**El formato de cifras vive solo en `lib/formato.ts`.** Hay una prueba que
-falla si aparece `toLocaleString('es-MX')` en cualquier otro archivo. Una cifra
+**El formato de cifras vive solo en `lib/formato.ts`.** `formato_suelto.test.ts`
+falla si aparece `toLocale*String` o `Intl.NumberFormat` en otro archivo; las
+excepciones están ahí, cada una con su razón. Una cifra
 fiscal que se lee distinto en dos pantallas se lee como dos cálculos.
 
 **Fallar cerrado y decirlo.** supabase-js reporta errores POR VALOR: sin
 comprobar `error` explícitamente, una base caída se lee como "no hay nada", y
 el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
-`traerTodo()` en `analytics.ts` (PostgREST recorta a 1,000 filas en silencio).
+`traerTodo()` en `lib/likida/pg.ts` (PostgREST recorta a 1,000 filas en silencio).
 
 ## Trampas ya pisadas (no volver a caer)
 
@@ -48,13 +52,11 @@ el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
   servicio_cliente, monitoreo, comprobantes (`operador` se retiró en la 0086).
 - `cliente`, `unidad`, `tarifa`, `factura_emitida`, `pago_recibido`, `posicion` y
   `geocerca` SÍ EXISTEN (migs. 0047-0050), y `viaje` tiene `km_recorridos` e
-  `ingreso_flete`. **Están vacías, pero YA NO por falta de escritor** — la
-  distinción cambió el 14-ago-2026 y hay que leerla con cuidado:
+  `ingreso_flete`. **Ya tienen escritor**: si vas a construir uno, búscalo antes.
   - `cliente`, `unidad`, `tarifa`, **`factura_emitida` y `pago_recibido` ya
     tienen quien las escriba** (el panel, `POST /v1/{viajes,unidades}` y
-    `facturacion_escritura.ts` — verificado 16-ago con el insert en :279/:406
-    llamado desde `/dashboard/facturacion`). Si vas a "construir el escritor",
-    ya existe. **Y desde el 29-ago-2026 también** `posicion` (dos escritores:
+    `facturacion_escritura.ts` desde `/dashboard/facturacion`; el pago entra por
+    la RPC `registrar_pago_tx`). **Y desde el 29-ago-2026 también** `posicion` (dos escritores:
     el pin del chofer por WhatsApp en `processor.ts` y el poller del conector
     GPS en `conectores/sincronizar_gps.ts` vía `/api/cron/gps`), `cotizacion`
     (el cotizador de la 0225, `cotizador/lector.ts`), `mantenimiento` (el
@@ -84,17 +86,16 @@ el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
   NO `puedeAdministrar` (dinero y configuración, solo dueño). El alcance de un
   jefe con patio lo decide la BASE por id y tenant (`terminalDeRegistro`/
   `terminalDeJornada`), nunca el formulario, y falla cerrado si no se pudo leer.
-- **Un solo sistema de avisos/diálogos** (`admin/ui/{aviso-resultado,
-  notificaciones,confirmar}.tsx`, ver DESIGN.md §3): no se escribe un `Aviso`
-  local ni un `confirm()` nuevo.
+- **Un solo sistema de avisos/diálogos** (`ui-proto/{resultado,notificaciones,
+  capas}.tsx`; los de `admin/ui/` son reenvíos. Ver DESIGN.md §3): no se escribe
+  un `Aviso` local ni un `confirm()` nuevo.
 - `requireSessionTenant(destino, sp?, querystring?)` (21-oct-2026) recibe un
   tercer argumento OPCIONAL: el querystring real de la página
   (`querystringCompleto(sp)` en `dashboard/sufijo.ts`), que cuelga del
   `next=` del redirect a /login — antes SIEMPRE se perdía porque el redirect
   solo usaba el `destino` literal hardcodeado por cada caller.
-  `resolverTenantEfectivo` lo reenvía igual. Solo lo pasan hoy
-  `/dashboard/viajes`, `/dashboard/despacho`, `/dashboard/agentes/peajes` y
-  `/dashboard/combustible-casetas` — el resto de los ~44 callers sigue sin
+  `resolverTenantEfectivo` lo reenvía igual. Lo pasan las páginas con filtros o
+  paginación (búscalas con `grep querystringCompleto`); el resto sigue sin
   pasarlo (comportamiento idéntico a antes, el argumento es opcional) hasta
   que alguien lo adopte. `dashboard/sufijo.ts` (`sufijoTenant`) sigue
   resolviendo la OTRA mitad: `?tenant=`/`?vista=`/`?rol=` entre links
@@ -102,8 +103,9 @@ el panel afirma "aún no hay liquidaciones" estando ciego. Ver `exigir()` y
 
 ## Cómo se verifica
 
-1. `npx tsc --noEmit -p .` y `npx eslint src/` — limpios.
+1. `npm run typecheck` y `npm run lint:ratchet` (lo que exige el CI) — limpios.
 2. `npx vitest run` — más de 37,000 pruebas (la cifra crece; no la cites de memoria).
+   El CI la corre con cobertura y falla bajo los umbrales de `vitest.config.ts`.
 3. **Mirar el render.** Medir no sustituye a mirar. Las páginas están detrás de
    sesión, así que para verlas: `npm run build` compila todas, y para un
    screenshot se levanta un preview temporal bajo `src/app/zzz-preview-*` que

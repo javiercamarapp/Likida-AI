@@ -23,9 +23,10 @@ cab, no training, no hardware.
 ## Product principles
 
 1. **The photo is not the source of truth; the CFDI is.** The data model
-   keeps `comprobante_recibido` (the photo — operational control, timestamp,
-   odometer) strictly separate from `cfdi_validado` (the XML verified
-   against the tax authority). No money decision is ever made on a photo
+   keeps what was read from the photo (operational control, timestamp,
+   odometer) separate from the fiscal evidence: whether the XML was parsed
+   (`xml_verificado`) and what the tax authority answered (`estado_sat`).
+   No money decision is ever made on a photo
    alone.
 2. **A receipt doesn't get one verdict — it gets several.** The same ticket
    can be deductible for one tax and not another. The engine emits separate
@@ -56,8 +57,9 @@ WhatsApp Cloud API → webhook → intake (vision OCR + CFDI validation) → rec
 | **Observability** | `src/lib/observability` | Redacted logging, Sentry, fail-loud startup config checks |
 
 Dashboards: **`/dashboard`** (the fleet), **`/admin`** (Likida's internal
-console — cross-tenant, superadmin only), **`/chofer`** (the driver's portal)
-and **`/demo`** (a live conversation simulator).
+console — cross-tenant, superadmin only), **`/vendedor`** (Likida's sales reps)
+and **`/demo`** (a live conversation simulator). Drivers have no panel: WhatsApp
+is their only interface.
 
 > Likida doesn't replace the fleet's ERP — it feeds it.
 
@@ -101,8 +103,8 @@ npm run dev
 Quality gates, in order:
 
 ```bash
-npx tsc --noEmit -p .   # 0 errors
-npx eslint src/         # 0 errors
+npm run typecheck       # 0 errors
+npm run lint:ratchet    # no new lint debt
 npx vitest run          # everything green
 npm run build           # clean build
 ```

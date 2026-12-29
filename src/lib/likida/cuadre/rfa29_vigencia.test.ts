@@ -14,9 +14,8 @@
 // del ejercicio 2027 juzgado con la facilidad de una resolución que dejó de
 // regir el 31-dic-2026.
 //
-// Lo que NO cambia: la aritmética del 15%. El motor sigue midiendo igual; lo
-// que se corrige es que la nota deje de AFIRMAR como vigente un fundamento
-// vencido. Es la regla de la casa: fallar cerrado y decirlo.
+// A85-FIS-08: además de decirlo, el motor deja de APLICAR el 15% en un ejercicio
+// que ninguna RFA verificada rige: el gasto queda por confirmar.
 // ═══════════════════════════════════════════════════════════════════════════
 import { describe, expect, it } from 'vitest';
 import { cuadrarViaje, type PoliticaGasto } from './engine';
@@ -71,11 +70,32 @@ describe('la cita de la RFA 2.9 dice la verdad sobre su vigencia (A71-FIS-01)', 
     expect(nota).toMatch(/VENCIDA el 2026-12-31/);
   });
 
-  it('el ejercicio 2027 sigue midiendo el 15% igual (el arreglo no cambia la aritmética)', () => {
-    const r2026 = cuadrar('2026', '2026-12-20', '2027-01-08');
-    const r2027 = cuadrar('2027', '2027-01-05', '2027-01-08');
-    const tipo = (r: ReturnType<typeof cuadrar>) => r.diferencias.map((d) => d.tipo).sort();
-    expect(tipo(r2027)).toEqual(tipo(r2026));
-    expect(r2027.totalDeducible).toBe(r2026.totalDeducible);
+  // A85-FIS-08: hasta la auditoría 85 esta prueba certificaba lo contrario («sigue midiendo el 15% igual»): la nota decía
+  // VENCIDA y el dinero salía deducible.
+  const conCupo = (anioEjercicio: string, fecha: string) => cuadrarViaje({
+    viajeId: 'v1', anticipo: 30_000, politica, estimulos: EST, hoy: '2027-01-08',
+    facilidad15: true, anioEjercicio, totalCombustibleEjercicio: 1_000_000, efectivoPrevEjercicio: 0, gastos: [diesel(fecha)],
+  });
+
+  it('ejercicio 2027 dentro del 15%: no se afirma deducible ni no deducible', () => {
+    const r = conCupo('2027', '2027-01-05');
+    const tipos = r.diferencias.map((d) => d.tipo);
+    expect(tipos).toContain('combustible_efectivo');
+    expect(tipos).not.toContain('combustible_efectivo_dentro15');
+    expect(r.totalDeducible).toBe(0);
+    expect(r.totalNoDeducible).toBe(0);
+    expect(r.totalPorConfirmar).toBe(30_000);
+  });
+
+  it('ejercicio 2027 pasado del 15%: tampoco se afirma perdido con un tope que ya no rige', () => {
+    const r = cuadrar('2027', '2027-01-05', '2027-01-08');
+    expect(r.diferencias.map((d) => d.tipo)).not.toContain('efectivo_sobre_15');
+    expect(r.totalPorConfirmar).toBe(30_000);
+  });
+
+  it('un gasto de 2026 procesado en enero de 2027 sigue deduciendo su 15%', () => {
+    const r = conCupo('2026', '2026-12-20');
+    expect(r.diferencias.map((d) => d.tipo)).toContain('combustible_efectivo_dentro15');
+    expect(r.totalDeducible).toBe(30_000);
   });
 });

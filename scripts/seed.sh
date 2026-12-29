@@ -170,9 +170,9 @@ fi
 # AUDITORÍA 13, ALTO (operabilidad): correr TODAS las migraciones contra una
 # base ya migrada reventaba (objetos que ya existen). Si la base ya tiene el
 # esquema (migración 0001 aplicada), solo se siembran los DATOS; el esquema se
-# aplica con el camino documentado (Supabase MCP / `supabase db push`).
+# aplica con el camino documentado (supabase/APLICAR-EN-PRODUCCION.md; nunca `db push`).
 if psql "$DB" -q -tAc "select 1 from information_schema.tables where table_schema='public' and table_name='viaje'" | grep -q 1; then
-  echo "▸ Esquema ya aplicado — solo se siembran los DATOS (para el esquema usa el MCP o 'supabase db push')."
+  echo "▸ Esquema ya aplicado — solo se siembran los DATOS (para el esquema sigue supabase/APLICAR-EN-PRODUCCION.md; nunca 'db push')."
 else
   echo "▸ Aplicando migraciones…"
   for f in supabase/migrations/*.sql; do

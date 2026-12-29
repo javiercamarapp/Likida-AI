@@ -86,7 +86,7 @@ function UltimoAcceso({ p, t }: { p: PersonaEquipo; t: T }) {
   return <>{p.acceso.ultimo ?? t('cta.eq.nunca')}</>;
 }
 
-export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, roles, rolesInvitar, flotas, flotaElegida, filtros, abrir }: {
+export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, roles, rolesInvitar, flotas, avisoFlotas, flotaElegida, filtros, abrir }: {
   titulo: string;
   sub: string;
   /** `null` = lectura caída (no es un equipo vacío). */
@@ -100,6 +100,8 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
   rolesInvitar: ReadonlyArray<OpcionRol>;
   /** Solo en la consola: a qué flota entra la persona invitada. */
   flotas?: ReadonlyArray<{ id: string; nombre: string }>;
+  /** Las flotas no se pudieron leer: el selector lo dice en vez de ofrecer una lista vacía. */
+  avisoFlotas?: string;
   flotaElegida?: string;
   filtros?: ReactNode;
   /** `?abrir=<id>`: la ficha que se abre al llegar. */
@@ -169,7 +171,7 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
 
       {puedeAdministrar && personas !== null ? (
         <Invitar abierto={invitando} alCerrar={() => setInvitando(false)} accion={acciones.invitar} roles={rolesInvitar} t={t}
-          flotas={conFlota ? flotas : undefined} flotaElegida={flotaElegida} />
+          flotas={conFlota ? flotas : undefined} avisoFlotas={avisoFlotas} flotaElegida={flotaElegida} />
       ) : null}
       {persona && persona.estado === 'pendiente' ? (
         <FichaInvitacion key={persona.id} p={persona} t={t} alCerrar={() => setFicha(null)} acciones={acciones} administra={puedeAdministrar} />
@@ -183,9 +185,9 @@ export function Equipo({ titulo, sub, personas, acciones, puedeAdministrar, role
 
 const SIN_CAPTURA = { email: '', nombre: '', telefono: '' };
 
-function Invitar({ abierto, alCerrar, accion, roles, flotas, flotaElegida, t }: {
+function Invitar({ abierto, alCerrar, accion, roles, flotas, avisoFlotas, flotaElegida, t }: {
   abierto: boolean; alCerrar: () => void; accion: AccionEquipo; roles: ReadonlyArray<OpcionRol>;
-  flotas?: ReadonlyArray<{ id: string; nombre: string }>; flotaElegida?: string; t: T;
+  flotas?: ReadonlyArray<{ id: string; nombre: string }>; avisoFlotas?: string; flotaElegida?: string; t: T;
 }) {
   const id = useId();
   const [estado, enviar, pendiente] = useAccion(accion);
@@ -208,7 +210,7 @@ function Invitar({ abierto, alCerrar, accion, roles, flotas, flotaElegida, t }: 
           <div className="fld">
             <label htmlFor={`${id}-t`}>{t('cta.eq.flota')}</label>
             <select className="sel" id={`${id}-t`} name="tenantId" required value={flota} onChange={(e) => setFlota(e.target.value)}>
-              <option value="" disabled>{t('cta.eq.elige_flota')}</option>
+              <option value="" disabled>{avisoFlotas ?? t('cta.eq.elige_flota')}</option>
               {flotas.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
             </select>
           </div>

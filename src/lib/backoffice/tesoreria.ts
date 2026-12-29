@@ -149,14 +149,18 @@ export async function leerMovimiento(id: string): Promise<Lectura<MovTesoreria |
   }
 }
 
-/** Ids de movimientos que ya respaldan un gasto o un pago (para no ofrecerlos dos veces). Si la columna aún no existe, es el conjunto vacío. */
+/** Ids de movimientos que ya respaldan un gasto o un pago (para no ofrecerlos dos veces). Si la tabla o la columna aún no existe, no hay
+ *  ninguno; con cualquier otro fallo lanza: una lista incompleta ofrecería un movimiento que ya respalda otro pago. */
 export async function movimientosUsados(): Promise<ReadonlySet<string>> {
   const admin = supabaseAdmin();
   const usados = new Set<string>();
   for (const tabla of ['bo_gasto', 'bo_pago_vendedor']) {
-    const r = await admin.from(tabla).select('tesoreria_mov_id').not('tesoreria_mov_id', 'is', null).order('id').limit(5000);
-    if (r.error) continue;
-    for (const f of (r.data ?? []) as Array<{ tesoreria_mov_id: string }>) usados.add(String(f.tesoreria_mov_id));
+    const l = await leerSeguro(() => traerTodo<{ tesoreria_mov_id: string }>(
+      (d, h) => admin.from(tabla).select('tesoreria_mov_id', conteo(d)).not('tesoreria_mov_id', 'is', null).order('id').range(d, h),
+      `bo.tesoreria.usados.${tabla}`,
+    ));
+    if (l.estado === 'error') throw new Error(`movimientosUsados.${tabla}: ${l.mensaje}`);
+    if (l.estado === 'ok') for (const f of l.dato) usados.add(String(f.tesoreria_mov_id));
   }
   return usados;
 }

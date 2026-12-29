@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { clasificarTitulo } from './disparadores';
+import { avisosDeCaducidad } from './caducidad';
 import { evaluarDia, type RespuestaHttp } from './dof';
 import { aFormatoSidof, diasEntre, diaDeSemana, hoyMx, sumarDias } from './fechas';
 import { TOPE_PENDIENTES, TOPE_VISTOS, type Aviso, type EstadoVigilancia } from './estado';
@@ -271,6 +272,14 @@ export async function ejecutarVigilancia(entrada: Entrada): Promise<Resultado> {
       }
     }
     if (todas) estado.ultimoTrimestral = claveTrimestre;
+  }
+
+  // ── 4. MENSUAL: las fichas propias que vencen (A85-FIS-07) ───────────
+  // No usa la red, así que corre aunque la fuente esté caída. Se repite cada mes hasta que se capture la ficha nueva.
+  if (previo.ultimaCaducidad !== hoy.slice(0, 7)) {
+    const porVencer = avisosDeCaducidad(hoy);
+    nuevos.push(...porVencer);
+    if (porVencer.length > 0) estado.ultimaCaducidad = hoy.slice(0, 7);
   }
 
   // ── Cierre: pendientes acotados y fallos seguidos ────────────────────

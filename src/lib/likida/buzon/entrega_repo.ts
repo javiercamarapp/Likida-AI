@@ -350,9 +350,11 @@ export async function marcarRetrasos(ahora: Date, plazoMs: number, limite = 50):
   }
   let n = 0;
   for (const f of (data ?? []) as Array<{ id: string; tenant_id: string }>) {
-    const { data: ya } = await acotada(supabaseAdmin().from('buzon_entrega_evento').select('id')
+    const { data: ya, error: errYa } = await acotada(supabaseAdmin().from('buzon_entrega_evento').select('id')
       // orden-no-importa: solo se pregunta si existe algún evento de retraso: cualquiera sirve
       .eq('tenant_id', f.tenant_id).eq('entrega_id', f.id).eq('evento', 'retraso').limit(1), 'buzon_entrega.retraso_previo');
+    // Sin poder mirar no se anota: la siguiente corrida lo intenta otra vez, y así no se repite el evento.
+    if (errYa) { logger.warn('buzon_entrega.retraso_previo_ilegible', { tenantId: f.tenant_id, id: f.id, err: errYa.message }); continue; }
     if ((ya ?? []).length > 0) continue;
     await anotarEvento(f.tenant_id, f.id, 'retraso', 'Resend aún no confirma la entrega');
     n++;

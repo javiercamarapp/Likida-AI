@@ -153,7 +153,7 @@ registerTool('motor_fiscal', {
     return {
       periodo: periodo.etiqueta, moneda: 'MXN',
       montoPerdido: r.montoPerdido, montoEnRiesgo: r.montoEnRiesgo, montoRecuperable: r.montoRecuperable,
-      porCausa: r.porCausa.slice(0, 6),
+      porCausa: r.porCausa.slice(0, 6), causasTotal: r.porCausa.length,
     };
   },
 });
@@ -205,13 +205,13 @@ registerTool('serie_gasto', {
     type: 'function',
     function: {
       name: 'serie_gasto',
-      description: 'Serie de gasto por categoría (diésel, casetas, viáticos...) en la ventana pedida, en MXN — para tendencias y comparaciones de gasto.',
+      description: 'Serie de gasto por categoría (diésel, casetas, viáticos...) en la ventana pedida, en MXN — para tendencias y comparaciones de gasto. `series` trae SOLO las 3 categorías con más gasto: no las sumes como total. El gasto total de cada periodo es `totalPorPeriodo`.',
       parameters: PARAM_MODO,
     },
   },
   handler: async (args, ctx) => {
     const s = exigirModo((await getGastoPorSemanaSeries(ctx.tenantId, hoyIso()))[modoDe(args)], 'serie_gasto', modoDe(args));
-    return { modo: modoDe(args), moneda: 'MXN', categorias: s.categorias, series: s.series };
+    return { modo: modoDe(args), moneda: 'MXN', categorias: s.categorias, series: s.series, totalPorPeriodo: s.totalPorCorte ?? null };
   },
 });
 

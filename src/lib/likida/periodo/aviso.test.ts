@@ -48,4 +48,13 @@ describe('avisoTope15', () => {
       expect(avisoTope15(r, 2026, elegible)).not.toMatch(/VENCIDA/);
     }
   });
+
+  it('A85-FIS-08: en 2027 no promete margen ni excedente con una regla vencida', () => {
+    for (const r of [ev(3_000, 100_000), ev(13_000, 100_000), ev(40_000, 100_000)]) {
+      const a = avisoTope15(r, 2027, true)!;
+      expect(a).toMatch(/por confirmar/);
+      expect(a).not.toMatch(/te quedan|te pasaste|\$/);
+    }
+    expect(avisoTope15(ev(0, 100_000), 2027, true)).toBeNull();
+  });
 });

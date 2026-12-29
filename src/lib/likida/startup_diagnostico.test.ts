@@ -289,6 +289,19 @@ describe('los triggers de "nada entra ni se reescribe tras liquidar" (0036/0037)
     expect(mensajes).toContain('0043');
   });
 
+  it('ningún diagnóstico manda a correr `db push`: en producción repetiría cientos de migraciones', async () => {
+    // Todo falta a la vez: RPC del catálogo, garantías y columnas. Cada mensaje remite al procedimiento de una por una.
+    rpc.mockResolvedValue({ data: ['trg_gasto_no_tras_liquidar'], error: null });
+    from.mockReturnValue(tabla({ error: { code: '42703', message: 'column does not exist' } }));
+    await verificarMigracionesCriticas();
+    const mensajes = error.mock.calls.map((c) => (c[1] as { msg?: string }).msg ?? '');
+    expect(mensajes.length).toBeGreaterThan(5);
+    for (const m of mensajes) {
+      expect(m).not.toMatch(/Corre `?supabase db push/);
+      expect(m).toContain('supabase/APLICAR-EN-PRODUCCION.md');
+    }
+  });
+
   it('con los dos triggers puestos no inventa un faltante', async () => {
     rpc.mockResolvedValue({ data: [], error: null });
     await verificarMigracionesCriticas();

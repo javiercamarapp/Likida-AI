@@ -341,7 +341,7 @@ export interface LatidoRunner {
 
 /**
  * El latido de una vuelta, ya decidido. `'parcial'` si el reloj cortó (como
- * antes) O si la contrapresión de la bandeja frenó a al menos un agente. El
+ * antes), si la contrapresión de la bandeja frenó a al menos un agente o si una lectura fallida lo dejó sin correr. El
  * detalle expone el motivo de la contrapresión y la lista de saltados con su
  * causa. Pura: la ruta solo la llama y escribe lo que devuelve.
  */
@@ -356,6 +356,8 @@ export function evaluarLatidoRunner(
   const frenados = saltados.filter((s) => s.causa === 'contrapresion_bandeja');
   const cortoElReloj = r.saltadosPorReloj.length > 0 || r.cortadaPorRelojDuro === true;
   const hayContrapresion = frenados.length > 0;
+  // Un agente que no corrió porque la base no contestó no deja corrida propia: si el latido dice 'ok', nadie se entera.
+  const ciegos = saltados.filter((s) => s.causa === 'lectura_fallida');
   const detalle: Record<string, unknown> = {
     agentes: r.agentes.length,
     despachados,
@@ -374,8 +376,10 @@ export function evaluarLatidoRunner(
     // `motivo` al primer nivel: es la llave que `motivoDeSalto` (salud.ts) ya
     // sabe leer para pintar el «por qué» en /admin/crons.
     detalle.motivo = `contrapresión de la bandeja: ${frenados.length} de ${r.agentes.length} agentes no corrieron — ${frenados[0].motivo}`;
+  } else if (ciegos.length > 0) {
+    detalle.motivo = `lectura fallida: ${ciegos.length} de ${r.agentes.length} agentes no corrieron — ${ciegos[0].motivo}`;
   }
-  return { estado: cortoElReloj || hayContrapresion ? 'parcial' : 'ok', detalle };
+  return { estado: cortoElReloj || hayContrapresion || ciegos.length > 0 ? 'parcial' : 'ok', detalle };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

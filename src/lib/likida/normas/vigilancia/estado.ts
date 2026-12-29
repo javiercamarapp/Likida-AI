@@ -10,7 +10,7 @@ export const TOPE_VISTOS = 200;
 export const TOPE_PENDIENTES = 50;
 
 export interface Aviso {
-  tipo: 'dof' | 'sat' | 'ley';
+  tipo: 'dof' | 'sat' | 'ley' | 'caducidad';
   /** Una línea ya redactada, lista para el correo. */
   linea: string;
   /** Solo `dof`: el codNota, para el dedup. */
@@ -29,6 +29,8 @@ export interface EstadoVigilancia {
   ultimoSemanal: string | null;
   /** `AAAA-M` del último trimestre revisado (p. ej. `2026-10`). */
   ultimoTrimestral: string | null;
+  /** `AAAA-MM` del último mes en que se avisó de fichas propias por vencer o vencidas. */
+  ultimaCaducidad: string | null;
   /** Un día hábil sin notas que lleva varias corridas igual: ver `ejecutar.ts`. */
   retenido: { dia: string; intentos: number } | null;
   /** Días que se dieron por «sin edición» tras confirmarlo `diarios` varias corridas seguidas. */
@@ -37,7 +39,7 @@ export interface EstadoVigilancia {
 }
 
 export const estadoVacio = (): EstadoVigilancia => ({
-  ultimoDiaBarrido: null, vistos: [], pendientes: [], sat: {}, leyes: {}, ultimoSemanal: null, ultimoTrimestral: null,
+  ultimoDiaBarrido: null, vistos: [], pendientes: [], sat: {}, leyes: {}, ultimoSemanal: null, ultimoTrimestral: null, ultimaCaducidad: null,
   retenido: null, diasSinEdicion: [], fallosSeguidos: 0,
 });
 
@@ -50,7 +52,7 @@ export function leerEstado(detalle: unknown): EstadoVigilancia {
   if (!crudo) return base;
   const vistos = Array.isArray(crudo.vistos) ? crudo.vistos.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)) : [];
   const pendientes = Array.isArray(crudo.pendientes)
-    ? crudo.pendientes.filter((p): p is Aviso => esObjeto(p) && typeof p.linea === 'string' && (p.tipo === 'dof' || p.tipo === 'sat' || p.tipo === 'ley'))
+    ? crudo.pendientes.filter((p): p is Aviso => esObjeto(p) && typeof p.linea === 'string' && (p.tipo === 'dof' || p.tipo === 'sat' || p.tipo === 'ley' || p.tipo === 'caducidad'))
     : [];
   const sat: EstadoVigilancia['sat'] = {};
   if (esObjeto(crudo.sat)) {
@@ -69,6 +71,7 @@ export function leerEstado(detalle: unknown): EstadoVigilancia {
     sat, leyes,
     ultimoSemanal: esIso(crudo.ultimoSemanal) ? crudo.ultimoSemanal : null,
     ultimoTrimestral: cadenaONulo(crudo.ultimoTrimestral),
+    ultimaCaducidad: cadenaONulo(crudo.ultimaCaducidad),
     retenido,
     diasSinEdicion: Array.isArray(crudo.diasSinEdicion) ? crudo.diasSinEdicion.filter(esIso).slice(-10) : [],
     fallosSeguidos: typeof crudo.fallosSeguidos === 'number' && crudo.fallosSeguidos >= 0 ? Math.floor(crudo.fallosSeguidos) : 0,

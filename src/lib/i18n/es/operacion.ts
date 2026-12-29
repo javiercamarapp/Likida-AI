@@ -180,6 +180,7 @@ export const operacion = {
   'hf.a.elige': 'Elige el viaje al que va.',
   'hf.a.yano': 'Ese comprobante ya no está pendiente: alguien más lo resolvió. Recarga la página.',
   'hf.a.sinmonto': 'Ese comprobante no trae monto legible; pídele al chofer que reenvíe la foto; adjuntarlo metería $0.00 a la liquidación.',
+  'hf.a.nolei': 'No se pudo leer ese comprobante ahora mismo; inténtalo de nuevo.',
   'hf.a.nocomprobo': 'No se pudo comprobar el viaje destino ahora mismo; inténtalo de nuevo.',
   'hf.a.cerrado': 'Ese viaje ya no está abierto. Recarga la página.',
   'hf.a.yaviaje': 'Ese comprobante ya vive en un viaje; si aquí sobra, descártalo.',

@@ -209,6 +209,17 @@ describe('el resultado se RECORTA antes de llegar al modelo', () => {
     expect(r.porCausa).toHaveLength(6);
   });
 
+  it('motor_fiscal dice cuántas causas hay en total, no solo las 6 que manda', async () => {
+    expect((await correr('motor_fiscal')).result).toMatchObject({ causasTotal: 12 });
+  });
+
+  it('serie_gasto manda el total de TODAS las categorías aparte de las series del top 3', async () => {
+    const { getGastoPorSemanaSeries } = await import('@/lib/likida/analytics');
+    const bloque = { categorias: ['S1'], series: [{ nombre: 'Diésel', valores: [100, 200, 300] }], totalPorCorte: [500, 600, 700] };
+    vi.mocked(getGastoPorSemanaSeries).mockResolvedValueOnce({ semanal: bloque, mensual: bloque, historico: bloque } as never);
+    expect((await correr('serie_gasto', { modo: 'semanal' })).result).toMatchObject({ totalPorPeriodo: [500, 600, 700] });
+  });
+
   it('serie_liquidado corta la serie en 60 puntos', async () => {
     const r = (await correr('serie_liquidado')).result as { puntos: unknown[] };
     expect(r.puntos).toHaveLength(60);

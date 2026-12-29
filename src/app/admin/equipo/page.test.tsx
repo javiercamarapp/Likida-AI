@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const d = vi.hoisted(() => ({ sup: vi.fn(), personas: vi.fn(), acceso: vi.fn() }));
+const d = vi.hoisted(() => ({ sup: vi.fn(), personas: vi.fn(), acceso: vi.fn(), negocio: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), usePathname: () => '/admin/equipo', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/auth/guard', () => ({ requireSuperadmin: d.sup }));
 vi.mock('@/lib/admin/personas', async (i) => ({ ...(await i<typeof import('@/lib/admin/personas')>()), getPersonas: d.personas }));
-vi.mock('@/lib/admin/negocio', () => ({ getResumenNegocio: async () => ({ flotas: [{ id: 't-1', nombre: 'Flota X' }] }) }));
+vi.mock('@/lib/admin/negocio', () => ({ getResumenNegocio: d.negocio }));
 vi.mock('@/lib/perfil/acceso_equipo', () => ({ leerAccesoEquipo: d.acceso }));
 vi.mock('../usuarios/nuevo/acciones', () => ({ accionNuevoAcceso: vi.fn() }));
 vi.mock('../usuarios/acciones', () => ({
@@ -27,6 +27,15 @@ beforeEach(() => {
   d.sup.mockResolvedValue({ userId: 'yo', rol: 'superadmin', tenantId: null });
   d.personas.mockResolvedValue({ personas: [], accesoLegible: true });
   d.acceso.mockResolvedValue(new Map());
+  d.negocio.mockResolvedValue({ flotas: [{ id: 't-1', nombre: 'Flota X' }] });
+});
+
+it('si no se pudo leer la lista de flotas, el alta lo dice en vez de ofrecer una lista vacía', async () => {
+  type Props = { flotas: unknown[]; avisoFlotas?: string };
+  const props = async () => (await PaginaEquipo({ searchParams: Promise.resolve({}) }) as { props: Props }).props;
+  expect((await props()).avisoFlotas).toBeUndefined();
+  d.negocio.mockRejectedValue(new Error('caída'));
+  expect(await props()).toMatchObject({ flotas: [], avisoFlotas: 'No se pudo leer la lista de flotas.' });
 });
 
 it('lee a todas las personas y no se queda con el rótulo falso de "audit log no se registra hoy"', async () => {

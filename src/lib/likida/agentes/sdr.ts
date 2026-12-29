@@ -17,7 +17,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { acotada } from '../presupuesto';
-import { datoInvalido } from '../errores';
+import { datoInvalido, DatoInvalido } from '../errores';
 import { estaApagado } from '../interruptores';
 import { generateResponse } from '@/lib/llm/openrouter';
 import { encolarPieza, verificarFormatoCampana } from './cola';
@@ -63,6 +63,13 @@ class SeguimientoFallido extends Error {
   constructor(public causa: unknown, public costoUsd: number, public noMedido: boolean) {
     super(causa instanceof Error ? causa.message : String(causa));
   }
+}
+
+/** ¿El candidato se saltó porque algo FALLÓ (modelo, base), y no por una regla del negocio (ya tiene pieza, formato)? */
+const CLAVES_DE_LECTURA_FALLIDA = new Set<string>(['redactor.no_se_pudo_verificar_la', 'sdr.no_se_pudo_verificar_los']);
+function esFalloTecnico(e: unknown): boolean {
+  const causa = e instanceof SeguimientoFallido ? e.causa : e;
+  return !(causa instanceof DatoInvalido) || (causa.clave !== undefined && CLAVES_DE_LECTURA_FALLIDA.has(causa.clave));
 }
 
 interface CandidatoSdr {
@@ -296,6 +303,8 @@ export async function correrSdr(
   // incierta la corrida entera; sumarle un número con `+=` la convertiría en
   // cero, que es justo el bug que dejaba 28 de 28 corridas con costo NULL sin
   // que el runner se enterara de que había gasto real sin medir.
+  let fallidos = 0;
+  let ultimoFallo = '';
   let piezas = 0, saltados = 0, costoUsd: number | null = 0, sinTurno = busquedaCortada ? Math.max(1, candidatos.length) : 0;
   for (let i = 0; i < candidatos.length; i++) {
     // ── EL RELOJ, ADENTRO DEL MOTOR (auditoría ciclo 7, c7-1) ───────────────
@@ -328,14 +337,21 @@ export async function correrSdr(
         if (e.noMedido) costoUsd = null;
         else if (costoUsd !== null) costoUsd = costoUsd + e.costoUsd;
       }
+      if (esFalloTecnico(e)) {
+        fallidos += 1;
+        ultimoFallo = e instanceof Error ? e.message : String(e);
+      }
       logger.info('sdr.saltado', { prospecto: c.id, motivo: e instanceof Error ? e.message.slice(0, 160) : String(e) });
     }
   }
   await registrarCorrida(null, 'sdr', {
-    inicio, fin: new Date(), estado: 'ok', disparo,
+    // Con el modelo o la base caídos la corrida NO fue 'ok' aunque no lanzara. 'parcial' y no 'fallo': tres
+    // fallos seguidos pausan al agente, y aquí el siguiente candidato sí puede salir.
+    inicio, fin: new Date(), estado: fallidos > 0 || sinTurno > 0 ? 'parcial' : 'ok', disparo,
     tareasHechas: piezas, tareasTotal: candidatos.length,
-    resumen: { candidatos: candidatos.length, piezas, saltados, sinTurno },
+    resumen: { candidatos: candidatos.length, piezas, saltados, sinTurno, ...(fallidos > 0 ? { fallidos } : {}) },
     costoUsd,
+    ...(fallidos > 0 ? { error: `${fallidos} de ${candidatos.length} seguimientos fallaron: ${ultimoFallo}`.slice(0, 500) } : {}),
   });
   return { candidatos: candidatos.length, piezas, saltados, costoUsd, sinTurno };
 }
