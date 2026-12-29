@@ -974,7 +974,9 @@ export async function traerHuerfanoPendiente(tenantId: string, id: string): Prom
     .eq('tenant_id', tenantId).eq('id', id)
     .is('resuelto_en', null)
     .maybeSingle(), 'traerHuerfanoPendiente');
-  if (error || !data) return null;
+  // `null` es «ya no está pendiente»: una lectura caída no puede decir eso.
+  if (error) throw new Error(`traerHuerfanoPendiente: ${error.message}`);
+  if (!data) return null;
   return {
     id: data.id as string,
     gasto: data.gasto as Gasto,
@@ -1342,6 +1344,12 @@ export const CIERRE_CONTEO_CAMBIO = 'CU003';
 /** La cantidad sigue igual, pero cambió algún insumo económico/fiscal. */
 export const CIERRE_SNAPSHOT_CAMBIO = 'CU006';
 
+/**
+ * La base recalculó los totales con los mismos insumos y NO le dan lo que mandó el motor (o el sello no es de su versión). A diferencia
+ * de CU003/CU006, volver a fotografiar da lo mismo: el viaje no se puede cerrar hasta corregir el código, y hay que mirarlo ya.
+ */
+export const CIERRE_TOTALES_NO_CUADRAN = 'CU007';
+
 export interface SnapshotInsumosCierre {
   version: 2;
   hash: string;
@@ -1513,6 +1521,9 @@ export async function saveLiquidacion(
     // único caso en el que reintentar es lo correcto.
     const e = new Error(`saveLiquidacion: ${error.message}`) as Error & { code?: string };
     e.code = (error as { code?: string }).code;
+    if (e.code === CIERRE_TOTALES_NO_CUADRAN) {
+      logger.error('cierre.totales_no_cuadran_con_la_base', { tenantId, viajeId: liq.viajeId, codigo: e.code, err: error.message });
+    }
     throw e;
   }
   return data as string;
@@ -2150,7 +2161,7 @@ export async function ejecutarOposicionArco(
 
 export async function ejecutarCancelacionArco(
   tenantId: string, solicitudId: string,
-): Promise<{ ok: boolean; motivo?: string; avisada: boolean; errorAviso?: string; errorAuth?: string; errorEntregas?: string; errorEvidencia?: string; errorAvatar?: string }> {
+): Promise<{ ok: boolean; motivo?: string; avisada: boolean; errorAviso?: string; errorAuth?: string; errorEntregas?: string; errorEvidencia?: string; errorAvatar?: string; errorMensajes?: string }> {
   const { data: sol, error: errLee } = await acotada(supabaseAdmin()
     .from('solicitud_arco').select('titular_ref, tipo, titular_user_id, operador_id').eq('id', solicitudId).eq('tenant_id', tenantId).maybeSingle(),
     'ejecutarCancelacionArco.leer');
@@ -2163,6 +2174,7 @@ export async function ejecutarCancelacionArco(
   // A37-S56-06: el nombre HAY que leerlo antes de la RPC (que lo seudonimiza)
   // para poder encontrar en `regla_disparo.evidencia` el texto que lo cita.
   let nombreOperador: string | null = null;
+  let telefonoOperador: string | null = null;
   // A84-BAK-01: `acotada` reporta su tope POR VALOR (`{data:null, error:{…}}`),
   // así que descartar `error` convertía una lectura caída en «no tiene nombre»,
   // y la pasada por nombre se saltaba en silencio. Se guarda el fallo para
@@ -2171,11 +2183,13 @@ export async function ejecutarCancelacionArco(
   if (operadorId) {
     try {
       const { data: op, error: eNombre } = await acotada(supabaseAdmin()
-        .from('operador').select('nombre').eq('id', operadorId).eq('tenant_id', tenantId).maybeSingle(),
+        .from('operador').select('nombre, telefono').eq('id', operadorId).eq('tenant_id', tenantId).maybeSingle(),
         'ejecutarCancelacionArco.nombre');
       if (eNombre) errorNombre = eNombre.message;
       const n = ((op as { nombre?: unknown } | null)?.nombre);
       nombreOperador = typeof n === 'string' && n.trim().length >= 3 ? n.trim() : null;
+      const t = ((op as { telefono?: unknown } | null)?.telefono);
+      telefonoOperador = typeof t === 'string' ? t : null;
     } catch (e) {
       errorNombre = e instanceof Error ? e.message : String(e);
     }
@@ -2242,7 +2256,14 @@ export async function ejecutarCancelacionArco(
     }
     if (errorAvatar) logger.error('arco.avatar_no_borrado', { tenant: tenantId, usuario: titularUserId, err: errorAvatar });
   }
+  // La cola de salida de WhatsApp conserva el número y el texto de sus mensajes, y la RPC no la toca. Va ANTES del aviso, que dice
+  // «se eliminaron tus conversaciones»; si falla, se DICE en `errorMensajes`.
+  const { vaciarSalidasDeTelefonos } = await import('./wa_outbox');
+  const errorMensajes = await vaciarSalidasDeTelefonos([telefono, telefonoOperador]);
+  if (errorMensajes) logger.error('arco.mensajes_no_vaciados', { tenant: tenantId, err: errorMensajes });
+  const mensajesPendientes = errorMensajes ? ' Los mensajes que te mandamos por WhatsApp todavía no se pudieron borrar de la cola de salida: queda pendiente.' : '';
   const conEntregas = {
+    ...(errorMensajes ? { errorMensajes } : {}),
     ...(errorEntregas ? { errorEntregas } : {}),
     ...(errorEvidencia ? { errorEvidencia } : {}),
     ...(errorAvatar ? { errorAvatar } : {}),
@@ -2285,7 +2306,9 @@ export async function ejecutarCancelacionArco(
     if (titularUserId) {
       const aviso = await enviarRespuestaArco(
         telefono,
-        'Se sustituyeron tu nombre y tu correo de cuenta, se quitó tu teléfono y tu foto, se dio de baja tu acceso y se eliminaron tus conversaciones de WhatsApp, del analista y del copiloto. Se conservan la bitácora de auditoría (el registro de quién hizo qué en la plataforma) y la documentación fiscal de la flota (CFF art. 30).',
+        // A85-LEG-02: declara lo mismo que la `resolucion` que guarda la base (1035), incluidos los correos congelados como firma; y si el
+        // archivo de la foto no se pudo borrar, no afirma que se quitó.
+        `Se sustituyeron tu nombre y tu correo de cuenta, se quitó tu teléfono${errorAvatar ? '' : ' y tu foto'}, se dio de baja tu acceso y se eliminaron tus conversaciones de WhatsApp, del analista y del copiloto.${errorAvatar ? ' El archivo de tu foto de perfil todavía no se pudo borrar: queda pendiente.' : ''}${mensajesPendientes} ${REGISTRO_TECNICO_WHATSAPP} Se conservan la bitácora de auditoría (el registro de quién hizo qué en la plataforma), la documentación fiscal de la flota (CFF art. 30) y el correo con el que firmaste o revisaste asientos de jornada y liquidaciones, como prueba de quién los firmó.`,
         { razonSocial },
       );
       return aviso.ok
@@ -2304,7 +2327,7 @@ export async function ejecutarCancelacionArco(
     // no sobrevive a la anonimización del operador.
     const aviso = await enviarRespuestaArco(
       telefono,
-      'Se sustituyeron tu nombre y tu teléfono en el registro operativo, se eliminaron tus conversaciones y el contacto de emergencia registrado sobre tu persona. Se conservan: tu identificador de operador, el correo de tu cuenta, la referencia del titular en la solicitud, la documentación fiscal, y los eventos de cámara, telemetría (se borran solos a los 180 días, o 365 si fueron graves) y jornada laboral ligados a tu persona. La flota debe revisar esos datos y los pasos pendientes con su responsable de privacidad.',
+      `Se sustituyeron tu nombre y tu teléfono en el registro operativo, se eliminaron tus conversaciones y el contacto de emergencia registrado sobre tu persona.${mensajesPendientes} ${REGISTRO_TECNICO_WHATSAPP} Se conservan: tu identificador de operador, el correo de tu cuenta, la referencia del titular en la solicitud, la documentación fiscal, y los eventos de cámara, telemetría (se borran solos a los 180 días, o 365 si fueron graves) y jornada laboral ligados a tu persona. La flota debe revisar esos datos y los pasos pendientes con su responsable de privacidad.`,
       { razonSocial },
     );
     return aviso.ok ? { ok: true, avisada: true, ...conEntregas } : { ok: true, avisada: false, errorAviso: aviso.error, ...conEntregas };
@@ -2312,6 +2335,9 @@ export async function ejecutarCancelacionArco(
     return { ok: true, avisada: false, errorAviso: e instanceof Error ? e.message : String(e), ...conEntregas };
   }
 }
+
+/** `wa_evento_pendiente` trae el texto de lo que escribió el titular y la cancelación no lo alcanza: lo borra `purgar_wa_evento_pendiente(30, 90)`. */
+const REGISTRO_TECNICO_WHATSAPP = 'El registro técnico de los mensajes que mandaste se borra solo a los 30 días (90 si alguno no se pudo procesar).';
 
 /** Texto que sustituye la evidencia de una regla que citaba a un operador cancelado. */
 const EVIDENCIA_ANONIMIZADA = 'Evidencia anonimizada: el operador ejerció su derecho de cancelación (ARCO).';

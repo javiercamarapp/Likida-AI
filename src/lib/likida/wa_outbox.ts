@@ -151,6 +151,39 @@ export async function encolarSalidaWhatsApp(
   }
 }
 
+/** Lo que queda en la fila de un mensaje cuyo destinatario ejerció la cancelación: ni el número ni el texto. */
+const PAYLOAD_CANCELADO = { cancelacion_arco: true } as const;
+
+/**
+ * Cancelación ARCO: la cola de salida guarda 90 días el número y el TEXTO de lo que se le mandó al titular, y no tiene llave que la ate a
+ * su persona; la función SQL de cancelación no la alcanza. Se vacía por número (el teléfono de un operador activo es único entre flotas,
+ * 0024). Lo pendiente deja de enviarse. La fila se conserva con su `dedupe_key`: borrarla permitiría que un reintento la volviera a crear.
+ * Va ANTES de avisarle al titular. Nunca lanza: devuelve el error para que quien la llama lo DIGA, o `undefined` si quedó hecho.
+ */
+export async function vaciarSalidasDeTelefonos(telefonos: ReadonlyArray<string | null | undefined>): Promise<string | undefined> {
+  const formas = new Set<string>();
+  for (const t of telefonos) {
+    const d = String(t ?? '').replace(/\D/g, '');
+    const nacional = /^(?:52|521)?(\d{10})$/.exec(d)?.[1];
+    if (nacional) for (const p of ['52', '521']) { formas.add(`${p}${nacional}`); formas.add(`+${p}${nacional}`); }
+    else if (d.length >= 8) { formas.add(d); formas.add(`+${d}`); }
+  }
+  if (formas.size === 0) return undefined;
+  const destinos = [...formas];
+  const cola = () => supabaseAdmin().from('wa_outbox');
+  try {
+    const vivas = await acotada(cola()
+      .update({ estado: 'dead', payload: PAYLOAD_CANCELADO, ultimo_error: 'cancelacion_arco' })
+      .neq('estado', 'sent').in('payload->>to', destinos), 'wa.outbox.arco_pendientes');
+    const enviadas = await acotada(cola()
+      .update({ payload: PAYLOAD_CANCELADO, ultimo_error: 'cancelacion_arco' })
+      .eq('estado', 'sent').in('payload->>to', destinos), 'wa.outbox.arco_enviadas');
+    return (vivas.error ?? enviadas.error)?.message;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 export interface SalidaVencida { id: string; creadaEn: string; venceEn: string }
 
 /**

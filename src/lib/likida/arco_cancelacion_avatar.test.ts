@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => {
   const cadena: Record<string, unknown> = {
     select: () => cadena, eq: () => cadena, in: () => cadena,
     order: () => cadena, limit: () => cadena,
+    update: () => cadena, neq: () => cadena, // la cancelación vacía la cola de WhatsApp del titular
     then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
       Promise.resolve({ data: [], error: null }).then(res, rej),
     maybeSingle: async () => ({ data: d.solicitud, error: null }),

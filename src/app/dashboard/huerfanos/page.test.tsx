@@ -110,6 +110,14 @@ describe('Huérfanos — adjuntar', () => {
     expect(addGasto).not.toHaveBeenCalled();
   });
 
+  it('si no se pudo leer el comprobante, no dice que alguien más lo resolvió', async () => {
+    traer.mockRejectedValue(new Error('timeout'));
+    const { adjuntar } = await acciones();
+    const r = await adjuntar(null, datos({ huerfanoId: 'h1', viajeId: 'v1' }));
+    expect(r?.error).toMatch(/No se pudo leer/);
+    expect(addGasto).not.toHaveBeenCalled();
+  });
+
   it('un comprobante que alguien más ya resolvió no se adjunta', async () => {
     traer.mockResolvedValue(null);
     const { adjuntar } = await acciones();

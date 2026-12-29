@@ -198,6 +198,14 @@ describe('saveLiquidacion — el cierre', () => {
     expect(insumosDeCierreCambiaron(new Error('otro'))).toBe(false);
   });
 
+  it('CU007 (los totales no dan en la base) NO se reintenta y queda como error, no como un cierre fallido cualquiera', async () => {
+    const { logger } = await import('@/lib/logger');
+    rpc.mockResolvedValue({ data: null, error: { code: 'CU007', message: 'snapshot_invalid' } });
+    const e = await saveLiquidacion('t1', liq, undefined, 1).catch((x) => x);
+    expect(insumosDeCierreCambiaron(e)).toBe(false);
+    expect(logger.error).toHaveBeenCalledWith('cierre.totales_no_cuadran_con_la_base', expect.objectContaining({ codigo: 'CU007', tenantId: 't1' }));
+  });
+
   it('valida la forma del snapshot antes de confiar en el RPC', async () => {
     rpc.mockResolvedValueOnce({ data: { version: 2, hash: 'c'.repeat(64) }, error: null });
     await expect(leerSnapshotInsumosCierre('t1', 'v1')).resolves.toEqual({

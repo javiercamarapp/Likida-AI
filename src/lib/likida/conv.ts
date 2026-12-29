@@ -1154,7 +1154,8 @@ export async function releaseViajeLock(viajeId: string, token?: string): Promise
   try {
     const args: Record<string, unknown> = { p_viaje: viajeId };
     if (token) args.p_token = token;
-    await acotada(supabaseAdmin().rpc('unlock_viaje', args), 'releaseViajeLock');
+    const { error } = await acotada(supabaseAdmin().rpc('unlock_viaje', args), 'releaseViajeLock');
+    if (error) logger.warn('viaje.unlock', { viajeId, err: error.message });
   } catch (e) {
     logger.warn('viaje.unlock', { err: e instanceof Error ? e.message : String(e) });
   }

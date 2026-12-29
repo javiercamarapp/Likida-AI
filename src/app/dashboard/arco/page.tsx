@@ -136,19 +136,20 @@ export default async function ArcoPage({ searchParams }: { searchParams: Promise
       const r = await ejecutarCancelacionArco(tenantEfectivo, solicitudId);
       revalidatePath(RUTA);
       if (!r.ok) return { error: tr('arco.page.noSeEjecutoLa', { motivo: r.motivo ?? '' }) };
-      // 0442: titular que es cuenta de oficina — si el login de Auth no se pudo
-      // borrar, se DICE (quedó baneado), no se afirma un borrado que no ocurrió.
-      if (r.errorAuth) {
-        return { error: tr('arco.page.laCuentaQuedoAnonimizada', { errorAuth: r.errorAuth }) };
-      }
       // A36-R03-03: si no se pudieron omitir las entregas de liquidación por
       // correo pendientes del operador, se DICE (podrían salir a su correo).
       // A78-LEG-01: lo mismo con la foto y con la evidencia de reglas. No se afirma un borrado que no ocurrió.
       const aviso = [
         r.errorEntregas ? tr('arco.page.atencionNoSePudieron', { errorEntregas: r.errorEntregas }) : '',
+        r.errorMensajes ? tr('arco.page.atencionNoSeVaciaronMensajes', { errorMensajes: r.errorMensajes }) : '',
         r.errorAvatar ? tr('arco.page.atencionNoSeBorroFoto', { errorAvatar: r.errorAvatar }) : '',
         r.errorEvidencia ? tr('arco.page.atencionNoSeAnonimizoEvidencia', { errorEvidencia: r.errorEvidencia }) : '',
       ].filter(Boolean).map((x) => ' ' + x).join('');
+      // 0442: titular que es cuenta de oficina — si el login de Auth no se pudo
+      // borrar, se DICE (quedó baneado), junto con lo demás que haya fallado: antes esta salida se lo callaba.
+      if (r.errorAuth) {
+        return { error: tr('arco.page.laCuentaQuedoAnonimizada', { errorAuth: r.errorAuth }) + aviso };
+      }
       return r.avisada
         ? { ok: tr('arco.page.seConfirmoPorWhatsapp', { ALCANCE_CANCELACION: alcanceCancelacion(tr), aviso }) }
         : { ok: tr('arco.page.laConfirmacionNoSalio', { ALCANCE_CANCELACION: alcanceCancelacion(tr), v: r.errorAviso ? ` (${r.errorAviso})` : '', aviso }) };
