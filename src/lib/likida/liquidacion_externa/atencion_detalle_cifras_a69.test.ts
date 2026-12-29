@@ -22,7 +22,9 @@ vi.mock('./repo_correo', () => ({
   leerDesglose: m.leerDesglose, entregasDe: m.entregasDe, listarExcepciones: m.listarExcepciones,
   leerEventosAtencionDe: m.eventosDe, leerHistorialOperadores: m.historial,
   rutaXlsxDesglose: m.rutaXlsx, firmarXlsx: m.firmar,
+  esArchivoInexistente: () => false, leerConfigCorreo: async () => ({ ok: false }),
 }));
+vi.mock('./desglose_recibir', () => ({ presentar: vi.fn() })); // sin configuración leída no se renombra nada
 
 import { cargarDetalleLiquidacion } from './atencion_lectura';
 

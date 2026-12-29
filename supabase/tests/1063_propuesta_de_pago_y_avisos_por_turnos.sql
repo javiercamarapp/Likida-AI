@@ -1,4 +1,4 @@
--- 1063 y 1064 contra Postgres real. Ejecutar tras las migraciones:
+-- 1063/1064 contra Postgres real. Ejecutar tras las migraciones:
 --   psql -X -v ON_ERROR_STOP=1 -f supabase/tests/1063_propuesta_de_pago_y_avisos_por_turnos.sql
 -- Todo queda dentro de una transacción revertida.
 

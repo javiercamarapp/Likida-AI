@@ -77,7 +77,7 @@ describe('FIS-48-02 · un correo de peajes rechazado por autenticación queda a 
   });
 
   it('un correo que SÍ autentica no deja corrida de descarte', async () => {
-    const bueno = { ...(correoReenviado() as object), headers: [{ name: 'Authentication-Results', value: 'mx.resend.com; dkim=pass header.d=iave.test' }] } as never;
+    const bueno = { ...(correoReenviado() as object), authentication: { dmarc: 'pass' }, headers: [{ name: 'Authentication-Results', value: 'mx.resend.com; dkim=pass header.d=iave.test' }] } as never;
     const r = await atenderCorreoPeajes(TOKEN, bueno, deps);
     expect(r.cuerpo).toMatchObject({ recibidos: 2 });
     expect(corridas).toEqual([]);

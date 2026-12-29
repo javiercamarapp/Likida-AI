@@ -844,7 +844,9 @@ const TECHO_ARCHIVOS_FUERA_DE_LA_FRONTERA = 343;
 // 27-dic-2026: +3 (2754 → 2757). Segunda ola visual: configuración de la unidad y conteo de mercancía en `viaje_vehiculo.ts` (+2), y las entregas de varias liquidaciones en una
 // consulta por tanda en `liquidacion_externa/repo_correo.ts` (+1), que sustituye a una por fila. Todas por `acotada` y con `tenant_id`.
 // 28-dic-2026: +1 (2757 → 2758), la descarga del logo de la flota en `marca_flota.ts` (Storage, ruta fijada por `tenantId`).
-const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_758;
+// 28-dic-2026: +2 (2758 → 2760), sin consultas nuevas: `tramo_puerto.ts` y `repo_correo.ts` escriben su `.from(` junto al filtro de flota en cada rama, en vez de guardarlo en una
+// variable, para que la guarda de aislamiento lo vea (A85-PRU-01).
+const TECHO_LLAMADAS_FUERA_DE_LA_FRONTERA = 2_760;
 // Auditoría 37, lote M-Z-resto-07 (medido con el barrido real, 2,315 → 2,317, +2, 0 archivos nuevos): `portal_pago_propuesta.ts` +1 (¿ya hay un abono equivalente?, S54-02) y
 // `portal_pago_escritura.ts` +1 (la factura contra la que se coteja el XML del REP, S54-03). Ambas por `acotada` y con `tenant_id`.
 // LOTE A37 z-resto-12 (+2, 2,315 → 2,317; medido): `.storage.from('comprobantes').remove` para no dejar huérfano el documento de política (S19-08, perfil/documentos.ts) y `.storage.from('avatares').remove` de la foto anterior (S19-06, mi-perfil/page.tsx). Ambas acotadas por ruta con el id de la sesión/tenant.
