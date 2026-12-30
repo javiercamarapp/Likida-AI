@@ -238,21 +238,23 @@ export async function colaPorGasto(tenantId: string, ahora: Date = new Date()): 
  */
 export async function marcarResueltos(tenantId: string, ahora: Date, config: ConfigGasto): Promise<number> {
   const desde = new Date(ahora.getTime() - DIAS_EFECTIVIDAD * 86_400_000).toISOString();
-  const { data, error } = await acotada(supabaseAdmin()
-    .from('cobranza_gasto_contacto')
-    .select('id, gasto_id')
-    .eq('tenant_id', tenantId)
-    .eq('enviado', true)
-    .is('resuelto_en', null)
-    .gte('created_at', desde)
-    .order('created_at', { ascending: true })
-    .order('id')
-    .limit(1_000), 'cobranza_gasto.abiertos');
-  if (error) {
-    logger.warn('cobranza_gasto.abiertos_ilegibles', { tenantId, err: error.message });
+  // Paginado: con un tope de 1,000 los más viejos sin resolver ocupaban la ventana entera y los nuevos nunca se medían.
+  let abiertos: Array<{ id: string; gasto_id: string }>;
+  try {
+    abiertos = await traerTodo<{ id: string; gasto_id: string }>((d, h) => acotada(supabaseAdmin()
+      .from('cobranza_gasto_contacto')
+      .select('id, gasto_id', { count: 'exact' })
+      .eq('tenant_id', tenantId)
+      .eq('enviado', true)
+      .is('resuelto_en', null)
+      .gte('created_at', desde)
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(d, h), 'cobranza_gasto.abiertos'), 'cobranza_gasto.abiertos');
+  } catch (e) {
+    logger.warn('cobranza_gasto.abiertos_ilegibles', { tenantId, err: e instanceof Error ? e.message : String(e) });
     return 0;
   }
-  const abiertos = (data ?? []) as Array<{ id: string; gasto_id: string }>;
   if (abiertos.length === 0) return 0;
 
   let gastos: Array<FilaGasto & { viaje: unknown }>;
