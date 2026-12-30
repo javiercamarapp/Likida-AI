@@ -51,7 +51,7 @@ export function VistaConectarWhatsApp({ numeros, boton, acciones, hrefVolver, t 
         </Tarjeta>
         <Tarjeta titulo={t('cxwa.numeros')}>
           {numeros === null ? <p role="alert">{t('cxwa.no_lineas')}</p> : numeros.map((n) => (
-            <div key={n.id} className="mb">
+            <div key={n.id} className="cx-num mb">
               <div className="cx-cab">
                 <div className="sp">
                   <h2>{n.numero ?? <SinDato texto={t('cxwa.sin_numero')} />}</h2>

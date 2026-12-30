@@ -49,6 +49,7 @@ export type EntidadBitacora =
   | 'factura_emitida'
   | 'pago_recibido'
   | 'conector_credencial'
+  | 'tenant_whatsapp_linea'
   | 'tenant_api_key'
   | 'campana'
   | 'agente_definicion'
