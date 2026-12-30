@@ -13,6 +13,7 @@ const pista = (ilu: Ilu, desde: string, titulo: string, texto: string): PistaCon
 
 export const PISTAS_CONTEXTUALES: Readonly<Record<string, PistaContextual>> = {
   '/dashboard/[id]': pista('corte', '/dashboard/agentes/liquidacion', 'El detalle de una liquidación', 'Anticipo, comprobado y diferencia, con el fundamento de cada cifra. Revisa, ajusta o rechaza antes de firmar.'),
+  '/dashboard/conexiones/whatsapp': pista('chat', '/dashboard/conexiones', 'Conecta el WhatsApp de tu empresa', 'Entra con el Facebook que administra tu empresa. Mientras lo preparas, tu flota sigue con el número de Likida; tú decides cuándo empezar a usar el tuyo.'),
   '/dashboard/integraciones': pista('nodos', '/dashboard/conexiones', 'Esta pantalla se fusionó con Conexiones', 'Lo que buscas vive ahora en Conexiones. Esta dirección sigue abriendo para no romper enlaces guardados.'),
   [`${RUTA_CARTA_PORTE}/borrador/[id]`]: pista('lista', '/dashboard/agentes/carta-porte', 'El borrador de Carta Porte', 'Revisa lo que falta y quién lo declara. El borrador se valida antes de timbrar; aquí no se emite nada.'),
   '/dashboard/agentes/liquidacion/formato': pista('corte', '/dashboard/agentes/liquidacion', 'Tu formato de liquidación', 'Likida toma el dato del pago y lo manda al operador con el formato que ya usas.'),

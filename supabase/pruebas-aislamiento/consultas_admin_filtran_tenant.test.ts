@@ -357,6 +357,7 @@ const CORREO_POR_RESEND = ".from('liquidacion_entrega_correo').select(COLS_ENTRE
 const PORTAL_CERRAR_SESION = ".from('proveedor_sesion').update({ revocada_en: ahora.toISOString() }).eq('token_hash', tokenHash).is('revocada_en', null)";
 const LINEA_POR_NUMERO = ".from('tenant_whatsapp_linea').select(COLUMNAS).eq('phone_number_id', phoneNumberId).order('creada_en', { ascending: false }).order('id', { ascending: true }).limit(1).maybeSingle()";
 const LINEA_CAMBIAR_ESTADO = ".from('tenant_whatsapp_linea').update(cambios).eq('id', lineaId)";
+const LINEA_CUENTA_RETIRADA = ".from('tenant_whatsapp_linea').update({ estado: 'token_vencido', ultimo_error: 'La cuenta de WhatsApp retiró el permiso a Likida. Hay que conectarla de nuevo.' }).eq('waba_id', wabaId).eq('estado', 'activa').select('id')";
 const OUTBOX_DEL_ACUSE = ".from('wa_outbox').select('dedupe_key, estado, provider_message_id, ultimo_error').in('dedupe_key', llaves)";
 const EXENCIONES_CONSULTA = [{
   archivo: 'src/lib/likida/liquidacion_externa/repo.ts', tabla: 'wa_outbox', cadena: OUTBOX_DEL_ACUSE,
@@ -375,7 +376,10 @@ const EXENCIONES_CONSULTA = [{
   razon: 'Es la consulta que DECIDE la flota: el webhook de Meta solo trae el phone_number_id y de esta fila sale el tenant. No hay flota por la cual filtrar antes de leerla.'
 }, {
   archivo: 'src/lib/meta/linea_repo.ts', tabla: 'tenant_whatsapp_linea', cadena: LINEA_CAMBIAR_ESTADO,
-  razon: 'Cambia el estado de UNA línea por su id (uuid) y solo desde los estados indicados. El único llamador es marcarLineaTokenVencido, con el id de la línea que el propio envío acababa de resolver para su flota; ningún id llega de una petición.'
+  razon: 'Cambia el estado de UNA línea por su id (uuid) y solo desde los estados indicados. Los llamadores son marcarLineaTokenVencido, con el id que el propio envío acababa de resolver para su flota, y registro_insertado.ts (activarLinea y volverANumeroDeLikida), donde el id que llega del formulario solo se usa si lineaDeFlota lo encuentra entre las líneas de la flota de la sesión (probado: «la línea de otra flota no existe para ésta»).'
+}, {
+  archivo: 'src/lib/meta/linea_repo.ts', tabla: 'tenant_whatsapp_linea', cadena: LINEA_CUENTA_RETIRADA,
+  razon: 'El aviso de Meta (account_update, firma verificada) dice qué CUENTA de WhatsApp retiró el permiso, no de qué flota es: todas sus líneas en uso dejaron de servir a la vez. Solo las detiene; no lee ni devuelve datos.'
 }, {
   archivo: 'src/lib/likida/intake/consolidado.ts', tabla: 'cfdi_consolidado_linea', cadena: CONSOLIDADO_GUARDAR_LINEAS,
   razon: 'Escritura: cada fila de `filasLinea` lleva `tenant_id: tenantId`, armada unas líneas arriba (el escaneo pierde la función porque su firma abarca varias líneas). El conflicto es por cfdi_xml_id, el id del XML que esa misma llamada guardó para esa flota, y la llave foránea compuesta (cfdi_xml_id, tenant_id) de la 0145 impide que una línea apunte al XML de otra. Lo vigila la prueba de más abajo; no exime ninguna otra consulta del archivo.'

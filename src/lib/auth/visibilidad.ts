@@ -404,6 +404,8 @@ const AREA_POR_RUTA: Record<string, Area> = {
   // Administración de la cuenta — solo el dueño
   // Conexiones (F7): la configuración de conectores de la cuenta.
   '/dashboard/conexiones': 'administracion',
+  // Conectar el número de WhatsApp propio de la flota (registro de Meta): da permisos sobre su cuenta, solo el dueño.
+  '/dashboard/conexiones/whatsapp': 'administracion',
   // Puesta en marcha (rediseño, Fase 1): el asistente de conexiones del dueño. Ruta NUEVA y delgada; no reutiliza /dashboard/arranque.
   '/dashboard/puesta-en-marcha': 'administracion',
   // Integraciones: fusionada en Conexiones (agosto-2026). La ruta sobrevive
@@ -551,6 +553,7 @@ export const RUTAS_PERFIL_CINCO_AGENTES: Readonly<Record<string, ModuloPerfil>> 
   '/dashboard/operadores': 'base',
   '/dashboard/unidades': 'base',
   '/dashboard/conexiones': 'base',
+  '/dashboard/conexiones/whatsapp': 'base',
   // El asistente de puesta en marcha (rediseño): el dueño ve qué falta para que sus agentes operen.
   '/dashboard/puesta-en-marcha': 'base',
   '/dashboard/integraciones': 'base',

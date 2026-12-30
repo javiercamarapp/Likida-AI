@@ -44,6 +44,7 @@ import { leerONull } from '@/lib/observability/leer_o_null';
 import { marcaDe } from '@/app/ui-proto/logo-marca';
 import { leerLogoFlota } from '@/lib/likida/marca_flota';
 import { estadoPac } from '@/lib/likida/pac';
+import { RUTA_CONECTAR_WHATSAPP } from '@/lib/meta/registro_insertado_publico';
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT('resto');
   return { title: t('cfg.conexiones') };
@@ -317,6 +318,7 @@ export default async function PaginaConexiones({
       abierta={IDS_TARJETA.find((x) => x === sp.ver) ?? null} hrefDe={hrefDe}
       avisoSilencio={silencio?.hayAlerta ? tFuentes('conexiones.silencio', { horas: silencio.umbralHoras, viajes: silencio.viajesAbiertos ?? 0 }) : null}
       gps={seccionGps(false)}
+      hrefWhatsApp={puedeAdministrar(rol) ? `${RUTA_CONECTAR_WHATSAPP}${sufijo}` : undefined}
       marcas={{
         tms: logoFlota, pac: estadoPac().proveedor,
         gps: (guardadas ?? []).filter((c) => c.activo && marcaDe(c.nombre) !== null && ['wialon', 'samsara', 'geotab', 'navixy'].includes(c.conectorId)).map((c) => c.nombre),

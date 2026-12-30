@@ -74,6 +74,9 @@ export function origenSupabase(env: Record<string, string | undefined> = process
 /** Orígenes de teselas del mapa de seguimiento (ver `ui-v2/mapa/mapa-estilos.ts`): exactos, sin comodines. */
 export const ORIGENES_MAPA = ['https://tiles.openfreemap.org', 'https://tiles.maps.eox.at'] as const;
 
+/** Las únicas pantallas que abren la ventana de Facebook (registro de WhatsApp): el resto del sitio no le da ningún permiso a Meta. */
+export const RUTAS_CON_FACEBOOK: readonly string[] = ['/dashboard/conexiones/whatsapp'];
+
 /**
  * La política completa. `nonce` null = política de reversa (`LIKIDA_CSP_NONCE=0`, con `'unsafe-inline'`).
  * Cada directiva sale de recorrer qué carga la app de verdad (ver el historial en proxy.ts).
@@ -82,6 +85,7 @@ export function construirCsp(
   nonce: string | null,
   dev: boolean = process.env.NODE_ENV === 'development',
   env: Record<string, string | undefined> = process.env,
+  ruta = '',
 ): string {
   const supabase = origenSupabase(env) ?? 'https://*.supabase.co';
   // `next dev` (Fast Refresh) parchea módulos con `eval()`: sin `unsafe-eval` la app nunca hidrata.
@@ -91,26 +95,30 @@ export function construirCsp(
   // El widget carga api.js (script-src; con nonce + 'strict-dynamic' el host se ignora pero va para navegadores sin
   // strict-dynamic), se dibuja en un iframe de challenges.cloudflare.com (frame-src) y habla con el mismo origen (connect-src).
   const ts = ['1', 'true', 'on', 'si', 'yes'].includes((env.TURNSTILE_ACTIVO ?? '').trim().toLowerCase()) ? ' https://challenges.cloudflare.com' : '';
+  // Registro de WhatsApp: el SDK de Facebook (script), su iframe de sesión (frame) y sus llamadas (connect), solo en su pantalla.
+  const conFacebook = RUTAS_CON_FACEBOOK.includes(ruta.replace(/\/$/, ''));
+  const fb = conFacebook ? ' https://*.facebook.com' : '';
+  const fbSdk = conFacebook ? ' https://connect.facebook.net' : '';
   const scriptSrc = nonce === null
-    ? `script-src 'self' 'unsafe-inline'${ts}${evalDev}`
-    : `script-src 'self' 'nonce-${nonce}' ${HASH_SCRIPT_TEMA} 'strict-dynamic'${ts}${evalDev}`;
+    ? `script-src 'self' 'unsafe-inline'${ts}${fbSdk}${evalDev}`
+    : `script-src 'self' 'nonce-${nonce}' ${HASH_SCRIPT_TEMA} 'strict-dynamic'${ts}${fbSdk}${evalDev}`;
   return [
     "default-src 'self'",
     scriptSrc,
     "style-src 'self' 'unsafe-inline'",
     // Solo los orígenes que el código usa de verdad: Storage (avatares y fotos), los tiles de OpenStreetMap del mapa de prospectos
     // (`admin/mapa-prospectos/calles.tsx`) y `blob:` para la vista previa local del avatar (`URL.createObjectURL`, ronda 15).
-    `img-src 'self' data: blob: ${supabase} https://tile.openstreetmap.org`,
+    `img-src 'self' data: blob: ${supabase} https://tile.openstreetmap.org${fb}`,
     // SEG-5 (auditoría 24): el video de marketing y las notas de voz salen de Storage.
     `media-src 'self' ${supabase}`,
     "font-src 'self' data:",
     // Storage directo: la subida firmada va del navegador al proyecto (ver `origenSupabase`). El mapa de seguimiento del
     // Inicio (MapLibre, `ui-v2/mapa`) baja estilo, fuentes, sprites y teselas con fetch: OpenFreeMap (vectorial) y EOX (satélite).
-    `connect-src 'self' ${supabase} ${ORIGENES_MAPA.join(' ')}${ts}`,
+    `connect-src 'self' ${supabase} ${ORIGENES_MAPA.join(' ')}${ts}${fb}`,
     // El worker de MapLibre se sirve del mismo origen (`public/vendor/maplibre`); sin esta directiva caería a script-src, cuyo
     // 'strict-dynamic' ignora 'self' y lo bloquearía.
     "worker-src 'self'",
-    ts ? `frame-src${ts}` : "frame-src 'none'",
+    ts || fb ? `frame-src${ts}${fb}` : "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

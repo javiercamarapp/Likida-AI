@@ -108,7 +108,7 @@ export async function proxy(req: NextRequest) {
   // raíz llama `connection()`. Solo `LIKIDA_CSP_NONCE=0` vuelve a `'unsafe-inline'`: ver lib/seguridad/csp.ts.
   const conSesion = RUTAS_CON_SESION.some((p) => path.startsWith(p));
   const nonce = nonceActivo() ? nuevoNonce() : null;
-  const csp = construirCsp(nonce);
+  const csp = construirCsp(nonce, undefined, undefined, path);
   // Patrón documentado de Next: los headers de la petición se copian a un `Headers` nuevo (no se muta la
   // petición) y se pasan en `request.headers`. Se vuelve a llamar tras cada `req.cookies.set` del refresco
   // de sesión, para que la copia lleve la cookie nueva Y la política (si no, el refresh tiraba el nonce).
