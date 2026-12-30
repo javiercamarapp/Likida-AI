@@ -45,9 +45,9 @@ export function VistaConectarWhatsApp({ numeros, boton, acciones, hrefVolver, t 
             <FilaLista icono="user" titulo={t('cxwa.paso1')} sub={t('cxwa.paso1.sub')} />
             <FilaLista icono="wa" titulo={t('cxwa.paso2')} sub={t('cxwa.paso2.sub')} />
             <FilaLista icono="clock" titulo={t('cxwa.paso3')} sub={t('cxwa.paso3.sub')} />
-            <FilaLista icono="wallet" titulo={t('cxwa.paso4')} sub={t('cxwa.paso4.sub')}
-              fin={<a className="btn btn-s btn-sm" href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noopener noreferrer">{t('cxwa.paso4.abrir')}</a>} />
+            <FilaLista icono="wallet" titulo={t('cxwa.paso4')} sub={t('cxwa.paso4.sub')} />
           </Lista>
+          <p className="mt"><a className="btn btn-s btn-sm" href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noopener noreferrer">{t('cxwa.paso4.abrir')}</a></p>
         </Tarjeta>
         <Tarjeta titulo={t('cxwa.numeros')}>
           {numeros === null ? <p role="alert">{t('cxwa.no_lineas')}</p> : numeros.map((n) => (
