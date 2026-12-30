@@ -24,6 +24,7 @@ const causa = (t: TrDe<'admin_inicio'>): Record<string, string> => ({
   lectura_fallida: t('escalaciones_agentes_parados.no_se_pudo_leer'),
   experimental: t('parados.experimental'),
   sin_motor: t('escalaciones_agentes_parados.sin_motor_despachable'),
+  error_motor: t('escalaciones_agentes_parados.error_del_motor'),
   otra: t('escalaciones_agentes_parados.otra_causa'),
 });
 export const etiquetaCausa = (c: string | null, t: TrDe<'admin_inicio'>): string | null => (c === null ? null : (causa(t)[c] ?? c));

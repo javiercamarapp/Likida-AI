@@ -15,6 +15,7 @@ import { flushObservabilidad, codigoDeError } from '@/lib/observability/sentry';
 import { leerInterruptor } from '@/lib/likida/interruptores';
 import { registrarEntrantesWhatsApp } from '@/lib/likida/wa_ventana';
 import { canalPorPhoneNumberId } from '@/lib/meta/canal';
+import { marcarCuentaDesconectada } from '@/lib/meta/linea_repo';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { avisadosDeApagado, VENTANA_AVISO_APAGADO_MS } from './avisos_apagado';
 import { medirRuta } from '@/lib/observability/latencia';
@@ -158,6 +159,16 @@ async function manejarPOST(req: NextRequest) {
     payload = JSON.parse(raw);
   } catch {
     return new NextResponse('Bad JSON', { status: 400 });
+  }
+
+  // El cliente retiró su permiso desde Meta: su línea deja de usarse y lo dice. Si no se pudo anotar, Meta reentrega el aviso.
+  const retiradas = cuentasRetiradas(payload);
+  if (retiradas.length) {
+    try {
+      for (const waba of retiradas) logger.warn('wa.cuenta_desconectada', { lineas: await marcarCuentaDesconectada(waba) });
+    } catch {
+      return NextResponse.json({ error: 'cuenta_no_anotada' }, { status: 503, headers: { 'Retry-After': '60' } });
+    }
   }
 
   const lineasSinConsultar = await clasificarLineas(payload);
@@ -634,7 +645,11 @@ interface WaEstado {
 interface WaWebhook {
   entry?: Array<{
     changes?: Array<{
+      field?: string;
       value?: {
+        /** Solo en `field: 'account_update'`: qué pasó con la cuenta de WhatsApp de un cliente. */
+        event?: string;
+        waba_info?: { waba_id?: string };
         /** El número de la app al que va dirigido el evento (A37-S12-05). */
         metadata?: { phone_number_id?: string };
         messages?: Array<{
@@ -716,6 +731,14 @@ async function avisarMantenimiento(mensajes: InboundMessage[]): Promise<void> {
       logger.warn('wa.aviso_apagado_falló', { err: e instanceof Error ? e.message : String(e) });
     }
   }
+}
+
+/** Las cuentas de clientes que le quitaron el permiso a Likida (`account_update`), sin repetir. */
+function cuentasRetiradas(p: WaWebhook): string[] {
+  const ids = (p.entry ?? []).flatMap((e) => e.changes ?? [])
+    .filter((c) => c.field === 'account_update' && c.value?.event === 'PARTNER_REMOVED')
+    .map((c) => String(c.value?.waba_info?.waba_id ?? ''));
+  return [...new Set(ids.filter((id) => /^\d{5,25}$/.test(id)))];
 }
 
 /** A qué línea pertenece un `value` del webhook: la de plataforma (env) o la propia de un tenant. */

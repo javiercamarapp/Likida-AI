@@ -56,7 +56,7 @@ import { hoyMx, numero, mxn, fechaMx } from '@/lib/formato';
 import { encolarPieza } from './cola';
 import { registrarCorrida, type DisparoCorrida } from './corridas';
 import { logger } from '@/lib/logger';
-import { traerTodoDesdeId, PAGINA } from '../pg';
+import { traerTodo, traerTodoDesdeId, PAGINA } from '../pg';
 import { leerVentana } from './ventana';
 
 export const AGENTES_LEADS = [
@@ -1611,14 +1611,14 @@ async function leerCaza(): Promise<{ filas: FilaCaza[]; truncado: boolean }> {
  *  angosta del embudo— así que caben enteros en una consulta propia y el perfil
  *  nunca se afirma sobre una muestra sesgada. LANZA ante error. */
 async function leerAvanzados(): Promise<FilaPerfil[]> {
-  const { data, error } = await acotada(supabaseAdmin()
+  const filas = await traerTodo<Record<string, unknown>>((d, h) => acotada(supabaseAdmin()
     .from('prospecto')
-    .select('estado, scian, ciudad, num_unidades')
+    .select('estado, scian, ciudad, num_unidades', { count: 'exact' })
     .is('duplicado_de', null)
     .in('estado', [...ETAPAS_AVANZADAS])
-    .limit(TOPE_PROSPECTOS), 'leads.cazador.avanzados');
-  if (error) throw new Error(`leerAvanzados: ${error.message}`);
-  return ((data ?? []) as Array<Record<string, unknown>>).map((f) => ({
+    .order('id')
+    .range(d, h), 'leads.cazador.avanzados'), 'leads.cazador.avanzados');
+  return filas.map((f) => ({
     estado: String(f.estado),
     scian: (f.scian as string | null) ?? null,
     ciudad: (f.ciudad as string | null) ?? null,

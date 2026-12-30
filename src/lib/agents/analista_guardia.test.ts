@@ -163,5 +163,9 @@ describe('validarBloques — nunca se confía en la forma que entregó el modelo
     const larga = validarBloques([{ tipo: 'tabla', filas: Array.from({ length: 14 }, (_, i) => [String(i), i]) }]);
     expect(larga![0]).toMatchObject({ tipo: 'tabla' });
     expect((larga![0] as { filas: unknown[] }).filas).toHaveLength(10);
+    // …y se dice: diez renglones sin aviso se leen como si fueran todos.
+    expect(larga![1]).toMatchObject({ tipo: 'texto', texto: expect.stringMatching(/hay más/) });
+    const justa = validarBloques([{ tipo: 'tabla', filas: Array.from({ length: 10 }, (_, i) => [String(i), i]) }]);
+    expect(justa).toHaveLength(1);
   });
 });

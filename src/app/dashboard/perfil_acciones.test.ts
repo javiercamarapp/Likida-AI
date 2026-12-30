@@ -60,6 +60,7 @@ const ARCHIVOS: Record<string, Clase> = {
   'agentes/carta-porte/acciones-documentos.ts': 'permitido',  // subir, leer y configurar documentos: misma puerta de la bandeja vieja
   'agentes/carta-porte/acciones-viajes.ts': 'permitido',      // declarar y capturar por viaje: misma puerta de la pantalla vieja
   'conexiones/page.tsx': 'permitido',
+  'conexiones/whatsapp/page.tsx': 'permitido',               // la flota conecta su propio número; misma área que Conexiones
   'despacho/page.tsx': 'permitido',
   'legal/page.tsx': 'permitido',
   'llaves-api/page.tsx': 'permitido',                        // Ola 1 · A1: el dueño emite la llave `administracion` del TMS bajo el perfil

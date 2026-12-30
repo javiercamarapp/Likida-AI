@@ -201,6 +201,43 @@ export async function altaLinea(a: AltaLinea): Promise<LineaPublica> {
 }
 
 /**
+ * El cliente volvió a dar permiso para un número que ya tenía registrado: guarda el token nuevo. Una línea que se había detenido por el
+ * token vuelve a donde estaba (`activa` si ya se había verificado, si no `pendiente`); los demás estados no cambian.
+ */
+export async function renovarTokenLinea(l: LineaFila, n: { token: string; wabaId: string; numeroVisible: string | null }): Promise<boolean> {
+  const token = n.token.trim();
+  if (token.length < UMBRAL_PISTA) return false;
+  const { data, error } = await acotada(supabaseAdmin().from('tenant_whatsapp_linea').update({
+    token_cifrado: cifrar({ token }, contextoCredencial(l.tenantId, l.phoneNumberId)),
+    token_pistas: `…${token.slice(-4)}`,
+    waba_id: n.wabaId,
+    numero_visible: n.numeroVisible ?? l.numeroVisible,
+    ultimo_error: null,
+    ...(l.estado === 'token_vencido' ? { estado: l.verificadaEn ? 'activa' : 'pendiente' } : {}),
+  }).eq('id', l.id).eq('tenant_id', l.tenantId).eq('estado', l.estado).select('id'), 'renovarTokenLinea');
+  invalidarCacheLineas();
+  if (error) logger.error('wa.linea.renovar_fallo', { lineaId: l.id, codigo: error.code ?? null });
+  return !error && Array.isArray(data) && data.length > 0;
+}
+
+/**
+ * El cliente le quitó el permiso a Likida desde Meta (webhook `account_update`): sus líneas EN USO de esa cuenta dejan de enviar y lo dicen.
+ * Las pendientes no se tocan: esa flota sigue con el número de Likida y detenerla la dejaría sin WhatsApp. Lanza si la base falla, para que
+ * Meta reentregue el aviso.
+ */
+export async function marcarCuentaDesconectada(wabaId: string): Promise<number> {
+  const { data, error } = await acotada(supabaseAdmin().from('tenant_whatsapp_linea')
+    .update({ estado: 'token_vencido', ultimo_error: 'La cuenta de WhatsApp retiró el permiso a Likida. Hay que conectarla de nuevo.' })
+    .eq('waba_id', wabaId).eq('estado', 'activa').select('id'), 'marcarCuentaDesconectada');
+  invalidarCacheLineas();
+  if (error) {
+    logger.error('wa.linea.desconexion_fallo', { codigo: error.code ?? null });
+    throw new Error('No se pudo marcar la cuenta desconectada');
+  }
+  return Array.isArray(data) ? data.length : 0;
+}
+
+/**
  * Cambia el estado. `ultimoError` es una frase NUESTRA (nunca la respuesta cruda de Meta, que puede traer el token); se recorta.
  * Pasar a `activa` marca `verificada_en`. Devuelve false si la fila no existe o la base rechazó el cambio (p. ej. ya hay otra viva).
  */

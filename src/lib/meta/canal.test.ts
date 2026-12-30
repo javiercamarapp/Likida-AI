@@ -449,3 +449,33 @@ describe('varias líneas por cliente', () => {
     expect(await canal.canalPorPhoneNumberId(PN_B)).toMatchObject({ tenantId: TA, canal: { lineaId: b, token: TOKEN_B } });
   });
 });
+
+describe('reconectar y desconectar una línea', () => {
+  const leer = async () => (await repo.lineasDeTenant(TA))[0];
+
+  it('renovar guarda el token nuevo y devuelve a la línea detenida a donde estaba', async () => {
+    const id = await darDeAltaActiva(TA, PN_A, TOKEN_A);
+    await repo.cambiarEstadoLinea(id, 'token_vencido', 'x');
+    expect(await repo.renovarTokenLinea(await leer(), { token: TOKEN_B, wabaId: '99999999', numeroVisible: null })).toBe(true);
+    expect(await leer()).toMatchObject({ estado: 'activa', wabaId: '99999999', ultimoError: null });
+    expect((await canal.resolverCanal(TA)).token).toBe(TOKEN_B);
+  });
+
+  it('una que nunca se verificó vuelve a pendiente: renovar no la pone en uso', async () => {
+    const l = await repo.altaLinea({ tenantId: TA, phoneNumberId: PN_A, token: TOKEN_A });
+    await repo.cambiarEstadoLinea(l.id, 'token_vencido');
+    await repo.renovarTokenLinea(await leer(), { token: TOKEN_B, wabaId: '99999999', numeroVisible: null });
+    expect((await leer()).estado).toBe('pendiente');
+  });
+
+  it('retirar el permiso detiene solo las líneas en uso de esa cuenta', async () => {
+    const a = await darDeAltaActiva(TA, PN_A, TOKEN_A);
+    const b = await repo.altaLinea({ tenantId: TB, phoneNumberId: PN_B, token: TOKEN_B, wabaId: '99999999' });
+    fila(a).waba_id = '99999999';
+    expect(await repo.marcarCuentaDesconectada('99999999')).toBe(1);
+    expect([fila(a).estado, fila(b.id).estado]).toEqual(['token_vencido', 'pendiente']);
+    expect(await canal.resolverCanal(TB)).toEqual(canal.canalDePlataforma()); // la que se estaba preparando sigue con el número de Likida
+    bd.falla = { message: 'caída' };
+    await expect(repo.marcarCuentaDesconectada('99999999')).rejects.toThrow();
+  });
+});

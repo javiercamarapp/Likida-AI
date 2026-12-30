@@ -6,6 +6,26 @@ Una flota puede tener varias líneas (por terminal o por propósito) de la MISMA
 Mientras una línea está `pendiente`, la flota sigue enviando por el número global. Una línea `pausada` o con `token_vencido` falla cerrado:
 no se cae al número global.
 
+## Desde el panel (lo normal)
+
+El dueño de la flota la conecta solo, en **Conexiones, WhatsApp Business, Detalle, «Conectar el número de tu empresa»**
+(`/dashboard/conexiones/whatsapp`). Es el registro insertado de Meta (Embedded Signup v5, configuración «Likida WhatsApp clientes»):
+
+1. Entra con el Facebook que administra su negocio y elige o registra el número. Sirve uno nuevo o el que ya usa en la app WhatsApp Business.
+2. Likida guarda la línea `pendiente`, suscribe el webhook, registra el número y crea en SU cuenta las plantillas que falten.
+3. Cuando Meta resuelve las plantillas aparece «Empezar a usar este número». Hasta entonces la flota sigue con el número de Likida.
+4. El cliente agrega su forma de pago en WhatsApp Manager: Meta le cobra a él los avisos.
+
+Si un paso falla, la línea queda guardada y «Terminar preparación» lo repite sin duplicar nada. «Volver al número de Likida» la regresa a `pendiente`.
+Si el cliente retira el permiso desde Meta, el aviso `account_update` (`PARTNER_REMOVED`) pasa sus líneas en uso a `token_vencido`; se arregla conectando otra vez.
+
+Qué necesita la app de Meta (ya configurado el 29-dic-2026): acceso avanzado a los dos permisos de WhatsApp, inicio de sesión con el SDK de
+JavaScript para `https://app.likida.ai/`, la dirección de la pantalla como URI de redirección, y los campos `messages`, `account_update`, `history`,
+`smb_app_state_sync` y `smb_message_echoes`. Los tres últimos los exige Meta para números que siguen en el teléfono; Likida no los procesa ni pide
+el historial o la agenda.
+
+El script de abajo queda para soporte (varias líneas por terminal o propósito).
+
 ## Antes de empezar
 
 - La migración 1006 aplicada en la base destino (la aplica el dueño; no la corre este flujo).

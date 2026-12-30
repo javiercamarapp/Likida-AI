@@ -141,3 +141,23 @@ describe('mapa de seguimiento', () => {
     for (const n of [null, 'bm9uY2U=']) expect(dir(construirCsp(n, false), 'worker-src')).toEqual(["'self'"]);
   });
 });
+
+describe('registro de WhatsApp (Facebook)', () => {
+  const NONCE = 'AAAAAAAAAAAAAAAAAAAAAA==';
+  const de = (ruta: string, d: string, env = {}) => construirCsp(NONCE, false, env, ruta).split('; ').find((x) => x.startsWith(d))!;
+
+  it('solo su pantalla admite el SDK, el iframe y las llamadas de Facebook', () => {
+    const r = '/dashboard/conexiones/whatsapp';
+    expect(de(r, 'script-src')).toContain('https://connect.facebook.net');
+    expect(de(r, 'frame-src')).toBe('frame-src https://*.facebook.com');
+    expect(de(r, 'connect-src')).toContain('https://*.facebook.com');
+    expect(de(r, 'script-src')).not.toContain('unsafe-inline');
+  });
+
+  it('ninguna otra ruta cambia, ni las que se parecen', () => {
+    for (const r of ['', '/dashboard', '/dashboard/conexiones', '/dashboard/conexiones/whatsapp/otra', '/login']) {
+      expect(construirCsp(NONCE, false, {}, r)).toBe(construirCsp(NONCE, false, {}));
+      expect(construirCsp(NONCE, false, {}, r)).not.toContain('facebook');
+    }
+  });
+});

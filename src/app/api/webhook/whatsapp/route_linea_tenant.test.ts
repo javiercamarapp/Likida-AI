@@ -17,6 +17,9 @@ const canalPorPhoneNumberId = vi.fn(async (id: string) => {
 });
 vi.mock('@/lib/meta/canal', () => ({ canalPorPhoneNumberId: (id: string) => canalPorPhoneNumberId(id) }));
 
+const marcarCuentaDesconectada = vi.fn(async (_waba: string) => 1);
+vi.mock('@/lib/meta/linea_repo', () => ({ marcarCuentaDesconectada: (w: string) => marcarCuentaDesconectada(w) }));
+
 const processInbound = vi.fn(async (_m: unknown) => {});
 vi.mock('@/lib/likida/processor', () => ({ processInbound: (m: unknown) => (processInbound as (m: unknown) => Promise<void>)(m) }));
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -148,5 +151,36 @@ describe('entrada por phone_number_id', () => {
     await postear(payload(cambio('CUALQUIERA', 'wamid.Z')));
     expect(enviados()).toHaveLength(1);
     expect(enviados()[0].tenantId).toBeUndefined();
+  });
+});
+
+describe('account_update: el cliente retira el permiso desde Meta', () => {
+  const aviso = (value: unknown, field = 'account_update') => JSON.stringify({ entry: [{ id: '88888888', changes: [{ field, value }] }] });
+  beforeEach(() => { marcarCuentaDesconectada.mockClear(); });
+
+  it('PARTNER_REMOVED marca la cuenta', async () => {
+    const r = await postear(aviso({ event: 'PARTNER_REMOVED', waba_info: { waba_id: '99999999' } }));
+    expect(r.status).toBe(200);
+    expect(marcarCuentaDesconectada).toHaveBeenCalledExactlyOnceWith('99999999');
+  });
+
+  it('otro evento, otro campo o un id que no es un número no tocan nada', async () => {
+    await postear(aviso({ event: 'PARTNER_ADDED', waba_info: { waba_id: '99999999' } }));
+    await postear(aviso({ event: 'PARTNER_REMOVED', waba_info: { waba_id: '99999999' } }, 'messages'));
+    await postear(aviso({ event: 'PARTNER_REMOVED', waba_info: { waba_id: 'x' } }));
+    expect(marcarCuentaDesconectada).not.toHaveBeenCalled();
+  });
+
+  it('si no se pudo anotar contesta 503 para que Meta lo repita', async () => {
+    marcarCuentaDesconectada.mockRejectedValueOnce(new Error('base caída'));
+    expect((await postear(aviso({ event: 'PARTNER_REMOVED', waba_info: { waba_id: '99999999' } }))).status).toBe(503);
+  });
+
+  it('los avisos de la app del teléfono (historial, agenda y ecos) no se procesan como mensajes', async () => {
+    processInbound.mockClear();
+    for (const [f, v] of [['smb_message_echoes', { message_echoes: [{ id: 'e1' }] }], ['history', { history: [{}] }], ['smb_app_state_sync', { state_sync: [{}] }]] as const) {
+      expect((await postear(aviso({ metadata: { phone_number_id: 'LINEA_A' }, ...v }, f))).status).toBe(200);
+    }
+    expect(processInbound).not.toHaveBeenCalled();
   });
 });

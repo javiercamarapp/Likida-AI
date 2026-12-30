@@ -64,7 +64,7 @@ export function TablaEmpujes({ registro, t, idioma = 'es', max }: { registro: Re
   );
 }
 
-export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, avisoSilencio = null, gps, marcas, pestanas, tFuentes, idioma = 'es', t = T_RESTO_ES }: {
+export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, avisoSilencio = null, gps, hrefWhatsApp, marcas, pestanas, tFuentes, idioma = 'es', t = T_RESTO_ES }: {
   tarjetas: TarjetaFuente[];
   registro: RegistroWebhook | null;
   /** La tarjeta cuyo detalle pide la URL (`?ver=gps`). */
@@ -74,6 +74,8 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
   avisoSilencio?: string | null;
   /** Salud del GPS, dispositivos sin unidad e importadores: van en el detalle de su tarjeta. */
   gps?: ReactNode;
+  /** Conectar el número propio de la flota: solo para quien la administra. */
+  hrefWhatsApp?: string;
   marcas?: MarcasDeFlota;
   pestanas?: ItemPestana[];
   tFuentes: TFuentes; idioma?: IdiomaFormato; t?: TResto;
@@ -127,6 +129,7 @@ export function VistaConexiones({ tarjetas, registro, abierta = null, hrefDe, av
             {ver.conector ? <><dt>{t('cx.det.medido')}</dt><dd>{ver.conector.detalle}{ver.conector.falta.length > 0 ? <ul className="cx-falta">{ver.conector.falta.map((x) => <li key={x}>{x}</li>)}</ul> : null}</dd></> : null}
           </dl>
           {ver.id === 'tms' ? <><h3 className="cx-h">{t('cx.registro.titulo')}</h3><TablaEmpujes registro={registro} t={t} idioma={idioma} /></> : null}
+          {ver.id === 'whatsapp' && hrefWhatsApp ? <div className="mt"><BotonEnlace variante="p" icono="wa" href={hrefWhatsApp}>{t('cxwa.detalle')}</BotonEnlace></div> : null}
           {ver.id === 'gps' && gps ? <div className="mt">{gps}</div> : null}
         </CajonUrl>
       ) : null}

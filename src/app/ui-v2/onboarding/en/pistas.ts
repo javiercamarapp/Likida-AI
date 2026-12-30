@@ -3,6 +3,7 @@ export interface PistaEn { titulo: string; texto: string }
 
 export const PISTAS_EN: Readonly<Record<string, PistaEn>> = {
   '/dashboard/[id]': { titulo: 'A settlement’s detail', texto: 'Advance, verified and difference, with the basis of each figure. Review, adjust or reject before signing.' },
+  '/dashboard/conexiones/whatsapp': { titulo: 'Connect your company’s WhatsApp', texto: 'Sign in with the Facebook account that manages your company. While you set it up, your fleet keeps using the Likida number; you decide when to start using yours.' },
   '/dashboard/integraciones': { titulo: 'This screen was merged into Connections', texto: 'What you are looking for now lives in Connections. This address still opens so saved links do not break.' },
   '/dashboard/carta-porte/borrador/[id]': { titulo: 'The Carta Porte draft', texto: 'Review what is missing and who declares it. The draft is validated before stamping; nothing is issued here.' },
   '/dashboard/agentes/liquidacion/formato': { titulo: 'Your settlement format', texto: 'Likida takes the payment data and sends it to the driver in the format you already use.' },

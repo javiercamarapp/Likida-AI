@@ -453,7 +453,7 @@ describe('el despacho de dirección (0216)', () => {
     correrDireccion.mockRejectedValueOnce(new Error('el sello no se pudo leer'));
     respuestas.set('agente_definicion', [{ data: [{ id: 'kpi_whatsapp', presupuesto_dia_usd: 0.1 }], error: null }]);
     const r = await correrRunner(undefined, TENANT);
-    expect(r.agentes[0]).toMatchObject({ agente: 'kpi_whatsapp', resultado: 'saltado', motivo: 'el sello no se pudo leer' });
+    expect(r.agentes[0]).toMatchObject({ agente: 'kpi_whatsapp', resultado: 'saltado', motivo: 'error del motor: el sello no se pudo leer' });
   });
 
   it('sin techo declarado, dirección tampoco corre — el candado 3 no distingue rubros', async () => {
@@ -519,7 +519,7 @@ describe('el despacho de éxito del cliente (0218)', () => {
     correrExito.mockRejectedValueOnce(new Error('la bandeja no contesta'));
     respuestas.set('agente_definicion', [{ data: [{ id: 'onboarding_cliente', presupuesto_dia_usd: 0.1 }], error: null }]);
     const r = await correrRunner(undefined, TENANT);
-    expect(r.agentes[0]).toMatchObject({ agente: 'onboarding_cliente', resultado: 'saltado', motivo: 'la bandeja no contesta' });
+    expect(r.agentes[0]).toMatchObject({ agente: 'onboarding_cliente', resultado: 'saltado', motivo: 'error del motor: la bandeja no contesta' });
   });
 
   it('sin kill switch declarado no corre — el candado 1 no distingue rubros', async () => {
@@ -635,7 +635,7 @@ describe('el despacho del back office restante (0219)', () => {
     respuestas.set('agente_definicion', [{ data: [{ id: 'talento', presupuesto_dia_usd: 0.1 }], error: null }]);
     respuestas.set('agente_corrida', [{ data: [], error: null }]);
     const r = await correrRunner(undefined, TENANT);
-    expect(r.agentes[0]).toMatchObject({ agente: 'talento', resultado: 'saltado', motivo: 'la bitácora no se pudo leer' });
+    expect(r.agentes[0]).toMatchObject({ agente: 'talento', resultado: 'saltado', motivo: 'error del motor: la bitácora no se pudo leer' });
   });
 });
 
@@ -1628,6 +1628,18 @@ describe('latido del runner — contrapresión visible', () => {
     }, { cortesSeguidos: 0 });
     expect(l.estado).toBe('parcial');
     expect(String(l.detalle.motivo)).toMatch(/lectura fallida: 1 de 2 agentes/);
+  });
+
+  it('un motor que lanzó deja el latido en parcial; si la excepción trae causa conocida, manda esa', async () => {
+    const { evaluarLatidoRunner, causaDeSalto } = await import('./runner');
+    const l = evaluarLatidoRunner({
+      apagadoGlobal: false,
+      agentes: [{ agente: 'b', resultado: 'saltado', motivo: 'error del motor: boom' }],
+      saltadosPorReloj: [],
+    }, { cortesSeguidos: 0 });
+    expect(l.estado).toBe('parcial');
+    expect(String(l.detalle.motivo)).toMatch(/^error del motor: 1 de 1 agentes/);
+    expect(causaDeSalto('error del motor: se acabó el reloj')).toBe('reloj');
   });
 
   it('causaDeSalto: un motivo ausente o desconocido es «otra», no se adivina', async () => {

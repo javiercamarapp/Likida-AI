@@ -99,7 +99,8 @@ export function validarBloques(crudo: unknown): Bloque[] | null {
     } else if (t === 'tabla') {
       const filas = (b as { filas?: unknown }).filas;
       if (!Array.isArray(filas) || filas.length === 0) { descartar(t, 'sin filas'); continue; }
-      if (filas.length > 10) filas.length = 10;
+      const recortada = filas.length > 10;
+      if (recortada) filas.length = 10;
       const normalizadas: Array<[string, string | number]> = [];
       for (const f of filas) {
         if (Array.isArray(f) && f.length === 2 && typeof f[0] === 'string'
@@ -117,6 +118,8 @@ export function validarBloques(crudo: unknown): Bloque[] | null {
       }
       if (normalizadas.length === 0) { continue; }
       limpios.push({ tipo: 'tabla', filas: normalizadas });
+      // Sin dígitos a propósito: la guardia de cifras exige respaldo de cada número que se muestra.
+      if (recortada) limpios.push({ tipo: 'texto', texto: 'La tabla muestra solo los primeros diez renglones; hay más.' });
     } else if (t === 'dona') {
       const seg = (b as { segmentos?: unknown }).segmentos;
       if (!Array.isArray(seg) || seg.length === 0 || seg.length > 6) { descartar(t, 'segmentos inválidos'); continue; }

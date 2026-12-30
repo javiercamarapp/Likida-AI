@@ -5,6 +5,7 @@
 // ausencia de las tablas (42P01, la 0484 aún no aplicada) que `leerGrupos`/`leerMensajesGrupo` devuelven como `null`
 // para que la pantalla diga «falta aplicar la migración» en vez de un vacío que parezca «no hay grupos».
 // ═══════════════════════════════════════════════════════════════════════════
+import { traerTodo } from '@/lib/likida/pg';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logger } from '@/lib/logger';
 import { acotada } from '../../presupuesto';
@@ -34,14 +35,12 @@ export async function leerGrupos(tenantId: string): Promise<GrupoVigia[] | null>
   if (g.error) throw new Error(`vigia.grupos: ${g.error.message}`);
   const grupos = (g.data ?? []) as Fila[];
   if (grupos.length === 0) return [];
-  const [c, i] = await Promise.all([
+  const [c, imports] = await Promise.all([
     acotada(db.from('cliente').select('id, nombre').eq('tenant_id', tenantId).in('id', [...new Set(grupos.map((x) => String(x.cliente_id)))]).order('id').limit(500), 'vigia.grupos_clientes'),
-    acotada(db.from('vigia_historial_import').select('grupo_id, mensajes, created_at').eq('tenant_id', tenantId).order('created_at', { ascending: false }).order('id').limit(5000), 'vigia.grupos_imports'),
+    traerTodo<Fila>((d, h) => acotada(db.from('vigia_historial_import').select('grupo_id, mensajes, created_at', { count: 'exact' }).eq('tenant_id', tenantId).order('created_at', { ascending: false }).order('id').range(d, h), 'vigia.grupos_imports'), 'vigia.grupos_imports'),
   ]);
   if (c.error) throw new Error(`vigia.grupos_clientes: ${c.error.message}`);
-  if (i.error) throw new Error(`vigia.grupos_imports: ${i.error.message}`);
   const nombres = new Map(((c.data ?? []) as Fila[]).map((x) => [String(x.id), String(x.nombre ?? '')]));
-  const imports = (i.data ?? []) as Fila[];
   return grupos.map((x) => {
     const mios = imports.filter((m) => String(m.grupo_id) === String(x.id));
     return {
