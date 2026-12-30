@@ -185,6 +185,7 @@ export const admin_inicio: Record<keyof typeof admin_inicioEs, string> = {
   'escalaciones_agentes_parados.en_pausa_por_fallos': 'Paused after consecutive failures',
   'escalaciones_agentes_parados.no_se_pudo_leer': 'Its status could not be read',
   'escalaciones_agentes_parados.sin_motor_despachable': 'No dispatchable engine',
+  'escalaciones_agentes_parados.error_del_motor': 'the agent stopped on an error',
   'escalaciones_agentes_parados.otra_causa': 'Other cause',
   'escalaciones_agentes_parados.agentes_que_no_corrieron': 'Agents that did not run, and why',
   'escalaciones_agentes_parados.no_se_pudo_leer_2': 'The agent catalog or its runs could not be read. That does not mean no agents are stalled: this read failed and there may be agents that did not run which are not visible here.',

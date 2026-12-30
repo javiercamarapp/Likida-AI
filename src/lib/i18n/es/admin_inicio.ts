@@ -183,6 +183,7 @@ export const admin_inicio = {
   'escalaciones_agentes_parados.en_pausa_por_fallos': 'En pausa por fallos seguidos',
   'escalaciones_agentes_parados.no_se_pudo_leer': 'No se pudo leer su estado',
   'escalaciones_agentes_parados.sin_motor_despachable': 'Sin motor despachable',
+  'escalaciones_agentes_parados.error_del_motor': 'el agente se detuvo por un error',
   'escalaciones_agentes_parados.otra_causa': 'Otra causa',
   'escalaciones_agentes_parados.agentes_que_no_corrieron': 'Agentes que no corrieron y por qué',
   'escalaciones_agentes_parados.no_se_pudo_leer_2': 'No se pudo leer el catálogo de agentes o sus corridas. No es que no haya agentes parados: esta lectura falló y puede haber agentes sin correr que aquí no se ven.',

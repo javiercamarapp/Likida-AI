@@ -298,6 +298,7 @@ export type CausaSalto =
   | 'lectura_fallida'
   | 'experimental'
   | 'sin_motor'
+  | 'error_motor'
   | 'otra';
 
 /** Clasifica el motivo en prosa de un salto en una causa estable (para contar
@@ -317,6 +318,8 @@ export function causaDeSalto(motivo: string | undefined): CausaSalto {
   if (m.includes('experimental')) return 'experimental';
   if (m.includes('sin motor despachable') || m.includes('divergen')) return 'sin_motor';
   if (m.includes('pausa') || m.includes('fallos seguidos') || m.includes('racha')) return 'pausa_por_fallos';
+  // Al final: si la excepción trae una causa conocida (reloj, bandeja, lectura), esa es la que se cuenta.
+  if (m.startsWith('error del motor')) return 'error_motor';
   return 'otra';
 }
 
@@ -357,7 +360,7 @@ export function evaluarLatidoRunner(
   const cortoElReloj = r.saltadosPorReloj.length > 0 || r.cortadaPorRelojDuro === true;
   const hayContrapresion = frenados.length > 0;
   // Un agente que no corrió porque la base no contestó no deja corrida propia: si el latido dice 'ok', nadie se entera.
-  const ciegos = saltados.filter((s) => s.causa === 'lectura_fallida');
+  const ciegos = saltados.filter((s) => s.causa === 'lectura_fallida' || s.causa === 'error_motor');
   const detalle: Record<string, unknown> = {
     agentes: r.agentes.length,
     despachados,
@@ -377,7 +380,7 @@ export function evaluarLatidoRunner(
     // sabe leer para pintar el «por qué» en /admin/crons.
     detalle.motivo = `contrapresión de la bandeja: ${frenados.length} de ${r.agentes.length} agentes no corrieron — ${frenados[0].motivo}`;
   } else if (ciegos.length > 0) {
-    detalle.motivo = `lectura fallida: ${ciegos.length} de ${r.agentes.length} agentes no corrieron — ${ciegos[0].motivo}`;
+    detalle.motivo = `${ciegos[0].causa === 'error_motor' ? 'error del motor' : 'lectura fallida'}: ${ciegos.length} de ${r.agentes.length} agentes no corrieron — ${ciegos[0].motivo}`;
   }
   return { estado: cortoElReloj || hayContrapresion || ciegos.length > 0 ? 'parcial' : 'ok', detalle };
 }
@@ -812,6 +815,7 @@ export async function correrRunner(
       logger.warn('runner.frenado_por_plan', { estado: plan.estado });
       const todos = await acotada(supabaseAdmin()
         .from('agente_definicion').select('id').eq('estado', 'vivo').eq('runner_habilitado', true).eq('disparador', 'cron').order('id'), 'runner.agentes_frenados');
+      if (todos.error) logger.error('runner.agentes_frenados_ilegibles', { err: todos.error.message });
       const ids = (todos.data ?? []) as Array<{ id: string }>;
       for (const a of ids.filter((x) => !soloAgente || x.id === soloAgente)) {
         agentes.push({ agente: a.id, resultado: 'saltado', motivo: `${plan.mensaje} — la flota no genera salidas automáticas` });
@@ -965,7 +969,7 @@ export async function correrRunner(
         // vacía y el latido decía `'ok'` sobre una pasada agonizante (c7-1).
         if (sinTurno > 0) saltadosPorReloj.push(a.id);
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del lote' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del lote'}` });
       }
       continue;
     }
@@ -995,7 +999,7 @@ export async function correrRunner(
         const r = await correrAgenteFinanciero(a.id, 'cron');
         agentes.push({ agente: a.id, resultado: 'corrio', piezas: r.piezas, costoUsd: 0, ...(r.motivo ? { motivo: r.motivo } : {}) });
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo de la corrida financiera' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo de la corrida financiera'}` });
       }
       continue;
     }
@@ -1010,7 +1014,7 @@ export async function correrRunner(
         const r = await correrAgenteDireccion(a.id as 'kpi_whatsapp' | 'desempeno_startup' | 'orquestador' | 'orquestador_semanal');
         agentes.push({ agente: a.id, resultado: r.resultado, motivo: r.motivo, piezas: r.piezas, costoUsd: r.costoUsd });
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de dirección' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de dirección'}` });
       }
       continue;
     }
@@ -1049,7 +1053,7 @@ export async function correrRunner(
         // el latido tiene que decir `'parcial'`, no pintar la vuelta completa.
         if (r.sinTurno) saltadosPorReloj.push(a.id);
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de back office' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de back office'}` });
       }
       continue;
     }
@@ -1099,7 +1103,7 @@ export async function correrRunner(
         // despacha AL FINAL, o sea que hereda el presupuesto de tiempo que quede.
         if (r.sinTurno) saltadosPorReloj.push(a.id);
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de éxito del cliente' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de éxito del cliente'}` });
       }
       continue;
     }
@@ -1153,7 +1157,7 @@ export async function correrRunner(
         const r = await correrAgenteCrecimiento(a.id, 'cron');
         agentes.push({ agente: a.id, resultado: r.resultado, motivo: r.motivo, piezas: r.piezas, costoUsd: r.costoUsd });
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de crecimiento' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de crecimiento'}` });
       }
       continue;
     }
@@ -1183,7 +1187,7 @@ export async function correrRunner(
         const r = await correrAgenteIngenieria(a.id, 'cron');
         agentes.push({ agente: a.id, resultado: r.resultado, motivo: r.motivo, piezas: r.piezas, costoUsd: r.costoUsd });
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de ingeniería' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de ingeniería'}` });
       }
       continue;
     }
@@ -1216,7 +1220,7 @@ export async function correrRunner(
         // decir que la vuelta quedó a medias, no pintarla completa.
         if (r.sinTurno) saltadosPorReloj.push(a.id);
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de dirección' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de dirección'}` });
       }
       continue;
     }
@@ -1243,7 +1247,7 @@ export async function correrRunner(
         // decir que la vuelta quedó a medias, no pintarla completa.
         if (r.sinTurno) saltadosPorReloj.push(a.id);
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del motor de leads' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del motor de leads'}` });
       }
       continue;
     }
@@ -1325,7 +1329,7 @@ export async function correrRunner(
           if (r.sinTurno > 0) saltadosPorReloj.push(a.id);
         }
       } catch (e) {
-        agentes.push({ agente: a.id, resultado: 'saltado', motivo: e instanceof Error ? e.message.slice(0, 200) : 'fallo del lote' });
+        agentes.push({ agente: a.id, resultado: 'saltado', motivo: `error del motor: ${e instanceof Error ? e.message.slice(0, 180) : 'fallo del lote'}` });
       }
       continue;
     }
