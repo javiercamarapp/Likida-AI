@@ -187,11 +187,25 @@ export type SondeoAvisoIntegral =
   | {
       abre: false;
       motivo: string;
-      /** `true` si el fallo fue de tiempo (timeout/abort): no prueba que la liga esté rota. */
+      /** `true` si el fallo fue de tiempo o de conexión cortada: no prueba que la liga esté rota. */
       transitorio?: boolean;
     };
 
 const ES_TIMEOUT = /timeout|timed out|aborted|abort/i;
+
+/**
+ * Cortes de conexión que pasan solos. `fetch` los envuelve en un «fetch failed» sin más y el código
+ * viaja en `cause`. ENOTFOUND (dominio que no existe) NO está aquí: ese sí prueba que la liga está rota.
+ */
+const CORTES_DE_RED = new Set([
+  'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'EAI_AGAIN',
+  'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT',
+]);
+
+function codigoDeRed(e: unknown): string | null {
+  const causa = e instanceof Error ? (e.cause as { code?: unknown } | null | undefined) : null;
+  return typeof causa?.code === 'string' ? causa.code : null;
+}
 
 /**
  * Abre de verdad la liga del aviso integral. Es lo ÚNICO que distingue un
@@ -234,10 +248,13 @@ export async function sondearAvisoIntegral(
       return { abre: false, motivo: `http ${res.status}` };
     } catch (e) {
       // Aquí cae el NXDOMAIN: sin zona DNS, `fetch` falla antes de hablar con nadie.
-      const motivo = e instanceof Error ? e.message : String(e);
+      const mensaje = e instanceof Error ? e.message : String(e);
       const nombre = e instanceof Error ? e.name : '';
-      ultimo = { abre: false, motivo, transitorio: ES_TIMEOUT.test(nombre) || ES_TIMEOUT.test(motivo) };
-      // Solo el timeout merece otro intento; un DNS que no resuelve no cambia en 1 s.
+      const codigo = codigoDeRed(e);
+      const motivo = codigo ? `${mensaje} (${codigo})` : mensaje;
+      const corte = codigo !== null && CORTES_DE_RED.has(codigo);
+      ultimo = { abre: false, motivo, transitorio: corte || ES_TIMEOUT.test(nombre) || ES_TIMEOUT.test(mensaje) };
+      // Solo el timeout y el corte de conexión merecen otro intento; un DNS que no resuelve no cambia en 1 s.
       if (!(ultimo as { transitorio?: boolean }).transitorio) return ultimo;
     }
   }

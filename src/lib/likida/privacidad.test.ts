@@ -243,6 +243,30 @@ describe('sondearAvisoIntegral', () => {
     expect(r).toMatchObject({ abre: false, transitorio: true });
   });
 
+  const fetchFailed = (code: string) => new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) });
+
+  it('una conexión cortada se reintenta y, si el segundo intento abre, la liga abre', async () => {
+    let n = 0;
+    const f = async () => { n++; if (n === 1) throw fetchFailed('ECONNRESET'); return new Response(null, { status: 200 }); };
+    const r = await sondearAvisoIntegral('https://app.likida.ai/aviso/x', { fetchImpl: f as unknown as typeof fetch, esperaMs: 0 });
+    expect(r).toEqual({ abre: true });
+    expect(n).toBe(2);
+  });
+
+  it('dos conexiones cortadas son transitorias y el motivo lleva el código', async () => {
+    const f = async () => { throw fetchFailed('UND_ERR_SOCKET'); };
+    const r = await sondearAvisoIntegral('https://app.likida.ai/aviso/x', { fetchImpl: f as unknown as typeof fetch, esperaMs: 0 });
+    expect(r).toEqual({ abre: false, motivo: 'fetch failed (UND_ERR_SOCKET)', transitorio: true });
+  });
+
+  it('un «fetch failed» por dominio inexistente sigue siendo liga rota, sin reintento', async () => {
+    let n = 0;
+    const f = async () => { n++; throw fetchFailed('ENOTFOUND'); };
+    const r = await sondearAvisoIntegral('https://x.mx/aviso', { fetchImpl: f as unknown as typeof fetch, esperaMs: 0 });
+    expect(n).toBe(1);
+    expect(r).toEqual({ abre: false, motivo: 'fetch failed (ENOTFOUND)', transitorio: false });
+  });
+
   it('un DNS que no resuelve no se reintenta ni es transitorio', async () => {
     let n = 0;
     const f = async () => { n++; throw new Error('getaddrinfo ENOTFOUND x.mx'); };
