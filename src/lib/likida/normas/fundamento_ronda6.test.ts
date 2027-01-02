@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { guardiaFundamento, citasEnTexto } from './fundamento';
+
+// La cita de la LIF 2026 está vencida desde el 1-ene-2027 y la guardia la quita a propósito: aquí el reloj se fija en su vigencia.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime('2026-12-01T18:00:00Z');
+});
+afterAll(() => { vi.useRealTimers(); });
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA 6 · CRÍTICO del rubro agéntico — LA GUARDIA BORRABA FUNDAMENTO
