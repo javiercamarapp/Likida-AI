@@ -1,8 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { normasDePolitica } from './por_diferencia';
 import { normasDeToolCalls, guardiaFundamento } from './fundamento';
 import { NORMAS, esVinculante } from './indice';
 import { DEMO_CONFIG } from '../config';
+
+// La cita de la LIF 2026 está vencida desde el 1-ene-2027 y la guardia la quita a propósito: aquí el reloj se fija en su vigencia.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime('2026-12-01T18:00:00Z');
+});
+afterAll(() => { vi.useRealTimers(); });
 
 // ═══════════════════════════════════════════════════════════════════════════
 // AUDITORÍA 7 · CRÍTICO del rubro agéntico — LA TRAMPA CERRADA SOBRE SÍ MISMA.
